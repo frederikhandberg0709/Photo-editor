@@ -1,11 +1,24 @@
+pub mod cache;
 pub mod controller;
+pub mod decoder;
 pub mod edit;
 pub mod error;
 pub mod metadata;
 pub mod model;
 pub mod store;
+pub mod worker;
 
+pub use cache::{
+    CacheConfig, CacheKey, CacheStats, CachedImageInfo, ImageCache, ImageTier,
+    DEFAULT_DISK_CACHE_BUDGET_BYTES, DEFAULT_MEMORY_CACHE_BUDGET_BYTES,
+    DEFAULT_PROXY_JPEG_QUALITY, DEFAULT_PROXY_LONG_EDGE_PX, DEFAULT_THUMBNAIL_JPEG_QUALITY,
+    DEFAULT_THUMBNAIL_LONG_EDGE_PX,
+};
 pub use controller::{default_newsroom_presets, AppController, ControllerRevisions};
+pub use decoder::{
+    DecodeMode, DecodeOptions, DecodedImage, DecodedLinearImage, DefaultImageDecoder, ImageDecoder,
+    PixelFormat,
+};
 pub use edit::{
     BeforeAfterSnapshot, GestureUpdate, HistoryState, PhotoEditGraph, PhotoHistory, ResizeAnchor,
     BLUR_INTENSITY_MAX, BLUR_INTENSITY_MIN, BORDER_RADIUS_MAX, BORDER_RADIUS_MIN, CONTRAST_MAX,
@@ -22,6 +35,9 @@ pub use model::{
     IptcMetadata, Layer, LayerKind, LightAndColor, NormalizedRect, PhotoAdjustments, PhotoFilter,
     PhotoFormat, PhotoItem, PlacedImageLayer, ProjectManifest, ProjectSummary, TabItem,
     TabViewState, WorkspaceSummary,
+};
+pub use worker::{
+    DecodeEvent, DecodeJobStatus, DecodePriority, DecodeQueueStats, DecodeRequest, DecodeWorker,
 };
 
 /// Current schema version for serialized editable projects.

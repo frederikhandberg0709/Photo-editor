@@ -751,9 +751,23 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_begin_gesture(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_cache_config(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_cache_stats(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_cancel_all_decodes(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_cancel_decode_batch(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_cancel_decode_job(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_cancel_gesture(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_catalog_counts(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_clear_disk_cache(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_clear_memory_cache(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_close_all_tabs(
     ): Int
@@ -765,17 +779,29 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_create_project(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_decode_photo(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_decode_queue_stats(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_delete_layer(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_delete_project(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_drain_decode_events(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_duplicate_layer(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_enqueue_rendition(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_enqueue_rendition_batch(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_export_presets(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_get_before_after_snapshot(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_get_edit_graph(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_get_or_generate_rendition_info(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_get_photo(
     ): Int
@@ -790,6 +816,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_photo_ffi_checksum_method_photocontroller_list_projects(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_list_tabs(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_load_cached_rendition(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_lookup_cached_rendition(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_move_overlay_layer(
     ): Int
@@ -811,6 +841,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_reorder_tab(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_reprioritize_decode_job(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_reset_photo_edits(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_resize_crop(
@@ -820,6 +852,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_photo_ffi_checksum_method_photocontroller_revisions(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_rotate_photo_quarter_turn(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_set_cache_config(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_set_crop_aspect_ratio_lock(
     ): Int
@@ -852,6 +886,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_photo_ffi_checksum_method_photocontroller_update_source_adjustments(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_update_tab_view_state(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_wait_for_decode_idle(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_wait_for_decode_job(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_workspace_summary(
     ): Int
@@ -900,10 +938,24 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_begin_gesture(`ptr`: Long,`photoId`: RustBuffer.ByValue,`label`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_cache_config(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_cache_stats(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_cancel_all_decodes(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_photo_ffi_fn_method_photocontroller_cancel_decode_batch(`ptr`: Long,`batchTag`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_photo_ffi_fn_method_photocontroller_cancel_decode_job(`ptr`: Long,`jobId`: Long,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_photo_ffi_fn_method_photocontroller_cancel_gesture(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_catalog_counts(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_clear_disk_cache(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_photo_ffi_fn_method_photocontroller_clear_memory_cache(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_photo_ffi_fn_method_photocontroller_close_all_tabs(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_photo_ffi_fn_method_photocontroller_close_project(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -914,17 +966,29 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_photo_ffi_fn_method_photocontroller_create_project(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_decode_photo(`ptr`: Long,`photoId`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`pixelFormat`: RustBuffer.ByValue,`maxLongEdge`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_decode_queue_stats(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_delete_layer(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_delete_project(`ptr`: Long,`projectId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_photo_ffi_fn_method_photocontroller_drain_decode_events(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_duplicate_layer(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_enqueue_rendition(`ptr`: Long,`photoId`: RustBuffer.ByValue,`tier`: RustBuffer.ByValue,`priority`: RustBuffer.ByValue,`batchTag`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_photo_ffi_fn_method_photocontroller_enqueue_rendition_batch(`ptr`: Long,`photoIds`: RustBuffer.ByValue,`tier`: RustBuffer.ByValue,`priority`: RustBuffer.ByValue,`batchTag`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_export_presets(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_get_before_after_snapshot(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_get_edit_graph(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_get_or_generate_rendition_info(`ptr`: Long,`photoId`: RustBuffer.ByValue,`tier`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_get_photo(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -939,6 +1003,10 @@ internal object UniffiLib {
     external fun uniffi_photo_ffi_fn_method_photocontroller_list_projects(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_list_tabs(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_load_cached_rendition(`ptr`: Long,`photoId`: RustBuffer.ByValue,`tier`: RustBuffer.ByValue,`pixelFormat`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_lookup_cached_rendition(`ptr`: Long,`photoId`: RustBuffer.ByValue,`tier`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_move_overlay_layer(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,`deltaX`: Float,`deltaY`: Float,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -960,6 +1028,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_reorder_tab(`ptr`: Long,`tabId`: RustBuffer.ByValue,`toIndex`: Int,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_photo_ffi_fn_method_photocontroller_reprioritize_decode_job(`ptr`: Long,`jobId`: Long,`priority`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_photo_ffi_fn_method_photocontroller_reset_photo_edits(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_resize_crop(`ptr`: Long,`photoId`: RustBuffer.ByValue,`targetWidth`: Float,`targetHeight`: Float,`anchor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -970,6 +1040,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_rotate_photo_quarter_turn(`ptr`: Long,`photoId`: RustBuffer.ByValue,`clockwise`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_set_cache_config(`ptr`: Long,`config`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_photo_ffi_fn_method_photocontroller_set_crop_aspect_ratio_lock(`ptr`: Long,`photoId`: RustBuffer.ByValue,`lock`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_set_flagged(`ptr`: Long,`photoIds`: RustBuffer.ByValue,`isFlagged`: Byte,uniffi_out_err: Pointer, 
@@ -1001,6 +1073,10 @@ internal object UniffiLib {
     external fun uniffi_photo_ffi_fn_method_photocontroller_update_source_adjustments(`ptr`: Long,`photoId`: RustBuffer.ByValue,`adjustments`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_update_tab_view_state(`ptr`: Long,`tabId`: RustBuffer.ByValue,`viewState`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_wait_for_decode_idle(`ptr`: Long,`timeoutMs`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_photo_ffi_fn_method_photocontroller_wait_for_decode_job(`ptr`: Long,`jobId`: Long,`timeoutMs`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_workspace_summary(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1152,10 +1228,31 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_begin_gesture() and 0xFFFF) != 22615) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_cache_config() and 0xFFFF) != 22976) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_cache_stats() and 0xFFFF) != 17718) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_cancel_all_decodes() and 0xFFFF) != 33798) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_cancel_decode_batch() and 0xFFFF) != 23105) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_cancel_decode_job() and 0xFFFF) != 23649) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_cancel_gesture() and 0xFFFF) != 15051) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_catalog_counts() and 0xFFFF) != 56850) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_clear_disk_cache() and 0xFFFF) != 49604) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_clear_memory_cache() and 0xFFFF) != 39654) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_close_all_tabs() and 0xFFFF) != 54217) {
@@ -1173,13 +1270,28 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_create_project() and 0xFFFF) != 11389) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_decode_photo() and 0xFFFF) != 18947) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_decode_queue_stats() and 0xFFFF) != 18020) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_delete_layer() and 0xFFFF) != 57034) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_delete_project() and 0xFFFF) != 52181) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_drain_decode_events() and 0xFFFF) != 55445) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_duplicate_layer() and 0xFFFF) != 49641) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_enqueue_rendition() and 0xFFFF) != 40888) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_enqueue_rendition_batch() and 0xFFFF) != 29843) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_export_presets() and 0xFFFF) != 31214) {
@@ -1189,6 +1301,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_get_edit_graph() and 0xFFFF) != 64217) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_get_or_generate_rendition_info() and 0xFFFF) != 21185) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_get_photo() and 0xFFFF) != 12269) {
@@ -1210,6 +1325,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_list_tabs() and 0xFFFF) != 4835) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_load_cached_rendition() and 0xFFFF) != 47965) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_lookup_cached_rendition() and 0xFFFF) != 50088) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_move_overlay_layer() and 0xFFFF) != 62145) {
@@ -1242,6 +1363,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_reorder_tab() and 0xFFFF) != 992) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_reprioritize_decode_job() and 0xFFFF) != 33970) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_reset_photo_edits() and 0xFFFF) != 41512) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1255,6 +1379,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_rotate_photo_quarter_turn() and 0xFFFF) != 51494) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_cache_config() and 0xFFFF) != 55626) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_crop_aspect_ratio_lock() and 0xFFFF) != 55551) {
@@ -1303,6 +1430,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_update_tab_view_state() and 0xFFFF) != 63437) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_wait_for_decode_idle() and 0xFFFF) != 6108) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_wait_for_decode_job() and 0xFFFF) != 24279) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_workspace_summary() and 0xFFFF) != 61581) {
@@ -1667,6 +1800,25 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
     }
 }
 
+/**
+ * @suppress
+ */
+public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
+    override fun read(buf: ByteBuffer): ByteArray {
+        val len = buf.getInt()
+        val byteArr = ByteArray(len)
+        buf.get(byteArr)
+        return byteArr
+    }
+    override fun allocationSize(value: ByteArray): ULong {
+        return 4UL + value.size.toULong()
+    }
+    override fun write(value: ByteArray, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        buf.put(value)
+    }
+}
+
 
 // This template implements a class for working with a Rust struct via a handle
 // to the live Rust struct on the other side of the FFI.
@@ -1784,9 +1936,23 @@ public interface PhotoControllerInterface {
     
     fun `beginGesture`(`photoId`: kotlin.String, `label`: kotlin.String): kotlin.String
     
+    fun `cacheConfig`(): CacheConfigDto
+    
+    fun `cacheStats`(): CacheStatsDto
+    
+    fun `cancelAllDecodes`(): kotlin.UInt
+    
+    fun `cancelDecodeBatch`(`batchTag`: kotlin.String): kotlin.UInt
+    
+    fun `cancelDecodeJob`(`jobId`: kotlin.ULong): kotlin.Boolean
+    
     fun `cancelGesture`(`photoId`: kotlin.String): PhotoEditGraphDto
     
     fun `catalogCounts`(): CatalogCountsDto
+    
+    fun `clearDiskCache`()
+    
+    fun `clearMemoryCache`()
     
     fun `closeAllTabs`()
     
@@ -1798,17 +1964,35 @@ public interface PhotoControllerInterface {
     
     fun `createProject`(`name`: kotlin.String): ProjectSummaryDto
     
+    /**
+     * Synchronously decodes a photo without holding the controller lock during pixel decoding.
+     */
+    fun `decodePhoto`(`photoId`: kotlin.String, `mode`: DecodeModeDto, `pixelFormat`: PixelFormatDto, `maxLongEdge`: kotlin.UInt?): DecodedImageDto
+    
+    fun `decodeQueueStats`(): DecodeQueueStatsDto
+    
     fun `deleteLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String): PhotoEditGraphDto
     
     fun `deleteProject`(`projectId`: kotlin.String)
     
+    fun `drainDecodeEvents`(): List<DecodeEventDto>
+    
     fun `duplicateLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String): LayerDto
+    
+    fun `enqueueRendition`(`photoId`: kotlin.String, `tier`: ImageTierDto, `priority`: DecodePriorityDto, `batchTag`: kotlin.String?): kotlin.ULong
+    
+    fun `enqueueRenditionBatch`(`photoIds`: List<kotlin.String>, `tier`: ImageTierDto, `priority`: DecodePriorityDto, `batchTag`: kotlin.String?): List<kotlin.ULong>
     
     fun `exportPresets`(): List<ExportPresetDto>
     
     fun `getBeforeAfterSnapshot`(`photoId`: kotlin.String): BeforeAfterSnapshotDto
     
     fun `getEditGraph`(`photoId`: kotlin.String): PhotoEditGraphDto
+    
+    /**
+     * Returns a cached thumbnail/proxy info, generating and caching it if missing (off controller lock).
+     */
+    fun `getOrGenerateRenditionInfo`(`photoId`: kotlin.String, `tier`: ImageTierDto): CachedImageInfoDto
     
     fun `getPhoto`(`photoId`: kotlin.String): PhotoItemDto?
     
@@ -1823,6 +2007,16 @@ public interface PhotoControllerInterface {
     fun `listProjects`(): List<ProjectSummaryDto>
     
     fun `listTabs`(): List<TabItemDto>
+    
+    /**
+     * Loads a cached thumbnail or proxy buffer from memory/disk cache (or `None` if uncached).
+     */
+    fun `loadCachedRendition`(`photoId`: kotlin.String, `tier`: ImageTierDto, `pixelFormat`: PixelFormatDto): DecodedImageDto?
+    
+    /**
+     * Checks memory/disk cache for a ready thumbnail or proxy path without decoding pixels.
+     */
+    fun `lookupCachedRendition`(`photoId`: kotlin.String, `tier`: ImageTierDto): CachedImageInfoDto?
     
     fun `moveOverlayLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String, `deltaX`: kotlin.Float, `deltaY`: kotlin.Float): LayerDto
     
@@ -1844,6 +2038,8 @@ public interface PhotoControllerInterface {
     
     fun `reorderTab`(`tabId`: kotlin.String, `toIndex`: kotlin.UInt)
     
+    fun `reprioritizeDecodeJob`(`jobId`: kotlin.ULong, `priority`: DecodePriorityDto): kotlin.Boolean
+    
     fun `resetPhotoEdits`(`photoId`: kotlin.String): PhotoEditGraphDto
     
     fun `resizeCrop`(`photoId`: kotlin.String, `targetWidth`: kotlin.Float, `targetHeight`: kotlin.Float, `anchor`: ResizeAnchorDto): PhotoEditGraphDto
@@ -1853,6 +2049,8 @@ public interface PhotoControllerInterface {
     fun `revisions`(): ControllerRevisionsDto
     
     fun `rotatePhotoQuarterTurn`(`photoId`: kotlin.String, `clockwise`: kotlin.Boolean): PhotoEditGraphDto
+    
+    fun `setCacheConfig`(`config`: CacheConfigDto)
     
     fun `setCropAspectRatioLock`(`photoId`: kotlin.String, `lock`: AspectRatioLockDto?): PhotoEditGraphDto
     
@@ -1885,6 +2083,10 @@ public interface PhotoControllerInterface {
     fun `updateSourceAdjustments`(`photoId`: kotlin.String, `adjustments`: PhotoAdjustmentsDto): PhotoEditGraphDto
     
     fun `updateTabViewState`(`tabId`: kotlin.String, `viewState`: TabViewStateDto): TabItemDto
+    
+    fun `waitForDecodeIdle`(`timeoutMs`: kotlin.ULong): kotlin.Boolean
+    
+    fun `waitForDecodeJob`(`jobId`: kotlin.ULong, `timeoutMs`: kotlin.ULong): DecodeEventDto?
     
     fun `workspaceSummary`(): WorkspaceSummaryDto
     
@@ -2131,6 +2333,78 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    @Throws(PhotoFfiException::class)override fun `cacheConfig`(): CacheConfigDto {
+            return FfiConverterTypeCacheConfigDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_cache_config(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `cacheStats`(): CacheStatsDto {
+            return FfiConverterTypeCacheStatsDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_cache_stats(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `cancelAllDecodes`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_cancel_all_decodes(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `cancelDecodeBatch`(`batchTag`: kotlin.String): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_cancel_decode_batch(
+        it,
+        
+        FfiConverterString.lower(`batchTag`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `cancelDecodeJob`(`jobId`: kotlin.ULong): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_cancel_decode_job(
+        it,
+        
+        FfiConverterULong.lower(`jobId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `cancelGesture`(`photoId`: kotlin.String): PhotoEditGraphDto {
             return FfiConverterTypePhotoEditGraphDto.lift(
     callWithHandle {
@@ -2157,6 +2431,32 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     }
     )
     }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `clearDiskCache`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_clear_disk_cache(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `clearMemoryCache`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_clear_memory_cache(
+        it,
+        _status)
+}
+    }
+    
     
 
     
@@ -2231,6 +2531,41 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    /**
+     * Synchronously decodes a photo without holding the controller lock during pixel decoding.
+     */
+    @Throws(PhotoFfiException::class)override fun `decodePhoto`(`photoId`: kotlin.String, `mode`: DecodeModeDto, `pixelFormat`: PixelFormatDto, `maxLongEdge`: kotlin.UInt?): DecodedImageDto {
+            return FfiConverterTypeDecodedImageDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_decode_photo(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterTypeDecodeModeDto.lower(`mode`),
+        FfiConverterTypePixelFormatDto.lower(`pixelFormat`),
+        FfiConverterOptionalUInt.lower(`maxLongEdge`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `decodeQueueStats`(): DecodeQueueStatsDto {
+            return FfiConverterTypeDecodeQueueStatsDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_decode_queue_stats(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `deleteLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String): PhotoEditGraphDto {
             return FfiConverterTypePhotoEditGraphDto.lift(
     callWithHandle {
@@ -2261,6 +2596,20 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    @Throws(PhotoFfiException::class)override fun `drainDecodeEvents`(): List<DecodeEventDto> {
+            return FfiConverterSequenceTypeDecodeEventDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_drain_decode_events(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `duplicateLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String): LayerDto {
             return FfiConverterTypeLayerDto.lift(
     callWithHandle {
@@ -2270,6 +2619,42 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         
         FfiConverterString.lower(`photoId`),
         FfiConverterString.lower(`layerId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `enqueueRendition`(`photoId`: kotlin.String, `tier`: ImageTierDto, `priority`: DecodePriorityDto, `batchTag`: kotlin.String?): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_enqueue_rendition(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterTypeImageTierDto.lower(`tier`),
+        FfiConverterTypeDecodePriorityDto.lower(`priority`),
+        FfiConverterOptionalString.lower(`batchTag`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `enqueueRenditionBatch`(`photoIds`: List<kotlin.String>, `tier`: ImageTierDto, `priority`: DecodePriorityDto, `batchTag`: kotlin.String?): List<kotlin.ULong> {
+            return FfiConverterSequenceULong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_enqueue_rendition_batch(
+        it,
+        
+        FfiConverterSequenceString.lower(`photoIds`),
+        FfiConverterTypeImageTierDto.lower(`tier`),
+        FfiConverterTypeDecodePriorityDto.lower(`priority`),
+        FfiConverterOptionalString.lower(`batchTag`),_status)
 }
     }
     )
@@ -2314,6 +2699,25 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         it,
         
         FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns a cached thumbnail/proxy info, generating and caching it if missing (off controller lock).
+     */
+    @Throws(PhotoFfiException::class)override fun `getOrGenerateRenditionInfo`(`photoId`: kotlin.String, `tier`: ImageTierDto): CachedImageInfoDto {
+            return FfiConverterTypeCachedImageInfoDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_get_or_generate_rendition_info(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterTypeImageTierDto.lower(`tier`),_status)
 }
     }
     )
@@ -2417,6 +2821,45 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_list_tabs(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Loads a cached thumbnail or proxy buffer from memory/disk cache (or `None` if uncached).
+     */
+    @Throws(PhotoFfiException::class)override fun `loadCachedRendition`(`photoId`: kotlin.String, `tier`: ImageTierDto, `pixelFormat`: PixelFormatDto): DecodedImageDto? {
+            return FfiConverterOptionalTypeDecodedImageDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_load_cached_rendition(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterTypeImageTierDto.lower(`tier`),
+        FfiConverterTypePixelFormatDto.lower(`pixelFormat`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Checks memory/disk cache for a ready thumbnail or proxy path without decoding pixels.
+     */
+    @Throws(PhotoFfiException::class)override fun `lookupCachedRendition`(`photoId`: kotlin.String, `tier`: ImageTierDto): CachedImageInfoDto? {
+            return FfiConverterOptionalTypeCachedImageInfoDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_lookup_cached_rendition(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterTypeImageTierDto.lower(`tier`),_status)
 }
     }
     )
@@ -2581,6 +3024,22 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    @Throws(PhotoFfiException::class)override fun `reprioritizeDecodeJob`(`jobId`: kotlin.ULong, `priority`: DecodePriorityDto): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_reprioritize_decode_job(
+        it,
+        
+        FfiConverterULong.lower(`jobId`),
+        FfiConverterTypeDecodePriorityDto.lower(`priority`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `resetPhotoEdits`(`photoId`: kotlin.String): PhotoEditGraphDto {
             return FfiConverterTypePhotoEditGraphDto.lift(
     callWithHandle {
@@ -2660,6 +3119,20 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     }
     )
     }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `setCacheConfig`(`config`: CacheConfigDto)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_set_cache_config(
+        it,
+        
+        FfiConverterTypeCacheConfigDto.lower(`config`),_status)
+}
+    }
+    
     
 
     
@@ -2917,6 +3390,37 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    @Throws(PhotoFfiException::class)override fun `waitForDecodeIdle`(`timeoutMs`: kotlin.ULong): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_wait_for_decode_idle(
+        it,
+        
+        FfiConverterULong.lower(`timeoutMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `waitForDecodeJob`(`jobId`: kotlin.ULong, `timeoutMs`: kotlin.ULong): DecodeEventDto? {
+            return FfiConverterOptionalTypeDecodeEventDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_wait_for_decode_job(
+        it,
+        
+        FfiConverterULong.lower(`jobId`),
+        FfiConverterULong.lower(`timeoutMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `workspaceSummary`(): WorkspaceSummaryDto {
             return FfiConverterTypeWorkspaceSummaryDto.lift(
     callWithHandle {
@@ -3071,6 +3575,230 @@ public object FfiConverterTypeBlurRegionLayerDto: FfiConverterRustBuffer<BlurReg
 
 
 
+data class CacheConfigDto (
+    var `thumbnailLongEdgePx`: kotlin.UInt
+    , 
+    var `proxyLongEdgePx`: kotlin.UInt
+    , 
+    var `thumbnailJpegQuality`: kotlin.UByte
+    , 
+    var `proxyJpegQuality`: kotlin.UByte
+    , 
+    var `memoryBudgetBytes`: kotlin.ULong
+    , 
+    var `diskBudgetBytes`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCacheConfigDto: FfiConverterRustBuffer<CacheConfigDto> {
+    override fun read(buf: ByteBuffer): CacheConfigDto {
+        return CacheConfigDto(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUByte.read(buf),
+            FfiConverterUByte.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CacheConfigDto) = (
+            FfiConverterUInt.allocationSize(value.`thumbnailLongEdgePx`) +
+            FfiConverterUInt.allocationSize(value.`proxyLongEdgePx`) +
+            FfiConverterUByte.allocationSize(value.`thumbnailJpegQuality`) +
+            FfiConverterUByte.allocationSize(value.`proxyJpegQuality`) +
+            FfiConverterULong.allocationSize(value.`memoryBudgetBytes`) +
+            FfiConverterULong.allocationSize(value.`diskBudgetBytes`)
+    )
+
+    override fun write(value: CacheConfigDto, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`thumbnailLongEdgePx`, buf)
+            FfiConverterUInt.write(value.`proxyLongEdgePx`, buf)
+            FfiConverterUByte.write(value.`thumbnailJpegQuality`, buf)
+            FfiConverterUByte.write(value.`proxyJpegQuality`, buf)
+            FfiConverterULong.write(value.`memoryBudgetBytes`, buf)
+            FfiConverterULong.write(value.`diskBudgetBytes`, buf)
+    }
+}
+
+
+
+data class CacheStatsDto (
+    var `memoryBytes`: kotlin.ULong
+    , 
+    var `memoryBudgetBytes`: kotlin.ULong
+    , 
+    var `memoryEntries`: kotlin.UInt
+    , 
+    var `diskBytes`: kotlin.ULong
+    , 
+    var `diskBudgetBytes`: kotlin.ULong
+    , 
+    var `diskEntries`: kotlin.UInt
+    , 
+    var `memoryHits`: kotlin.ULong
+    , 
+    var `diskHits`: kotlin.ULong
+    , 
+    var `misses`: kotlin.ULong
+    , 
+    var `memoryEvictions`: kotlin.ULong
+    , 
+    var `diskEvictions`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCacheStatsDto: FfiConverterRustBuffer<CacheStatsDto> {
+    override fun read(buf: ByteBuffer): CacheStatsDto {
+        return CacheStatsDto(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CacheStatsDto) = (
+            FfiConverterULong.allocationSize(value.`memoryBytes`) +
+            FfiConverterULong.allocationSize(value.`memoryBudgetBytes`) +
+            FfiConverterUInt.allocationSize(value.`memoryEntries`) +
+            FfiConverterULong.allocationSize(value.`diskBytes`) +
+            FfiConverterULong.allocationSize(value.`diskBudgetBytes`) +
+            FfiConverterUInt.allocationSize(value.`diskEntries`) +
+            FfiConverterULong.allocationSize(value.`memoryHits`) +
+            FfiConverterULong.allocationSize(value.`diskHits`) +
+            FfiConverterULong.allocationSize(value.`misses`) +
+            FfiConverterULong.allocationSize(value.`memoryEvictions`) +
+            FfiConverterULong.allocationSize(value.`diskEvictions`)
+    )
+
+    override fun write(value: CacheStatsDto, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`memoryBytes`, buf)
+            FfiConverterULong.write(value.`memoryBudgetBytes`, buf)
+            FfiConverterUInt.write(value.`memoryEntries`, buf)
+            FfiConverterULong.write(value.`diskBytes`, buf)
+            FfiConverterULong.write(value.`diskBudgetBytes`, buf)
+            FfiConverterUInt.write(value.`diskEntries`, buf)
+            FfiConverterULong.write(value.`memoryHits`, buf)
+            FfiConverterULong.write(value.`diskHits`, buf)
+            FfiConverterULong.write(value.`misses`, buf)
+            FfiConverterULong.write(value.`memoryEvictions`, buf)
+            FfiConverterULong.write(value.`diskEvictions`, buf)
+    }
+}
+
+
+
+data class CachedImageInfoDto (
+    var `contentHash`: kotlin.String
+    , 
+    var `tier`: ImageTierDto
+    , 
+    var `diskPath`: kotlin.String?
+    , 
+    var `width`: kotlin.UInt
+    , 
+    var `height`: kotlin.UInt
+    , 
+    var `originalWidth`: kotlin.UInt
+    , 
+    var `originalHeight`: kotlin.UInt
+    , 
+    var `exifOrientation`: kotlin.UByte
+    , 
+    var `fromMemoryCache`: kotlin.Boolean
+    , 
+    var `fromDiskCache`: kotlin.Boolean
+    , 
+    var `usedEmbeddedPreview`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCachedImageInfoDto: FfiConverterRustBuffer<CachedImageInfoDto> {
+    override fun read(buf: ByteBuffer): CachedImageInfoDto {
+        return CachedImageInfoDto(
+            FfiConverterString.read(buf),
+            FfiConverterTypeImageTierDto.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUByte.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CachedImageInfoDto) = (
+            FfiConverterString.allocationSize(value.`contentHash`) +
+            FfiConverterTypeImageTierDto.allocationSize(value.`tier`) +
+            FfiConverterOptionalString.allocationSize(value.`diskPath`) +
+            FfiConverterUInt.allocationSize(value.`width`) +
+            FfiConverterUInt.allocationSize(value.`height`) +
+            FfiConverterUInt.allocationSize(value.`originalWidth`) +
+            FfiConverterUInt.allocationSize(value.`originalHeight`) +
+            FfiConverterUByte.allocationSize(value.`exifOrientation`) +
+            FfiConverterBoolean.allocationSize(value.`fromMemoryCache`) +
+            FfiConverterBoolean.allocationSize(value.`fromDiskCache`) +
+            FfiConverterBoolean.allocationSize(value.`usedEmbeddedPreview`)
+    )
+
+    override fun write(value: CachedImageInfoDto, buf: ByteBuffer) {
+            FfiConverterString.write(value.`contentHash`, buf)
+            FfiConverterTypeImageTierDto.write(value.`tier`, buf)
+            FfiConverterOptionalString.write(value.`diskPath`, buf)
+            FfiConverterUInt.write(value.`width`, buf)
+            FfiConverterUInt.write(value.`height`, buf)
+            FfiConverterUInt.write(value.`originalWidth`, buf)
+            FfiConverterUInt.write(value.`originalHeight`, buf)
+            FfiConverterUByte.write(value.`exifOrientation`, buf)
+            FfiConverterBoolean.write(value.`fromMemoryCache`, buf)
+            FfiConverterBoolean.write(value.`fromDiskCache`, buf)
+            FfiConverterBoolean.write(value.`usedEmbeddedPreview`, buf)
+    }
+}
+
+
+
 data class CatalogCountsDto (
     var `total`: kotlin.UInt
     , 
@@ -3210,6 +3938,200 @@ public object FfiConverterTypeCropAndStraightenDto: FfiConverterRustBuffer<CropA
             FfiConverterFloat.write(value.`straightenDeg`, buf)
             FfiConverterUByte.write(value.`quarterTurns`, buf)
             FfiConverterOptionalTypeAspectRatioLockDto.write(value.`aspectRatioLock`, buf)
+    }
+}
+
+
+
+data class DecodeEventDto (
+    var `jobId`: kotlin.ULong
+    , 
+    var `photoId`: kotlin.String
+    , 
+    var `tier`: ImageTierDto
+    , 
+    var `batchTag`: kotlin.String?
+    , 
+    var `status`: DecodeJobStatusDto
+    , 
+    var `workerThread`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDecodeEventDto: FfiConverterRustBuffer<DecodeEventDto> {
+    override fun read(buf: ByteBuffer): DecodeEventDto {
+        return DecodeEventDto(
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeImageTierDto.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterTypeDecodeJobStatusDto.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DecodeEventDto) = (
+            FfiConverterULong.allocationSize(value.`jobId`) +
+            FfiConverterString.allocationSize(value.`photoId`) +
+            FfiConverterTypeImageTierDto.allocationSize(value.`tier`) +
+            FfiConverterOptionalString.allocationSize(value.`batchTag`) +
+            FfiConverterTypeDecodeJobStatusDto.allocationSize(value.`status`) +
+            FfiConverterString.allocationSize(value.`workerThread`)
+    )
+
+    override fun write(value: DecodeEventDto, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`jobId`, buf)
+            FfiConverterString.write(value.`photoId`, buf)
+            FfiConverterTypeImageTierDto.write(value.`tier`, buf)
+            FfiConverterOptionalString.write(value.`batchTag`, buf)
+            FfiConverterTypeDecodeJobStatusDto.write(value.`status`, buf)
+            FfiConverterString.write(value.`workerThread`, buf)
+    }
+}
+
+
+
+data class DecodeQueueStatsDto (
+    var `queued`: kotlin.UInt
+    , 
+    var `inFlight`: kotlin.UInt
+    , 
+    var `completedTotal`: kotlin.ULong
+    , 
+    var `cancelledTotal`: kotlin.ULong
+    , 
+    var `failedTotal`: kotlin.ULong
+    , 
+    var `pendingEvents`: kotlin.UInt
+    , 
+    var `workerThreads`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDecodeQueueStatsDto: FfiConverterRustBuffer<DecodeQueueStatsDto> {
+    override fun read(buf: ByteBuffer): DecodeQueueStatsDto {
+        return DecodeQueueStatsDto(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DecodeQueueStatsDto) = (
+            FfiConverterUInt.allocationSize(value.`queued`) +
+            FfiConverterUInt.allocationSize(value.`inFlight`) +
+            FfiConverterULong.allocationSize(value.`completedTotal`) +
+            FfiConverterULong.allocationSize(value.`cancelledTotal`) +
+            FfiConverterULong.allocationSize(value.`failedTotal`) +
+            FfiConverterUInt.allocationSize(value.`pendingEvents`) +
+            FfiConverterUInt.allocationSize(value.`workerThreads`)
+    )
+
+    override fun write(value: DecodeQueueStatsDto, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`queued`, buf)
+            FfiConverterUInt.write(value.`inFlight`, buf)
+            FfiConverterULong.write(value.`completedTotal`, buf)
+            FfiConverterULong.write(value.`cancelledTotal`, buf)
+            FfiConverterULong.write(value.`failedTotal`, buf)
+            FfiConverterUInt.write(value.`pendingEvents`, buf)
+            FfiConverterUInt.write(value.`workerThreads`, buf)
+    }
+}
+
+
+
+data class DecodedImageDto (
+    var `width`: kotlin.UInt
+    , 
+    var `height`: kotlin.UInt
+    , 
+    var `pixelFormat`: PixelFormatDto
+    , 
+    var `pixels`: kotlin.ByteArray
+    , 
+    var `originalWidth`: kotlin.UInt
+    , 
+    var `originalHeight`: kotlin.UInt
+    , 
+    var `exifOrientation`: kotlin.UByte
+    , 
+    var `iccProfile`: kotlin.ByteArray?
+    , 
+    var `usedEmbeddedPreview`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDecodedImageDto: FfiConverterRustBuffer<DecodedImageDto> {
+    override fun read(buf: ByteBuffer): DecodedImageDto {
+        return DecodedImageDto(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterTypePixelFormatDto.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUByte.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DecodedImageDto) = (
+            FfiConverterUInt.allocationSize(value.`width`) +
+            FfiConverterUInt.allocationSize(value.`height`) +
+            FfiConverterTypePixelFormatDto.allocationSize(value.`pixelFormat`) +
+            FfiConverterByteArray.allocationSize(value.`pixels`) +
+            FfiConverterUInt.allocationSize(value.`originalWidth`) +
+            FfiConverterUInt.allocationSize(value.`originalHeight`) +
+            FfiConverterUByte.allocationSize(value.`exifOrientation`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`iccProfile`) +
+            FfiConverterBoolean.allocationSize(value.`usedEmbeddedPreview`)
+    )
+
+    override fun write(value: DecodedImageDto, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`width`, buf)
+            FfiConverterUInt.write(value.`height`, buf)
+            FfiConverterTypePixelFormatDto.write(value.`pixelFormat`, buf)
+            FfiConverterByteArray.write(value.`pixels`, buf)
+            FfiConverterUInt.write(value.`originalWidth`, buf)
+            FfiConverterUInt.write(value.`originalHeight`, buf)
+            FfiConverterUByte.write(value.`exifOrientation`, buf)
+            FfiConverterOptionalByteArray.write(value.`iccProfile`, buf)
+            FfiConverterBoolean.write(value.`usedEmbeddedPreview`, buf)
     }
 }
 
@@ -4244,6 +5166,173 @@ public object FfiConverterTypeAspectRatioLockDto : FfiConverterRustBuffer<Aspect
 
 
 
+sealed class DecodeJobStatusDto {
+    
+    data class Completed(
+        val `info`: org.photoeditor.ffi.CachedImageInfoDto) : DecodeJobStatusDto()
+        
+    {
+        
+
+        companion object
+    }
+    
+    object Cancelled : DecodeJobStatusDto()
+    
+    
+    data class Failed(
+        val `detail`: kotlin.String) : DecodeJobStatusDto()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDecodeJobStatusDto : FfiConverterRustBuffer<DecodeJobStatusDto>{
+    override fun read(buf: ByteBuffer): DecodeJobStatusDto {
+        return when(buf.getInt()) {
+            1 -> DecodeJobStatusDto.Completed(
+                FfiConverterTypeCachedImageInfoDto.read(buf),
+                )
+            2 -> DecodeJobStatusDto.Cancelled
+            3 -> DecodeJobStatusDto.Failed(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: DecodeJobStatusDto): ULong = when(value) {
+        is DecodeJobStatusDto.Completed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeCachedImageInfoDto.allocationSize(value.`info`)
+            )
+        }
+        is DecodeJobStatusDto.Cancelled -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is DecodeJobStatusDto.Failed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
+        }
+    }
+
+    override fun write(value: DecodeJobStatusDto, buf: ByteBuffer) {
+        when(value) {
+            is DecodeJobStatusDto.Completed -> {
+                buf.putInt(1)
+                FfiConverterTypeCachedImageInfoDto.write(value.`info`, buf)
+                Unit
+            }
+            is DecodeJobStatusDto.Cancelled -> {
+                buf.putInt(2)
+                Unit
+            }
+            is DecodeJobStatusDto.Failed -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+
+enum class DecodeModeDto {
+    
+    FAST_PREVIEW,
+    FULL_QUALITY;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDecodeModeDto: FfiConverterRustBuffer<DecodeModeDto> {
+    override fun read(buf: ByteBuffer) = try {
+        DecodeModeDto.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: DecodeModeDto) = 4UL
+
+    override fun write(value: DecodeModeDto, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class DecodePriorityDto {
+    
+    LOW,
+    PREFETCH,
+    VISIBLE,
+    IMMEDIATE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDecodePriorityDto: FfiConverterRustBuffer<DecodePriorityDto> {
+    override fun read(buf: ByteBuffer) = try {
+        DecodePriorityDto.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: DecodePriorityDto) = 4UL
+
+    override fun write(value: DecodePriorityDto, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 enum class EditToolDto {
     
@@ -4514,6 +5603,40 @@ public object FfiConverterTypeGestureUpdateDto : FfiConverterRustBuffer<GestureU
 
 
 
+enum class ImageTierDto {
+    
+    THUMBNAIL,
+    PROXY;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeImageTierDto: FfiConverterRustBuffer<ImageTierDto> {
+    override fun read(buf: ByteBuffer) = try {
+        ImageTierDto.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ImageTierDto) = 4UL
+
+    override fun write(value: ImageTierDto, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 enum class ImportModeDto {
     
     REFERENCE_IN_PLACE,
@@ -4706,6 +5829,20 @@ sealed class PhotoFfiException: kotlin.Exception() {
             get() = "found=${ `found` }, supported=${ `supported` }"
     }
     
+    class Decode(
+        
+        val `detail`: kotlin.String
+        ) : PhotoFfiException() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
+    class Cancelled(
+        ) : PhotoFfiException() {
+        override val message
+            get() = ""
+    }
+    
     class Internal(
         
         val `detail`: kotlin.String
@@ -4750,7 +5887,11 @@ public object FfiConverterTypePhotoFfiError : FfiConverterRustBuffer<PhotoFfiExc
                 FfiConverterUInt.read(buf),
                 FfiConverterUInt.read(buf),
                 )
-            7 -> PhotoFfiException.Internal(
+            7 -> PhotoFfiException.Decode(
+                FfiConverterString.read(buf),
+                )
+            8 -> PhotoFfiException.Cancelled()
+            9 -> PhotoFfiException.Internal(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -4788,6 +5929,15 @@ public object FfiConverterTypePhotoFfiError : FfiConverterRustBuffer<PhotoFfiExc
                 4UL
                 + FfiConverterUInt.allocationSize(value.`found`)
                 + FfiConverterUInt.allocationSize(value.`supported`)
+            )
+            is PhotoFfiException.Decode -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
+            is PhotoFfiException.Cancelled -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
             )
             is PhotoFfiException.Internal -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
@@ -4829,8 +5979,17 @@ public object FfiConverterTypePhotoFfiError : FfiConverterRustBuffer<PhotoFfiExc
                 FfiConverterUInt.write(value.`supported`, buf)
                 Unit
             }
-            is PhotoFfiException.Internal -> {
+            is PhotoFfiException.Decode -> {
                 buf.putInt(7)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+            is PhotoFfiException.Cancelled -> {
+                buf.putInt(8)
+                Unit
+            }
+            is PhotoFfiException.Internal -> {
+                buf.putInt(9)
                 FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
@@ -4910,6 +6069,40 @@ public object FfiConverterTypePhotoFormatDto: FfiConverterRustBuffer<PhotoFormat
 
 
 
+enum class PixelFormatDto {
+    
+    RGB8,
+    RGBA8;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePixelFormatDto: FfiConverterRustBuffer<PixelFormatDto> {
+    override fun read(buf: ByteBuffer) = try {
+        PixelFormatDto.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PixelFormatDto) = 4UL
+
+    override fun write(value: PixelFormatDto, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 enum class ResizeAnchorDto {
     
     CENTER,
@@ -4947,6 +6140,38 @@ public object FfiConverterTypeResizeAnchorDto: FfiConverterRustBuffer<ResizeAnch
 }
 
 
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
+    override fun read(buf: ByteBuffer): kotlin.UInt? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUInt.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UInt?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UInt?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUInt.write(value, buf)
+        }
+    }
+}
 
 
 
@@ -5008,6 +6233,134 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalByteArray: FfiConverterRustBuffer<kotlin.ByteArray?> {
+    override fun read(buf: ByteBuffer): kotlin.ByteArray? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterByteArray.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.ByteArray?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterByteArray.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.ByteArray?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterByteArray.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCachedImageInfoDto: FfiConverterRustBuffer<CachedImageInfoDto?> {
+    override fun read(buf: ByteBuffer): CachedImageInfoDto? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCachedImageInfoDto.read(buf)
+    }
+
+    override fun allocationSize(value: CachedImageInfoDto?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCachedImageInfoDto.allocationSize(value)
+        }
+    }
+
+    override fun write(value: CachedImageInfoDto?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCachedImageInfoDto.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeDecodeEventDto: FfiConverterRustBuffer<DecodeEventDto?> {
+    override fun read(buf: ByteBuffer): DecodeEventDto? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeDecodeEventDto.read(buf)
+    }
+
+    override fun allocationSize(value: DecodeEventDto?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeDecodeEventDto.allocationSize(value)
+        }
+    }
+
+    override fun write(value: DecodeEventDto?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeDecodeEventDto.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeDecodedImageDto: FfiConverterRustBuffer<DecodedImageDto?> {
+    override fun read(buf: ByteBuffer): DecodedImageDto? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeDecodedImageDto.read(buf)
+    }
+
+    override fun allocationSize(value: DecodedImageDto?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeDecodedImageDto.allocationSize(value)
+        }
+    }
+
+    override fun write(value: DecodedImageDto?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeDecodedImageDto.write(value, buf)
         }
     }
 }
@@ -5178,6 +6531,34 @@ public object FfiConverterOptionalTypeAspectRatioLockDto: FfiConverterRustBuffer
 /**
  * @suppress
  */
+public object FfiConverterSequenceULong: FfiConverterRustBuffer<List<kotlin.ULong>> {
+    override fun read(buf: ByteBuffer): List<kotlin.ULong> {
+        val len = buf.getInt()
+        return List<kotlin.ULong>(len) {
+            FfiConverterULong.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.ULong>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterULong.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.ULong>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterULong.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -5196,6 +6577,34 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeDecodeEventDto: FfiConverterRustBuffer<List<DecodeEventDto>> {
+    override fun read(buf: ByteBuffer): List<DecodeEventDto> {
+        val len = buf.getInt()
+        return List<DecodeEventDto>(len) {
+            FfiConverterTypeDecodeEventDto.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DecodeEventDto>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDecodeEventDto.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DecodeEventDto>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDecodeEventDto.write(it, buf)
         }
     }
 }

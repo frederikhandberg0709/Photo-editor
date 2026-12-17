@@ -634,6 +634,24 @@ fileprivate struct FfiConverterString: FfiConverter {
     }
 }
 
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterData: FfiConverterRustBuffer {
+    typealias SwiftType = Data
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Data {
+        let len: Int32 = try readInt(&buf)
+        return Data(try readBytes(&buf, count: Int(len)))
+    }
+
+    public static func write(_ value: Data, into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        writeBytes(&buf, value)
+    }
+}
+
 
 
 
@@ -658,9 +676,23 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func beginGesture(photoId: String, label: String) throws  -> String
     
+    func cacheConfig() throws  -> CacheConfigDto
+    
+    func cacheStats() throws  -> CacheStatsDto
+    
+    func cancelAllDecodes() throws  -> UInt32
+    
+    func cancelDecodeBatch(batchTag: String) throws  -> UInt32
+    
+    func cancelDecodeJob(jobId: UInt64) throws  -> Bool
+    
     func cancelGesture(photoId: String) throws  -> PhotoEditGraphDto
     
     func catalogCounts() throws  -> CatalogCountsDto
+    
+    func clearDiskCache() throws 
+    
+    func clearMemoryCache() throws 
     
     func closeAllTabs() throws 
     
@@ -672,17 +704,35 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func createProject(name: String) throws  -> ProjectSummaryDto
     
+    /**
+     * Synchronously decodes a photo without holding the controller lock during pixel decoding.
+     */
+    func decodePhoto(photoId: String, mode: DecodeModeDto, pixelFormat: PixelFormatDto, maxLongEdge: UInt32?) throws  -> DecodedImageDto
+    
+    func decodeQueueStats() throws  -> DecodeQueueStatsDto
+    
     func deleteLayer(photoId: String, layerId: String) throws  -> PhotoEditGraphDto
     
     func deleteProject(projectId: String) throws 
     
+    func drainDecodeEvents() throws  -> [DecodeEventDto]
+    
     func duplicateLayer(photoId: String, layerId: String) throws  -> LayerDto
+    
+    func enqueueRendition(photoId: String, tier: ImageTierDto, priority: DecodePriorityDto, batchTag: String?) throws  -> UInt64
+    
+    func enqueueRenditionBatch(photoIds: [String], tier: ImageTierDto, priority: DecodePriorityDto, batchTag: String?) throws  -> [UInt64]
     
     func exportPresets() throws  -> [ExportPresetDto]
     
     func getBeforeAfterSnapshot(photoId: String) throws  -> BeforeAfterSnapshotDto
     
     func getEditGraph(photoId: String) throws  -> PhotoEditGraphDto
+    
+    /**
+     * Returns a cached thumbnail/proxy info, generating and caching it if missing (off controller lock).
+     */
+    func getOrGenerateRenditionInfo(photoId: String, tier: ImageTierDto) throws  -> CachedImageInfoDto
     
     func getPhoto(photoId: String) throws  -> PhotoItemDto?
     
@@ -697,6 +747,16 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     func listProjects() throws  -> [ProjectSummaryDto]
     
     func listTabs() throws  -> [TabItemDto]
+    
+    /**
+     * Loads a cached thumbnail or proxy buffer from memory/disk cache (or `None` if uncached).
+     */
+    func loadCachedRendition(photoId: String, tier: ImageTierDto, pixelFormat: PixelFormatDto) throws  -> DecodedImageDto?
+    
+    /**
+     * Checks memory/disk cache for a ready thumbnail or proxy path without decoding pixels.
+     */
+    func lookupCachedRendition(photoId: String, tier: ImageTierDto) throws  -> CachedImageInfoDto?
     
     func moveOverlayLayer(photoId: String, layerId: String, deltaX: Float, deltaY: Float) throws  -> LayerDto
     
@@ -718,6 +778,8 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func reorderTab(tabId: String, toIndex: UInt32) throws 
     
+    func reprioritizeDecodeJob(jobId: UInt64, priority: DecodePriorityDto) throws  -> Bool
+    
     func resetPhotoEdits(photoId: String) throws  -> PhotoEditGraphDto
     
     func resizeCrop(photoId: String, targetWidth: Float, targetHeight: Float, anchor: ResizeAnchorDto) throws  -> PhotoEditGraphDto
@@ -727,6 +789,8 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     func revisions() throws  -> ControllerRevisionsDto
     
     func rotatePhotoQuarterTurn(photoId: String, clockwise: Bool) throws  -> PhotoEditGraphDto
+    
+    func setCacheConfig(config: CacheConfigDto) throws 
     
     func setCropAspectRatioLock(photoId: String, lock: AspectRatioLockDto?) throws  -> PhotoEditGraphDto
     
@@ -759,6 +823,10 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     func updateSourceAdjustments(photoId: String, adjustments: PhotoAdjustmentsDto) throws  -> PhotoEditGraphDto
     
     func updateTabViewState(tabId: String, viewState: TabViewStateDto) throws  -> TabItemDto
+    
+    func waitForDecodeIdle(timeoutMs: UInt64) throws  -> Bool
+    
+    func waitForDecodeJob(jobId: UInt64, timeoutMs: UInt64) throws  -> DecodeEventDto?
     
     func workspaceSummary() throws  -> WorkspaceSummaryDto
     
@@ -909,6 +977,53 @@ open func beginGesture(photoId: String, label: String)throws  -> String  {
 })
 }
     
+open func cacheConfig()throws  -> CacheConfigDto  {
+    return try  FfiConverterTypeCacheConfigDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_cache_config(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func cacheStats()throws  -> CacheStatsDto  {
+    return try  FfiConverterTypeCacheStatsDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_cache_stats(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func cancelAllDecodes()throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_cancel_all_decodes(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func cancelDecodeBatch(batchTag: String)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_cancel_decode_batch(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(batchTag),uniffiCallStatus
+    )
+})
+}
+    
+open func cancelDecodeJob(jobId: UInt64)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_cancel_decode_job(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(jobId),uniffiCallStatus
+    )
+})
+}
+    
 open func cancelGesture(photoId: String)throws  -> PhotoEditGraphDto  {
     return try  FfiConverterTypePhotoEditGraphDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -926,6 +1041,22 @@ open func catalogCounts()throws  -> CatalogCountsDto  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+open func clearDiskCache()throws   {try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_clear_disk_cache(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func clearMemoryCache()throws   {try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_clear_memory_cache(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
 }
     
 open func closeAllTabs()throws   {try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
@@ -974,6 +1105,31 @@ open func createProject(name: String)throws  -> ProjectSummaryDto  {
 })
 }
     
+    /**
+     * Synchronously decodes a photo without holding the controller lock during pixel decoding.
+     */
+open func decodePhoto(photoId: String, mode: DecodeModeDto, pixelFormat: PixelFormatDto, maxLongEdge: UInt32?)throws  -> DecodedImageDto  {
+    return try  FfiConverterTypeDecodedImageDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_decode_photo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterTypeDecodeModeDto_lower(mode),
+        FfiConverterTypePixelFormatDto_lower(pixelFormat),
+        FfiConverterOptionUInt32.lower(maxLongEdge),uniffiCallStatus
+    )
+})
+}
+    
+open func decodeQueueStats()throws  -> DecodeQueueStatsDto  {
+    return try  FfiConverterTypeDecodeQueueStatsDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_decode_queue_stats(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 open func deleteLayer(photoId: String, layerId: String)throws  -> PhotoEditGraphDto  {
     return try  FfiConverterTypePhotoEditGraphDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -994,6 +1150,15 @@ open func deleteProject(projectId: String)throws   {try rustCallWithError(FfiCon
 }
 }
     
+open func drainDecodeEvents()throws  -> [DecodeEventDto]  {
+    return try  FfiConverterSequenceTypeDecodeEventDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_drain_decode_events(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 open func duplicateLayer(photoId: String, layerId: String)throws  -> LayerDto  {
     return try  FfiConverterTypeLayerDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -1001,6 +1166,32 @@ open func duplicateLayer(photoId: String, layerId: String)throws  -> LayerDto  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(photoId),
         FfiConverterString.lower(layerId),uniffiCallStatus
+    )
+})
+}
+    
+open func enqueueRendition(photoId: String, tier: ImageTierDto, priority: DecodePriorityDto, batchTag: String?)throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_enqueue_rendition(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterTypeImageTierDto_lower(tier),
+        FfiConverterTypeDecodePriorityDto_lower(priority),
+        FfiConverterOptionString.lower(batchTag),uniffiCallStatus
+    )
+})
+}
+    
+open func enqueueRenditionBatch(photoIds: [String], tier: ImageTierDto, priority: DecodePriorityDto, batchTag: String?)throws  -> [UInt64]  {
+    return try  FfiConverterSequenceUInt64.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_enqueue_rendition_batch(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(photoIds),
+        FfiConverterTypeImageTierDto_lower(tier),
+        FfiConverterTypeDecodePriorityDto_lower(priority),
+        FfiConverterOptionString.lower(batchTag),uniffiCallStatus
     )
 })
 }
@@ -1030,6 +1221,20 @@ open func getEditGraph(photoId: String)throws  -> PhotoEditGraphDto  {
     uniffi_photo_ffi_fn_method_photocontroller_get_edit_graph(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns a cached thumbnail/proxy info, generating and caching it if missing (off controller lock).
+     */
+open func getOrGenerateRenditionInfo(photoId: String, tier: ImageTierDto)throws  -> CachedImageInfoDto  {
+    return try  FfiConverterTypeCachedImageInfoDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_get_or_generate_rendition_info(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterTypeImageTierDto_lower(tier),uniffiCallStatus
     )
 })
 }
@@ -1098,6 +1303,35 @@ open func listTabs()throws  -> [TabItemDto]  {
         uniffiCallStatus in
     uniffi_photo_ffi_fn_method_photocontroller_list_tabs(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Loads a cached thumbnail or proxy buffer from memory/disk cache (or `None` if uncached).
+     */
+open func loadCachedRendition(photoId: String, tier: ImageTierDto, pixelFormat: PixelFormatDto)throws  -> DecodedImageDto?  {
+    return try  FfiConverterOptionTypeDecodedImageDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_load_cached_rendition(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterTypeImageTierDto_lower(tier),
+        FfiConverterTypePixelFormatDto_lower(pixelFormat),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Checks memory/disk cache for a ready thumbnail or proxy path without decoding pixels.
+     */
+open func lookupCachedRendition(photoId: String, tier: ImageTierDto)throws  -> CachedImageInfoDto?  {
+    return try  FfiConverterOptionTypeCachedImageInfoDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_lookup_cached_rendition(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterTypeImageTierDto_lower(tier),uniffiCallStatus
     )
 })
 }
@@ -1209,6 +1443,17 @@ open func reorderTab(tabId: String, toIndex: UInt32)throws   {try rustCallWithEr
 }
 }
     
+open func reprioritizeDecodeJob(jobId: UInt64, priority: DecodePriorityDto)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_reprioritize_decode_job(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(jobId),
+        FfiConverterTypeDecodePriorityDto_lower(priority),uniffiCallStatus
+    )
+})
+}
+    
 open func resetPhotoEdits(photoId: String)throws  -> PhotoEditGraphDto  {
     return try  FfiConverterTypePhotoEditGraphDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -1264,6 +1509,15 @@ open func rotatePhotoQuarterTurn(photoId: String, clockwise: Bool)throws  -> Pho
         FfiConverterBool.lower(clockwise),uniffiCallStatus
     )
 })
+}
+    
+open func setCacheConfig(config: CacheConfigDto)throws   {try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_set_cache_config(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCacheConfigDto_lower(config),uniffiCallStatus
+    )
+}
 }
     
 open func setCropAspectRatioLock(photoId: String, lock: AspectRatioLockDto?)throws  -> PhotoEditGraphDto  {
@@ -1436,6 +1690,27 @@ open func updateTabViewState(tabId: String, viewState: TabViewStateDto)throws  -
             self.uniffiCloneHandle(),
         FfiConverterString.lower(tabId),
         FfiConverterTypeTabViewStateDto_lower(viewState),uniffiCallStatus
+    )
+})
+}
+    
+open func waitForDecodeIdle(timeoutMs: UInt64)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_wait_for_decode_idle(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(timeoutMs),uniffiCallStatus
+    )
+})
+}
+    
+open func waitForDecodeJob(jobId: UInt64, timeoutMs: UInt64)throws  -> DecodeEventDto?  {
+    return try  FfiConverterOptionTypeDecodeEventDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_wait_for_decode_job(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(jobId),
+        FfiConverterUInt64.lower(timeoutMs),uniffiCallStatus
     )
 })
 }
@@ -1625,6 +1900,256 @@ public func FfiConverterTypeBlurRegionLayerDto_lift(_ buf: RustBuffer) throws ->
 }
 
 
+public struct CacheConfigDto: Equatable, Hashable {
+    public var thumbnailLongEdgePx: UInt32
+    public var proxyLongEdgePx: UInt32
+    public var thumbnailJpegQuality: UInt8
+    public var proxyJpegQuality: UInt8
+    public var memoryBudgetBytes: UInt64
+    public var diskBudgetBytes: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(thumbnailLongEdgePx: UInt32, proxyLongEdgePx: UInt32, thumbnailJpegQuality: UInt8, proxyJpegQuality: UInt8, memoryBudgetBytes: UInt64, diskBudgetBytes: UInt64) {
+        self.thumbnailLongEdgePx = thumbnailLongEdgePx
+        self.proxyLongEdgePx = proxyLongEdgePx
+        self.thumbnailJpegQuality = thumbnailJpegQuality
+        self.proxyJpegQuality = proxyJpegQuality
+        self.memoryBudgetBytes = memoryBudgetBytes
+        self.diskBudgetBytes = diskBudgetBytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CacheConfigDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCacheConfigDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CacheConfigDto {
+        return
+            try CacheConfigDto(
+                thumbnailLongEdgePx: FfiConverterUInt32.read(from: &buf), 
+                proxyLongEdgePx: FfiConverterUInt32.read(from: &buf), 
+                thumbnailJpegQuality: FfiConverterUInt8.read(from: &buf), 
+                proxyJpegQuality: FfiConverterUInt8.read(from: &buf), 
+                memoryBudgetBytes: FfiConverterUInt64.read(from: &buf), 
+                diskBudgetBytes: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CacheConfigDto, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.thumbnailLongEdgePx, into: &buf)
+        FfiConverterUInt32.write(value.proxyLongEdgePx, into: &buf)
+        FfiConverterUInt8.write(value.thumbnailJpegQuality, into: &buf)
+        FfiConverterUInt8.write(value.proxyJpegQuality, into: &buf)
+        FfiConverterUInt64.write(value.memoryBudgetBytes, into: &buf)
+        FfiConverterUInt64.write(value.diskBudgetBytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCacheConfigDto_lift(_ buf: RustBuffer) throws -> CacheConfigDto {
+    return try FfiConverterTypeCacheConfigDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCacheConfigDto_lower(_ value: CacheConfigDto) -> RustBuffer {
+    return FfiConverterTypeCacheConfigDto.lower(value)
+}
+
+
+public struct CacheStatsDto: Equatable, Hashable {
+    public var memoryBytes: UInt64
+    public var memoryBudgetBytes: UInt64
+    public var memoryEntries: UInt32
+    public var diskBytes: UInt64
+    public var diskBudgetBytes: UInt64
+    public var diskEntries: UInt32
+    public var memoryHits: UInt64
+    public var diskHits: UInt64
+    public var misses: UInt64
+    public var memoryEvictions: UInt64
+    public var diskEvictions: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(memoryBytes: UInt64, memoryBudgetBytes: UInt64, memoryEntries: UInt32, diskBytes: UInt64, diskBudgetBytes: UInt64, diskEntries: UInt32, memoryHits: UInt64, diskHits: UInt64, misses: UInt64, memoryEvictions: UInt64, diskEvictions: UInt64) {
+        self.memoryBytes = memoryBytes
+        self.memoryBudgetBytes = memoryBudgetBytes
+        self.memoryEntries = memoryEntries
+        self.diskBytes = diskBytes
+        self.diskBudgetBytes = diskBudgetBytes
+        self.diskEntries = diskEntries
+        self.memoryHits = memoryHits
+        self.diskHits = diskHits
+        self.misses = misses
+        self.memoryEvictions = memoryEvictions
+        self.diskEvictions = diskEvictions
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CacheStatsDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCacheStatsDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CacheStatsDto {
+        return
+            try CacheStatsDto(
+                memoryBytes: FfiConverterUInt64.read(from: &buf), 
+                memoryBudgetBytes: FfiConverterUInt64.read(from: &buf), 
+                memoryEntries: FfiConverterUInt32.read(from: &buf), 
+                diskBytes: FfiConverterUInt64.read(from: &buf), 
+                diskBudgetBytes: FfiConverterUInt64.read(from: &buf), 
+                diskEntries: FfiConverterUInt32.read(from: &buf), 
+                memoryHits: FfiConverterUInt64.read(from: &buf), 
+                diskHits: FfiConverterUInt64.read(from: &buf), 
+                misses: FfiConverterUInt64.read(from: &buf), 
+                memoryEvictions: FfiConverterUInt64.read(from: &buf), 
+                diskEvictions: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CacheStatsDto, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.memoryBytes, into: &buf)
+        FfiConverterUInt64.write(value.memoryBudgetBytes, into: &buf)
+        FfiConverterUInt32.write(value.memoryEntries, into: &buf)
+        FfiConverterUInt64.write(value.diskBytes, into: &buf)
+        FfiConverterUInt64.write(value.diskBudgetBytes, into: &buf)
+        FfiConverterUInt32.write(value.diskEntries, into: &buf)
+        FfiConverterUInt64.write(value.memoryHits, into: &buf)
+        FfiConverterUInt64.write(value.diskHits, into: &buf)
+        FfiConverterUInt64.write(value.misses, into: &buf)
+        FfiConverterUInt64.write(value.memoryEvictions, into: &buf)
+        FfiConverterUInt64.write(value.diskEvictions, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCacheStatsDto_lift(_ buf: RustBuffer) throws -> CacheStatsDto {
+    return try FfiConverterTypeCacheStatsDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCacheStatsDto_lower(_ value: CacheStatsDto) -> RustBuffer {
+    return FfiConverterTypeCacheStatsDto.lower(value)
+}
+
+
+public struct CachedImageInfoDto: Equatable, Hashable {
+    public var contentHash: String
+    public var tier: ImageTierDto
+    public var diskPath: String?
+    public var width: UInt32
+    public var height: UInt32
+    public var originalWidth: UInt32
+    public var originalHeight: UInt32
+    public var exifOrientation: UInt8
+    public var fromMemoryCache: Bool
+    public var fromDiskCache: Bool
+    public var usedEmbeddedPreview: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(contentHash: String, tier: ImageTierDto, diskPath: String?, width: UInt32, height: UInt32, originalWidth: UInt32, originalHeight: UInt32, exifOrientation: UInt8, fromMemoryCache: Bool, fromDiskCache: Bool, usedEmbeddedPreview: Bool) {
+        self.contentHash = contentHash
+        self.tier = tier
+        self.diskPath = diskPath
+        self.width = width
+        self.height = height
+        self.originalWidth = originalWidth
+        self.originalHeight = originalHeight
+        self.exifOrientation = exifOrientation
+        self.fromMemoryCache = fromMemoryCache
+        self.fromDiskCache = fromDiskCache
+        self.usedEmbeddedPreview = usedEmbeddedPreview
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CachedImageInfoDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCachedImageInfoDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CachedImageInfoDto {
+        return
+            try CachedImageInfoDto(
+                contentHash: FfiConverterString.read(from: &buf), 
+                tier: FfiConverterTypeImageTierDto.read(from: &buf), 
+                diskPath: FfiConverterOptionString.read(from: &buf), 
+                width: FfiConverterUInt32.read(from: &buf), 
+                height: FfiConverterUInt32.read(from: &buf), 
+                originalWidth: FfiConverterUInt32.read(from: &buf), 
+                originalHeight: FfiConverterUInt32.read(from: &buf), 
+                exifOrientation: FfiConverterUInt8.read(from: &buf), 
+                fromMemoryCache: FfiConverterBool.read(from: &buf), 
+                fromDiskCache: FfiConverterBool.read(from: &buf), 
+                usedEmbeddedPreview: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CachedImageInfoDto, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.contentHash, into: &buf)
+        FfiConverterTypeImageTierDto.write(value.tier, into: &buf)
+        FfiConverterOptionString.write(value.diskPath, into: &buf)
+        FfiConverterUInt32.write(value.width, into: &buf)
+        FfiConverterUInt32.write(value.height, into: &buf)
+        FfiConverterUInt32.write(value.originalWidth, into: &buf)
+        FfiConverterUInt32.write(value.originalHeight, into: &buf)
+        FfiConverterUInt8.write(value.exifOrientation, into: &buf)
+        FfiConverterBool.write(value.fromMemoryCache, into: &buf)
+        FfiConverterBool.write(value.fromDiskCache, into: &buf)
+        FfiConverterBool.write(value.usedEmbeddedPreview, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCachedImageInfoDto_lift(_ buf: RustBuffer) throws -> CachedImageInfoDto {
+    return try FfiConverterTypeCachedImageInfoDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCachedImageInfoDto_lower(_ value: CachedImageInfoDto) -> RustBuffer {
+    return FfiConverterTypeCachedImageInfoDto.lower(value)
+}
+
+
 public struct CatalogCountsDto: Equatable, Hashable {
     public var total: UInt32
     public var selects: UInt32
@@ -1808,6 +2333,232 @@ public func FfiConverterTypeCropAndStraightenDto_lift(_ buf: RustBuffer) throws 
 #endif
 @Sendable public func FfiConverterTypeCropAndStraightenDto_lower(_ value: CropAndStraightenDto) -> RustBuffer {
     return FfiConverterTypeCropAndStraightenDto.lower(value)
+}
+
+
+public struct DecodeEventDto: Equatable, Hashable {
+    public var jobId: UInt64
+    public var photoId: String
+    public var tier: ImageTierDto
+    public var batchTag: String?
+    public var status: DecodeJobStatusDto
+    public var workerThread: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(jobId: UInt64, photoId: String, tier: ImageTierDto, batchTag: String?, status: DecodeJobStatusDto, workerThread: String) {
+        self.jobId = jobId
+        self.photoId = photoId
+        self.tier = tier
+        self.batchTag = batchTag
+        self.status = status
+        self.workerThread = workerThread
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DecodeEventDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDecodeEventDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DecodeEventDto {
+        return
+            try DecodeEventDto(
+                jobId: FfiConverterUInt64.read(from: &buf), 
+                photoId: FfiConverterString.read(from: &buf), 
+                tier: FfiConverterTypeImageTierDto.read(from: &buf), 
+                batchTag: FfiConverterOptionString.read(from: &buf), 
+                status: FfiConverterTypeDecodeJobStatusDto.read(from: &buf), 
+                workerThread: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DecodeEventDto, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.jobId, into: &buf)
+        FfiConverterString.write(value.photoId, into: &buf)
+        FfiConverterTypeImageTierDto.write(value.tier, into: &buf)
+        FfiConverterOptionString.write(value.batchTag, into: &buf)
+        FfiConverterTypeDecodeJobStatusDto.write(value.status, into: &buf)
+        FfiConverterString.write(value.workerThread, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDecodeEventDto_lift(_ buf: RustBuffer) throws -> DecodeEventDto {
+    return try FfiConverterTypeDecodeEventDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDecodeEventDto_lower(_ value: DecodeEventDto) -> RustBuffer {
+    return FfiConverterTypeDecodeEventDto.lower(value)
+}
+
+
+public struct DecodeQueueStatsDto: Equatable, Hashable {
+    public var queued: UInt32
+    public var inFlight: UInt32
+    public var completedTotal: UInt64
+    public var cancelledTotal: UInt64
+    public var failedTotal: UInt64
+    public var pendingEvents: UInt32
+    public var workerThreads: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(queued: UInt32, inFlight: UInt32, completedTotal: UInt64, cancelledTotal: UInt64, failedTotal: UInt64, pendingEvents: UInt32, workerThreads: UInt32) {
+        self.queued = queued
+        self.inFlight = inFlight
+        self.completedTotal = completedTotal
+        self.cancelledTotal = cancelledTotal
+        self.failedTotal = failedTotal
+        self.pendingEvents = pendingEvents
+        self.workerThreads = workerThreads
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DecodeQueueStatsDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDecodeQueueStatsDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DecodeQueueStatsDto {
+        return
+            try DecodeQueueStatsDto(
+                queued: FfiConverterUInt32.read(from: &buf), 
+                inFlight: FfiConverterUInt32.read(from: &buf), 
+                completedTotal: FfiConverterUInt64.read(from: &buf), 
+                cancelledTotal: FfiConverterUInt64.read(from: &buf), 
+                failedTotal: FfiConverterUInt64.read(from: &buf), 
+                pendingEvents: FfiConverterUInt32.read(from: &buf), 
+                workerThreads: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DecodeQueueStatsDto, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.queued, into: &buf)
+        FfiConverterUInt32.write(value.inFlight, into: &buf)
+        FfiConverterUInt64.write(value.completedTotal, into: &buf)
+        FfiConverterUInt64.write(value.cancelledTotal, into: &buf)
+        FfiConverterUInt64.write(value.failedTotal, into: &buf)
+        FfiConverterUInt32.write(value.pendingEvents, into: &buf)
+        FfiConverterUInt32.write(value.workerThreads, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDecodeQueueStatsDto_lift(_ buf: RustBuffer) throws -> DecodeQueueStatsDto {
+    return try FfiConverterTypeDecodeQueueStatsDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDecodeQueueStatsDto_lower(_ value: DecodeQueueStatsDto) -> RustBuffer {
+    return FfiConverterTypeDecodeQueueStatsDto.lower(value)
+}
+
+
+public struct DecodedImageDto: Equatable, Hashable {
+    public var width: UInt32
+    public var height: UInt32
+    public var pixelFormat: PixelFormatDto
+    public var pixels: Data
+    public var originalWidth: UInt32
+    public var originalHeight: UInt32
+    public var exifOrientation: UInt8
+    public var iccProfile: Data?
+    public var usedEmbeddedPreview: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(width: UInt32, height: UInt32, pixelFormat: PixelFormatDto, pixels: Data, originalWidth: UInt32, originalHeight: UInt32, exifOrientation: UInt8, iccProfile: Data?, usedEmbeddedPreview: Bool) {
+        self.width = width
+        self.height = height
+        self.pixelFormat = pixelFormat
+        self.pixels = pixels
+        self.originalWidth = originalWidth
+        self.originalHeight = originalHeight
+        self.exifOrientation = exifOrientation
+        self.iccProfile = iccProfile
+        self.usedEmbeddedPreview = usedEmbeddedPreview
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DecodedImageDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDecodedImageDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DecodedImageDto {
+        return
+            try DecodedImageDto(
+                width: FfiConverterUInt32.read(from: &buf), 
+                height: FfiConverterUInt32.read(from: &buf), 
+                pixelFormat: FfiConverterTypePixelFormatDto.read(from: &buf), 
+                pixels: FfiConverterData.read(from: &buf), 
+                originalWidth: FfiConverterUInt32.read(from: &buf), 
+                originalHeight: FfiConverterUInt32.read(from: &buf), 
+                exifOrientation: FfiConverterUInt8.read(from: &buf), 
+                iccProfile: FfiConverterOptionData.read(from: &buf), 
+                usedEmbeddedPreview: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DecodedImageDto, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.width, into: &buf)
+        FfiConverterUInt32.write(value.height, into: &buf)
+        FfiConverterTypePixelFormatDto.write(value.pixelFormat, into: &buf)
+        FfiConverterData.write(value.pixels, into: &buf)
+        FfiConverterUInt32.write(value.originalWidth, into: &buf)
+        FfiConverterUInt32.write(value.originalHeight, into: &buf)
+        FfiConverterUInt8.write(value.exifOrientation, into: &buf)
+        FfiConverterOptionData.write(value.iccProfile, into: &buf)
+        FfiConverterBool.write(value.usedEmbeddedPreview, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDecodedImageDto_lift(_ buf: RustBuffer) throws -> DecodedImageDto {
+    return try FfiConverterTypeDecodedImageDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDecodedImageDto_lower(_ value: DecodedImageDto) -> RustBuffer {
+    return FfiConverterTypeDecodedImageDto.lower(value)
 }
 
 
@@ -2996,6 +3747,231 @@ public func FfiConverterTypeAspectRatioLockDto_lift(_ buf: RustBuffer) throws ->
 
 
 
+public enum DecodeJobStatusDto: Equatable, Hashable {
+    
+    case completed(info: CachedImageInfoDto
+    )
+    case cancelled
+    case failed(detail: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension DecodeJobStatusDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDecodeJobStatusDto: FfiConverterRustBuffer {
+    typealias SwiftType = DecodeJobStatusDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DecodeJobStatusDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .completed(info: try FfiConverterTypeCachedImageInfoDto.read(from: &buf)
+        )
+        
+        case 2: return .cancelled
+        
+        case 3: return .failed(detail: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: DecodeJobStatusDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .completed(info):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeCachedImageInfoDto.write(info, into: &buf)
+            
+        
+        case .cancelled:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .failed(detail):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(detail, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDecodeJobStatusDto_lift(_ buf: RustBuffer) throws -> DecodeJobStatusDto {
+    return try FfiConverterTypeDecodeJobStatusDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDecodeJobStatusDto_lower(_ value: DecodeJobStatusDto) -> RustBuffer {
+    return FfiConverterTypeDecodeJobStatusDto.lower(value)
+}
+
+
+
+
+public enum DecodeModeDto: Equatable, Hashable {
+    
+    case fastPreview
+    case fullQuality
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension DecodeModeDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDecodeModeDto: FfiConverterRustBuffer {
+    typealias SwiftType = DecodeModeDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DecodeModeDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .fastPreview
+        
+        case 2: return .fullQuality
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: DecodeModeDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .fastPreview:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .fullQuality:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDecodeModeDto_lift(_ buf: RustBuffer) throws -> DecodeModeDto {
+    return try FfiConverterTypeDecodeModeDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDecodeModeDto_lower(_ value: DecodeModeDto) -> RustBuffer {
+    return FfiConverterTypeDecodeModeDto.lower(value)
+}
+
+
+
+
+public enum DecodePriorityDto: Equatable, Hashable {
+    
+    case low
+    case prefetch
+    case visible
+    case immediate
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension DecodePriorityDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDecodePriorityDto: FfiConverterRustBuffer {
+    typealias SwiftType = DecodePriorityDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DecodePriorityDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .low
+        
+        case 2: return .prefetch
+        
+        case 3: return .visible
+        
+        case 4: return .immediate
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: DecodePriorityDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .low:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .prefetch:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .visible:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .immediate:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDecodePriorityDto_lift(_ buf: RustBuffer) throws -> DecodePriorityDto {
+    return try FfiConverterTypeDecodePriorityDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDecodePriorityDto_lower(_ value: DecodePriorityDto) -> RustBuffer {
+    return FfiConverterTypeDecodePriorityDto.lower(value)
+}
+
+
+
+
 public enum EditToolDto: Equatable, Hashable {
     
     case lightAndColor
@@ -3219,6 +4195,72 @@ public func FfiConverterTypeGestureUpdateDto_lift(_ buf: RustBuffer) throws -> G
 
 
 
+public enum ImageTierDto: Equatable, Hashable {
+    
+    case thumbnail
+    case proxy
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ImageTierDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeImageTierDto: FfiConverterRustBuffer {
+    typealias SwiftType = ImageTierDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ImageTierDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .thumbnail
+        
+        case 2: return .proxy
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ImageTierDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .thumbnail:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .proxy:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeImageTierDto_lift(_ buf: RustBuffer) throws -> ImageTierDto {
+    return try FfiConverterTypeImageTierDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeImageTierDto_lower(_ value: ImageTierDto) -> RustBuffer {
+    return FfiConverterTypeImageTierDto.lower(value)
+}
+
+
+
+
 public enum ImportModeDto: Equatable, Hashable {
     
     case referenceInPlace
@@ -3382,6 +4424,9 @@ enum PhotoFfiError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError 
     case NoActiveProject
     case UnsupportedSchemaVersion(found: UInt32, supported: UInt32
     )
+    case Decode(detail: String
+    )
+    case Cancelled
     case Internal(detail: String
     )
 
@@ -3430,7 +4475,11 @@ public struct FfiConverterTypePhotoFfiError: FfiConverterRustBuffer {
             found: try FfiConverterUInt32.read(from: &buf), 
             supported: try FfiConverterUInt32.read(from: &buf)
             )
-        case 7: return .Internal(
+        case 7: return .Decode(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 8: return .Cancelled
+        case 9: return .Internal(
             detail: try FfiConverterString.read(from: &buf)
             )
 
@@ -3475,8 +4524,17 @@ public struct FfiConverterTypePhotoFfiError: FfiConverterRustBuffer {
             FfiConverterUInt32.write(supported, into: &buf)
             
         
-        case let .Internal(detail):
+        case let .Decode(detail):
             writeInt(&buf, Int32(7))
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case .Cancelled:
+            writeInt(&buf, Int32(8))
+        
+        
+        case let .Internal(detail):
+            writeInt(&buf, Int32(9))
             FfiConverterString.write(detail, into: &buf)
             
         }
@@ -3632,6 +4690,72 @@ public func FfiConverterTypePhotoFormatDto_lift(_ buf: RustBuffer) throws -> Pho
 
 
 
+public enum PixelFormatDto: Equatable, Hashable {
+    
+    case rgb8
+    case rgba8
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PixelFormatDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePixelFormatDto: FfiConverterRustBuffer {
+    typealias SwiftType = PixelFormatDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PixelFormatDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .rgb8
+        
+        case 2: return .rgba8
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PixelFormatDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .rgb8:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .rgba8:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePixelFormatDto_lift(_ buf: RustBuffer) throws -> PixelFormatDto {
+    return try FfiConverterTypePixelFormatDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePixelFormatDto_lower(_ value: PixelFormatDto) -> RustBuffer {
+    return FfiConverterTypePixelFormatDto.lower(value)
+}
+
+
+
+
 public enum ResizeAnchorDto: Equatable, Hashable {
     
     case center
@@ -3748,6 +4872,30 @@ public func FfiConverterTypeResizeAnchorDto_lift(_ buf: RustBuffer) throws -> Re
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = UInt32?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt32.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt32.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionInt64: FfiConverterRustBuffer {
     typealias SwiftType = Int64?
 
@@ -3788,6 +4936,102 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
+    typealias SwiftType = Data?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterData.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterData.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCachedImageInfoDto: FfiConverterRustBuffer {
+    typealias SwiftType = CachedImageInfoDto?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCachedImageInfoDto.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCachedImageInfoDto.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeDecodeEventDto: FfiConverterRustBuffer {
+    typealias SwiftType = DecodeEventDto?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeDecodeEventDto.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeDecodeEventDto.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeDecodedImageDto: FfiConverterRustBuffer {
+    typealias SwiftType = DecodedImageDto?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeDecodedImageDto.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeDecodedImageDto.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -3916,6 +5160,31 @@ fileprivate struct FfiConverterOptionTypeAspectRatioLockDto: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceUInt64: FfiConverterRustBuffer {
+    typealias SwiftType = [UInt64]
+
+    public static func write(_ value: [UInt64], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterUInt64.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UInt64] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UInt64]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterUInt64.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [String]
 
@@ -3933,6 +5202,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDecodeEventDto: FfiConverterRustBuffer {
+    typealias SwiftType = [DecodeEventDto]
+
+    public static func write(_ value: [DecodeEventDto], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDecodeEventDto.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DecodeEventDto] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DecodeEventDto]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDecodeEventDto.read(from: &buf))
         }
         return seq
     }
@@ -4140,10 +5434,31 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_begin_gesture() != 22615) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_cache_config() != 22976) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_cache_stats() != 17718) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_cancel_all_decodes() != 33798) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_cancel_decode_batch() != 23105) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_cancel_decode_job() != 23649) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_cancel_gesture() != 15051) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_catalog_counts() != 56850) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_clear_disk_cache() != 49604) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_clear_memory_cache() != 39654) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_close_all_tabs() != 54217) {
@@ -4161,13 +5476,28 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_create_project() != 11389) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_decode_photo() != 18947) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_decode_queue_stats() != 18020) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_delete_layer() != 57034) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_delete_project() != 52181) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_drain_decode_events() != 55445) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_duplicate_layer() != 49641) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_enqueue_rendition() != 40888) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_enqueue_rendition_batch() != 29843) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_export_presets() != 31214) {
@@ -4177,6 +5507,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_get_edit_graph() != 64217) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_get_or_generate_rendition_info() != 21185) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_get_photo() != 12269) {
@@ -4198,6 +5531,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_list_tabs() != 4835) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_load_cached_rendition() != 47965) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_lookup_cached_rendition() != 50088) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_move_overlay_layer() != 62145) {
@@ -4230,6 +5569,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_reorder_tab() != 992) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_reprioritize_decode_job() != 33970) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_reset_photo_edits() != 41512) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4243,6 +5585,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_rotate_photo_quarter_turn() != 51494) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_set_cache_config() != 55626) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_set_crop_aspect_ratio_lock() != 55551) {
@@ -4291,6 +5636,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_update_tab_view_state() != 63437) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_wait_for_decode_idle() != 6108) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_wait_for_decode_job() != 24279) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_workspace_summary() != 61581) {

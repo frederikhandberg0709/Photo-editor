@@ -1,11 +1,14 @@
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use photo_core::{
-    AppController, AspectRatioLock, BeforeAfterSnapshot, BlurRegionLayer, CatalogCounts,
-    ControllerRevisions, CoreError, CropAndStraighten, EditTool, ExportPreset, GestureUpdate,
-    HistoryState, ImportFailure, ImportMode, ImportReport, IptcMetadata, Layer, LayerKind,
+    AppController, AspectRatioLock, BeforeAfterSnapshot, BlurRegionLayer, CacheConfig, CacheStats,
+    CachedImageInfo, CatalogCounts, ControllerRevisions, CoreError, CropAndStraighten, DecodeEvent,
+    DecodeJobStatus, DecodeMode, DecodeOptions, DecodePriority, DecodeQueueStats, DecodedImage,
+    DefaultImageDecoder, EditTool, ExportPreset, GestureUpdate, HistoryState, ImageDecoder,
+    ImageTier, ImportFailure, ImportMode, ImportReport, IptcMetadata, Layer, LayerKind,
     LightAndColor, NormalizedRect, PhotoAdjustments, PhotoEditGraph, PhotoFilter, PhotoFormat,
-    PhotoItem, PlacedImageLayer, ProjectSummary, ResizeAnchor, TabItem, TabViewState,
+    PhotoItem, PixelFormat, PlacedImageLayer, ProjectSummary, ResizeAnchor, TabItem, TabViewState,
     WorkspaceSummary,
 };
 
@@ -25,6 +28,10 @@ pub enum PhotoFfiError {
     NoActiveProject,
     #[error("Unsupported project schema version {found} (supported: {supported})")]
     UnsupportedSchemaVersion { found: u32, supported: u32 },
+    #[error("Image decode error: {detail}")]
+    Decode { detail: String },
+    #[error("Operation cancelled")]
+    Cancelled,
     #[error("Internal error: {detail}")]
     Internal { detail: String },
 }
@@ -42,6 +49,8 @@ impl From<CoreError> for PhotoFfiError {
             CoreError::UnsupportedSchemaVersion { found, supported } => {
                 Self::UnsupportedSchemaVersion { found, supported }
             }
+            CoreError::Decode(detail) => Self::Decode { detail },
+            CoreError::Cancelled => Self::Cancelled,
         }
     }
 }
@@ -844,6 +853,284 @@ pub fn photo_core_version() -> String {
     photo_core::core_version().to_string()
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PixelFormatDto {
+    Rgb8,
+    Rgba8,
+}
+
+impl From<PixelFormatDto> for PixelFormat {
+    fn from(value: PixelFormatDto) -> Self {
+        match value {
+            PixelFormatDto::Rgb8 => Self::Rgb8,
+            PixelFormatDto::Rgba8 => Self::Rgba8,
+        }
+    }
+}
+
+impl From<PixelFormat> for PixelFormatDto {
+    fn from(value: PixelFormat) -> Self {
+        match value {
+            PixelFormat::Rgb8 => Self::Rgb8,
+            PixelFormat::Rgba8 => Self::Rgba8,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum DecodeModeDto {
+    FastPreview,
+    FullQuality,
+}
+
+impl From<DecodeModeDto> for DecodeMode {
+    fn from(value: DecodeModeDto) -> Self {
+        match value {
+            DecodeModeDto::FastPreview => Self::FastPreview,
+            DecodeModeDto::FullQuality => Self::FullQuality,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ImageTierDto {
+    Thumbnail,
+    Proxy,
+}
+
+impl From<ImageTierDto> for ImageTier {
+    fn from(value: ImageTierDto) -> Self {
+        match value {
+            ImageTierDto::Thumbnail => Self::Thumbnail,
+            ImageTierDto::Proxy => Self::Proxy,
+        }
+    }
+}
+
+impl From<ImageTier> for ImageTierDto {
+    fn from(value: ImageTier) -> Self {
+        match value {
+            ImageTier::Thumbnail => Self::Thumbnail,
+            ImageTier::Proxy => Self::Proxy,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum DecodePriorityDto {
+    Low,
+    Prefetch,
+    Visible,
+    Immediate,
+}
+
+impl From<DecodePriorityDto> for DecodePriority {
+    fn from(value: DecodePriorityDto) -> Self {
+        match value {
+            DecodePriorityDto::Low => Self::Low,
+            DecodePriorityDto::Prefetch => Self::Prefetch,
+            DecodePriorityDto::Visible => Self::Visible,
+            DecodePriorityDto::Immediate => Self::Immediate,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct CacheConfigDto {
+    pub thumbnail_long_edge_px: u32,
+    pub proxy_long_edge_px: u32,
+    pub thumbnail_jpeg_quality: u8,
+    pub proxy_jpeg_quality: u8,
+    pub memory_budget_bytes: u64,
+    pub disk_budget_bytes: u64,
+}
+
+impl From<CacheConfig> for CacheConfigDto {
+    fn from(value: CacheConfig) -> Self {
+        Self {
+            thumbnail_long_edge_px: value.thumbnail_long_edge_px,
+            proxy_long_edge_px: value.proxy_long_edge_px,
+            thumbnail_jpeg_quality: value.thumbnail_jpeg_quality,
+            proxy_jpeg_quality: value.proxy_jpeg_quality,
+            memory_budget_bytes: value.memory_budget_bytes,
+            disk_budget_bytes: value.disk_budget_bytes,
+        }
+    }
+}
+
+impl From<CacheConfigDto> for CacheConfig {
+    fn from(value: CacheConfigDto) -> Self {
+        Self {
+            thumbnail_long_edge_px: value.thumbnail_long_edge_px,
+            proxy_long_edge_px: value.proxy_long_edge_px,
+            thumbnail_jpeg_quality: value.thumbnail_jpeg_quality,
+            proxy_jpeg_quality: value.proxy_jpeg_quality,
+            memory_budget_bytes: value.memory_budget_bytes,
+            disk_budget_bytes: value.disk_budget_bytes,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct CacheStatsDto {
+    pub memory_bytes: u64,
+    pub memory_budget_bytes: u64,
+    pub memory_entries: u32,
+    pub disk_bytes: u64,
+    pub disk_budget_bytes: u64,
+    pub disk_entries: u32,
+    pub memory_hits: u64,
+    pub disk_hits: u64,
+    pub misses: u64,
+    pub memory_evictions: u64,
+    pub disk_evictions: u64,
+}
+
+impl From<CacheStats> for CacheStatsDto {
+    fn from(value: CacheStats) -> Self {
+        Self {
+            memory_bytes: value.memory_bytes,
+            memory_budget_bytes: value.memory_budget_bytes,
+            memory_entries: value.memory_entries,
+            disk_bytes: value.disk_bytes,
+            disk_budget_bytes: value.disk_budget_bytes,
+            disk_entries: value.disk_entries,
+            memory_hits: value.memory_hits,
+            disk_hits: value.disk_hits,
+            misses: value.misses,
+            memory_evictions: value.memory_evictions,
+            disk_evictions: value.disk_evictions,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CachedImageInfoDto {
+    pub content_hash: String,
+    pub tier: ImageTierDto,
+    pub disk_path: Option<String>,
+    pub width: u32,
+    pub height: u32,
+    pub original_width: u32,
+    pub original_height: u32,
+    pub exif_orientation: u8,
+    pub from_memory_cache: bool,
+    pub from_disk_cache: bool,
+    pub used_embedded_preview: bool,
+}
+
+impl From<CachedImageInfo> for CachedImageInfoDto {
+    fn from(value: CachedImageInfo) -> Self {
+        Self {
+            content_hash: value.content_hash,
+            tier: value.tier.into(),
+            disk_path: value.disk_path.map(|p| p.to_string_lossy().into_owned()),
+            width: value.width,
+            height: value.height,
+            original_width: value.original_width,
+            original_height: value.original_height,
+            exif_orientation: value.exif_orientation,
+            from_memory_cache: value.from_memory_cache,
+            from_disk_cache: value.from_disk_cache,
+            used_embedded_preview: value.used_embedded_preview,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DecodedImageDto {
+    pub width: u32,
+    pub height: u32,
+    pub pixel_format: PixelFormatDto,
+    pub pixels: Vec<u8>,
+    pub original_width: u32,
+    pub original_height: u32,
+    pub exif_orientation: u8,
+    pub icc_profile: Option<Vec<u8>>,
+    pub used_embedded_preview: bool,
+}
+
+impl From<DecodedImage> for DecodedImageDto {
+    fn from(value: DecodedImage) -> Self {
+        Self {
+            width: value.width,
+            height: value.height,
+            pixel_format: value.pixel_format.into(),
+            pixels: value.pixels,
+            original_width: value.original_width,
+            original_height: value.original_height,
+            exif_orientation: value.exif_orientation,
+            icc_profile: value.icc_profile,
+            used_embedded_preview: value.used_embedded_preview,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum DecodeJobStatusDto {
+    Completed { info: CachedImageInfoDto },
+    Cancelled,
+    Failed { detail: String },
+}
+
+impl From<DecodeJobStatus> for DecodeJobStatusDto {
+    fn from(value: DecodeJobStatus) -> Self {
+        match value {
+            DecodeJobStatus::Completed(info) => Self::Completed { info: info.into() },
+            DecodeJobStatus::Cancelled => Self::Cancelled,
+            DecodeJobStatus::Failed(detail) => Self::Failed { detail },
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DecodeEventDto {
+    pub job_id: u64,
+    pub photo_id: String,
+    pub tier: ImageTierDto,
+    pub batch_tag: Option<String>,
+    pub status: DecodeJobStatusDto,
+    pub worker_thread: String,
+}
+
+impl From<DecodeEvent> for DecodeEventDto {
+    fn from(value: DecodeEvent) -> Self {
+        Self {
+            job_id: value.job_id,
+            photo_id: value.photo_id,
+            tier: value.tier.into(),
+            batch_tag: value.batch_tag,
+            status: value.status.into(),
+            worker_thread: value.worker_thread,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct DecodeQueueStatsDto {
+    pub queued: u32,
+    pub in_flight: u32,
+    pub completed_total: u64,
+    pub cancelled_total: u64,
+    pub failed_total: u64,
+    pub pending_events: u32,
+    pub worker_threads: u32,
+}
+
+impl From<DecodeQueueStats> for DecodeQueueStatsDto {
+    fn from(value: DecodeQueueStats) -> Self {
+        Self {
+            queued: value.queued,
+            in_flight: value.in_flight,
+            completed_total: value.completed_total,
+            cancelled_total: value.cancelled_total,
+            failed_total: value.failed_total,
+            pending_events: value.pending_events,
+            worker_threads: value.worker_threads,
+        }
+    }
+}
+
 /// Thread-safe UniFFI facade over `photo_core::AppController`.
 #[derive(uniffi::Object)]
 pub struct PhotoController {
@@ -1349,6 +1636,182 @@ impl PhotoController {
         let mut guard = self.lock()?;
         Ok(guard.redo(&photo_id)?.map(Into::into))
     }
+
+    // -------------------------------------------------------------------------
+    // Decoding, multi-tier cache & background decode worker (Milestone 3)
+    // -------------------------------------------------------------------------
+
+    pub fn cache_config(&self) -> Result<CacheConfigDto, PhotoFfiError> {
+        let cache = self.lock()?.image_cache();
+        Ok(cache.config().into())
+    }
+
+    pub fn set_cache_config(&self, config: CacheConfigDto) -> Result<(), PhotoFfiError> {
+        let cache = self.lock()?.image_cache();
+        Ok(cache.set_config(config.into())?)
+    }
+
+    pub fn cache_stats(&self) -> Result<CacheStatsDto, PhotoFfiError> {
+        let cache = self.lock()?.image_cache();
+        Ok(cache.stats().into())
+    }
+
+    pub fn clear_memory_cache(&self) -> Result<(), PhotoFfiError> {
+        let cache = self.lock()?.image_cache();
+        cache.clear_memory();
+        Ok(())
+    }
+
+    pub fn clear_disk_cache(&self) -> Result<(), PhotoFfiError> {
+        let cache = self.lock()?.image_cache();
+        Ok(cache.clear_all()?)
+    }
+
+    /// Synchronously decodes a photo without holding the controller lock during pixel decoding.
+    pub fn decode_photo(
+        &self,
+        photo_id: String,
+        mode: DecodeModeDto,
+        pixel_format: PixelFormatDto,
+        max_long_edge: Option<u32>,
+    ) -> Result<DecodedImageDto, PhotoFfiError> {
+        let (source_path, _) = self.lock()?.resolve_photo_source(&photo_id)?;
+        let options = DecodeOptions {
+            mode: mode.into(),
+            pixel_format: pixel_format.into(),
+            max_long_edge,
+            apply_exif_orientation: true,
+        };
+        let decoded = DefaultImageDecoder::new().decode_file(&source_path, &options)?;
+        Ok(decoded.into())
+    }
+
+    /// Checks memory/disk cache for a ready thumbnail or proxy path without decoding pixels.
+    pub fn lookup_cached_rendition(
+        &self,
+        photo_id: String,
+        tier: ImageTierDto,
+    ) -> Result<Option<CachedImageInfoDto>, PhotoFfiError> {
+        let (cache, hash) = {
+            let guard = self.lock()?;
+            let (_, hash) = guard.resolve_photo_source(&photo_id)?;
+            (guard.image_cache(), hash)
+        };
+        let key = cache.key_for(&hash, tier.into());
+        Ok(cache.lookup_info(&key).map(Into::into))
+    }
+
+    /// Loads a cached thumbnail or proxy buffer from memory/disk cache (or `None` if uncached).
+    pub fn load_cached_rendition(
+        &self,
+        photo_id: String,
+        tier: ImageTierDto,
+        pixel_format: PixelFormatDto,
+    ) -> Result<Option<DecodedImageDto>, PhotoFfiError> {
+        let (cache, hash) = {
+            let guard = self.lock()?;
+            let (_, hash) = guard.resolve_photo_source(&photo_id)?;
+            (guard.image_cache(), hash)
+        };
+        let key = cache.key_for(&hash, tier.into());
+        Ok(cache
+            .get_or_load(&key, pixel_format.into())?
+            .map(|(img, _)| (*img).clone().into()))
+    }
+
+    /// Returns a cached thumbnail/proxy info, generating and caching it if missing (off controller lock).
+    pub fn get_or_generate_rendition_info(
+        &self,
+        photo_id: String,
+        tier: ImageTierDto,
+    ) -> Result<CachedImageInfoDto, PhotoFfiError> {
+        let (cache, source_path, hash) = {
+            let guard = self.lock()?;
+            let (source_path, hash) = guard.resolve_photo_source(&photo_id)?;
+            (guard.image_cache(), source_path, hash)
+        };
+        let core_tier: ImageTier = tier.into();
+        let key = cache.key_for(&hash, core_tier);
+        if let Some(info) = cache.lookup_info(&key) {
+            return Ok(info.into());
+        }
+        let options = cache.config().decode_options_for(core_tier, PixelFormat::Rgba8);
+        let decoded = Arc::new(DefaultImageDecoder::new().decode_file(&source_path, &options)?);
+        let info = cache.put(key, decoded)?;
+        Ok(info.into())
+    }
+
+    pub fn enqueue_rendition(
+        &self,
+        photo_id: String,
+        tier: ImageTierDto,
+        priority: DecodePriorityDto,
+        batch_tag: Option<String>,
+    ) -> Result<u64, PhotoFfiError> {
+        let guard = self.lock()?;
+        Ok(guard.enqueue_rendition(&photo_id, tier.into(), priority.into(), batch_tag)?)
+    }
+
+    pub fn enqueue_rendition_batch(
+        &self,
+        photo_ids: Vec<String>,
+        tier: ImageTierDto,
+        priority: DecodePriorityDto,
+        batch_tag: Option<String>,
+    ) -> Result<Vec<u64>, PhotoFfiError> {
+        let guard = self.lock()?;
+        Ok(guard.enqueue_rendition_batch(&photo_ids, tier.into(), priority.into(), batch_tag)?)
+    }
+
+    pub fn reprioritize_decode_job(
+        &self,
+        job_id: u64,
+        priority: DecodePriorityDto,
+    ) -> Result<bool, PhotoFfiError> {
+        let worker = self.lock()?.decode_worker();
+        Ok(worker.reprioritize_job(job_id, priority.into()))
+    }
+
+    pub fn cancel_decode_job(&self, job_id: u64) -> Result<bool, PhotoFfiError> {
+        let worker = self.lock()?.decode_worker();
+        Ok(worker.cancel_job(job_id))
+    }
+
+    pub fn cancel_decode_batch(&self, batch_tag: String) -> Result<u32, PhotoFfiError> {
+        let worker = self.lock()?.decode_worker();
+        Ok(worker.cancel_batch(&batch_tag) as u32)
+    }
+
+    pub fn cancel_all_decodes(&self) -> Result<u32, PhotoFfiError> {
+        let worker = self.lock()?.decode_worker();
+        Ok(worker.cancel_all() as u32)
+    }
+
+    pub fn drain_decode_events(&self) -> Result<Vec<DecodeEventDto>, PhotoFfiError> {
+        let worker = self.lock()?.decode_worker();
+        Ok(worker.drain_events().into_iter().map(Into::into).collect())
+    }
+
+    pub fn wait_for_decode_job(
+        &self,
+        job_id: u64,
+        timeout_ms: u64,
+    ) -> Result<Option<DecodeEventDto>, PhotoFfiError> {
+        let worker = self.lock()?.decode_worker();
+        Ok(worker
+            .wait_for_job(job_id, Duration::from_millis(timeout_ms))
+            .map(Into::into))
+    }
+
+    pub fn wait_for_decode_idle(&self, timeout_ms: u64) -> Result<bool, PhotoFfiError> {
+        let worker = self.lock()?.decode_worker();
+        Ok(worker.wait_for_idle(Duration::from_millis(timeout_ms)))
+    }
+
+    pub fn decode_queue_stats(&self) -> Result<DecodeQueueStatsDto, PhotoFfiError> {
+        let worker = self.lock()?.decode_worker();
+        Ok(worker.stats().into())
+    }
 }
 
 impl PhotoController {
@@ -1584,6 +2047,109 @@ mod tests {
         ctrl2.open_project(proj.id).unwrap();
         let restored = ctrl2.get_edit_graph(photo_id).unwrap();
         assert_eq!(restored, undone);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn ffi_milestone3_decode_cache_and_background_worker() {
+        let root = std::env::temp_dir().join(format!("photo-ffi-m3-{}", uuid::Uuid::new_v4()));
+        let data_dir = root.join("data");
+        let src_dir = root.join("src");
+        std::fs::create_dir_all(&src_dir).unwrap();
+
+        // Build a real 360x240 JPEG file using photo_core::DecodedImage::encode_jpeg.
+        let mut pixels = vec![0u8; 360 * 240 * 3];
+        for px in pixels.chunks_exact_mut(3) {
+            px[0] = 210;
+            px[1] = 80;
+            px[2] = 40;
+        }
+        let encoded = DecodedImage {
+            width: 360,
+            height: 240,
+            pixel_format: PixelFormat::Rgb8,
+            pixels,
+            original_width: 360,
+            original_height: 240,
+            exif_orientation: 1,
+            icc_profile: None,
+            used_embedded_preview: false,
+        }
+        .encode_jpeg(85)
+        .unwrap();
+
+        let photo_path = src_dir.join("FFI_M3_001.JPG");
+        std::fs::write(&photo_path, &encoded).unwrap();
+
+        let ctrl = PhotoController::new(data_dir.to_string_lossy().into_owned()).unwrap();
+        ctrl.create_project("FFI M3 Decode".to_string()).unwrap();
+        let report = ctrl
+            .import_photos(
+                vec![photo_path.to_string_lossy().into_owned()],
+                ImportModeDto::ReferenceInPlace,
+            )
+            .unwrap();
+        let photo_id = report.imported[0].id.clone();
+
+        // Sync decode through FFI.
+        let decoded = ctrl
+            .decode_photo(
+                photo_id.clone(),
+                DecodeModeDto::FullQuality,
+                PixelFormatDto::Rgba8,
+                Some(180),
+            )
+            .unwrap();
+        assert_eq!((decoded.width, decoded.height), (180, 120));
+        assert_eq!(decoded.pixels.len(), 180 * 120 * 4);
+
+        // Background thumbnail enqueue -> wait -> drain -> cache lookup & load.
+        let job_id = ctrl
+            .enqueue_rendition(
+                photo_id.clone(),
+                ImageTierDto::Thumbnail,
+                DecodePriorityDto::Visible,
+                Some("ffi-grid".to_string()),
+            )
+            .unwrap();
+        let event = ctrl
+            .wait_for_decode_job(job_id, 10_000)
+            .unwrap()
+            .expect("decode job should complete");
+        assert!(event.worker_thread.starts_with("photo-decode-"));
+        match event.status {
+            DecodeJobStatusDto::Completed { info } => {
+                assert_eq!((info.width, info.height), (320, 213));
+                assert!(info.disk_path.is_some());
+            }
+            other => panic!("expected Completed, got {other:?}"),
+        }
+
+        let cached_info = ctrl
+            .lookup_cached_rendition(photo_id.clone(), ImageTierDto::Thumbnail)
+            .unwrap()
+            .expect("thumbnail should be cached");
+        assert!(cached_info.from_memory_cache);
+
+        let loaded = ctrl
+            .load_cached_rendition(
+                photo_id.clone(),
+                ImageTierDto::Thumbnail,
+                PixelFormatDto::Rgb8,
+            )
+            .unwrap()
+            .expect("should load cached pixels");
+        assert_eq!((loaded.width, loaded.height), (320, 213));
+        assert_eq!(loaded.pixels.len(), 320 * 213 * 3);
+
+        let stats = ctrl.cache_stats().unwrap();
+        assert!(stats.memory_entries >= 1);
+        assert!(stats.disk_entries >= 1);
+
+        let qstats = ctrl.decode_queue_stats().unwrap();
+        assert_eq!(qstats.completed_total, 1);
+        assert_eq!(qstats.queued, 0);
 
         let _ = std::fs::remove_dir_all(&root);
     }

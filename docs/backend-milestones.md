@@ -24,7 +24,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 | 0 | Workspace & FFI Scaffold | ✅ | `photo-core`, `photo-ffi` (UniFFI), Apple/Android FFI scripts, runnable platform shells |
 | 1 | Project Store, Catalog, Review & Tabs | ✅ | Project CRUD, photo import indexing, All/Selects filtering, multi-photo tab state |
 | 2 | Non-Destructive Edit Graph, Layer Stack & Undo | ✅ | Source adjustments, Crop/Straighten, Blur regions, Placed images, layer reorder/visibility, transactional undo/redo |
-| 3 | RAW & JPEG Decoding, Proxy & Thumbnail Pipeline | ⬜ | Fast EXIF orientation, JPEG + RAW decoding, disk/memory thumbnail & preview proxy cache |
+| 3 | RAW & JPEG Decoding, Proxy & Thumbnail Pipeline | ✅ | Fast EXIF orientation, JPEG + RAW decoding, disk/memory thumbnail & preview proxy cache |
 | 4 | Authoritative Rendering & Blur/Overlay Compositing | ⬜ | Deterministic light/color math, crop/straighten resampling, rounded blur regions with configurable radius/intensity, PNG logo alpha compositing |
 | 5 | IPTC Metadata & Newsroom JPEG Export | ⬜ | Caption, byline, credit editing; IPTC/XMP embedding in exported JPEGs; newsroom presets; single & batch export with progress/cancellation |
 | 6 | Cross-Platform Project Sharing & Portable Bundles | ⬜ | Self-contained `.photoproject` package export/import carrying source photos, placed assets, layer stacks, selects, and captions |
@@ -84,7 +84,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 
 ---
 
-### Milestone 3 — RAW & JPEG Decoding, Proxy & Thumbnail Pipeline
+### Milestone 3 — RAW & JPEG Decoding, Proxy & Thumbnail Pipeline (✅ Done)
 
 **Deliverables**
 - **Image decoder abstraction:**

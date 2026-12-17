@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::io::{BufReader, Read, Seek, SeekFrom};
+use std::io::{BufReader, Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
@@ -41,6 +41,354 @@ pub fn classify_photo_format(path: &Path) -> Option<PhotoFormat> {
         "dng" | "cr2" | "cr3" | "nef" | "nrw" | "arw" | "srf" | "sr2" | "raf" | "orf" | "rw2"
         | "pef" | "srw" | "3fr" | "iiq" | "rwl" | "raw" => Some(PhotoFormat::Raw),
         _ => None,
+    }
+}
+
+/// Extracts EXIF orientation (`1..=8`, defaulting to `1`) from an in-memory JPEG or RAW buffer.
+pub fn read_exif_orientation_from_bytes(bytes: &[u8], format: PhotoFormat) -> u8 {
+    let mut cursor = Cursor::new(bytes);
+    let parsed = parse_image_header(&mut cursor, bytes.len() as u64, format).unwrap_or_default();
+    match parsed.orientation {
+        1..=8 => parsed.orientation,
+        _ => 1,
+    }
+}
+
+/// Extracts an embedded ICC color profile from JPEG APP2 (`ICC_PROFILE\0`) segments or TIFF tag
+/// `0x8773` (InterColorProfile). Returns `None` if no valid ICC profile is present.
+pub fn extract_icc_profile_from_bytes(bytes: &[u8]) -> Option<Vec<u8>> {
+    if bytes.len() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8 {
+        return extract_jpeg_icc_profile(bytes);
+    }
+    if bytes.len() >= 8 && is_tiff_header(&bytes[..4]) {
+        return extract_tiff_icc_profile(bytes);
+    }
+    None
+}
+
+fn extract_jpeg_icc_profile(bytes: &[u8]) -> Option<Vec<u8>> {
+    const ICC_SIG: &[u8; 12] = b"ICC_PROFILE\0";
+    let mut pos = 2usize;
+    let mut total_chunks: Option<u8> = None;
+    let mut chunks: Vec<(u8, &[u8])> = Vec::new();
+    let mut segments_seen = 0u32;
+
+    while pos + 2 <= bytes.len() && segments_seen < 1024 {
+        segments_seen += 1;
+        if bytes[pos] != 0xFF {
+            break;
+        }
+        while pos < bytes.len() && bytes[pos] == 0xFF {
+            pos += 1;
+        }
+        if pos >= bytes.len() {
+            break;
+        }
+        let marker = bytes[pos];
+        pos += 1;
+
+        if marker == 0xD9 || marker == 0xDA {
+            break;
+        }
+        if marker == 0x00 || marker == 0x01 || (0xD0..=0xD8).contains(&marker) {
+            continue;
+        }
+        if pos + 2 > bytes.len() {
+            break;
+        }
+        let seg_len = u16::from_be_bytes([bytes[pos], bytes[pos + 1]]) as usize;
+        pos += 2;
+        if seg_len < 2 {
+            break;
+        }
+        let payload_len = seg_len - 2;
+        if pos + payload_len > bytes.len() {
+            break;
+        }
+        let payload = &bytes[pos..pos + payload_len];
+        pos += payload_len;
+
+        if marker == 0xE2 && payload.len() > 14 && &payload[..12] == ICC_SIG {
+            let seq_no = payload[12];
+            let count = payload[13];
+            if seq_no >= 1 && count >= 1 && seq_no <= count {
+                if total_chunks.is_none() {
+                    total_chunks = Some(count);
+                }
+                if total_chunks == Some(count) {
+                    chunks.push((seq_no, &payload[14..]));
+                }
+            }
+        }
+    }
+
+    let expected = total_chunks? as usize;
+    if chunks.is_empty() {
+        return None;
+    }
+
+    // Deduplicate and order 1..=expected.
+    let mut ordered: Vec<Option<&[u8]>> = vec![None; expected];
+    for (seq_no, slice) in chunks {
+        let idx = (seq_no - 1) as usize;
+        if idx < expected && ordered[idx].is_none() {
+            ordered[idx] = Some(slice);
+        }
+    }
+
+    if ordered.iter().any(Option::is_none) {
+        return None;
+    }
+
+    let total_len: usize = ordered.iter().flatten().map(|s| s.len()).sum();
+    if total_len == 0 {
+        return None;
+    }
+    let mut icc = Vec::with_capacity(total_len);
+    for part in ordered.into_iter().flatten() {
+        icc.extend_from_slice(part);
+    }
+    Some(icc)
+}
+
+fn extract_tiff_icc_profile(bytes: &[u8]) -> Option<Vec<u8>> {
+    if bytes.len() < 8 {
+        return None;
+    }
+    let endian = match (bytes[0], bytes[1]) {
+        (b'I', b'I') => Endian::Little,
+        (b'M', b'M') => Endian::Big,
+        _ => return None,
+    };
+    let ifd0_offset = endian.u32([bytes[4], bytes[5], bytes[6], bytes[7]]) as usize;
+    let mut visited = Vec::with_capacity(16);
+    find_tiff_icc_in_ifd(bytes, endian, ifd0_offset, 0, &mut visited)
+}
+
+fn find_tiff_icc_in_ifd(
+    bytes: &[u8],
+    endian: Endian,
+    ifd_offset: usize,
+    depth: u8,
+    visited: &mut Vec<usize>,
+) -> Option<Vec<u8>> {
+    if depth > 4 || ifd_offset == 0 || ifd_offset + 2 > bytes.len() || visited.contains(&ifd_offset)
+    {
+        return None;
+    }
+    visited.push(ifd_offset);
+
+    let count = endian.u16([bytes[ifd_offset], bytes[ifd_offset + 1]]).min(256) as usize;
+    let entries_start = ifd_offset + 2;
+    let entries_end = entries_start.checked_add(count * 12)?;
+    if entries_end > bytes.len() {
+        return None;
+    }
+
+    let mut sub_ifds = Vec::new();
+    for chunk in bytes[entries_start..entries_end].chunks_exact(12) {
+        let tag = endian.u16([chunk[0], chunk[1]]);
+        let field_type = endian.u16([chunk[2], chunk[3]]);
+        let val_count = endian.u32([chunk[4], chunk[5], chunk[6], chunk[7]]) as usize;
+        let value_bytes = [chunk[8], chunk[9], chunk[10], chunk[11]];
+
+        // Tag 0x8773 = InterColorProfile (UNDEFINED/BYTE)
+        if tag == 0x8773 && matches!(field_type, 1 | 7) && val_count > 0 && val_count <= 32 * 1024 * 1024
+        {
+            if val_count <= 4 {
+                return Some(value_bytes[..val_count].to_vec());
+            }
+            let offset = endian.u32(value_bytes) as usize;
+            if let Some(end) = offset.checked_add(val_count) {
+                if end <= bytes.len() {
+                    return Some(bytes[offset..end].to_vec());
+                }
+            }
+        } else if tag == 0x014A && matches!(field_type, 4 | 13) && val_count > 0 {
+            if val_count == 1 {
+                sub_ifds.push(endian.u32(value_bytes) as usize);
+            } else {
+                let list_off = endian.u32(value_bytes) as usize;
+                let capped = val_count.min(16);
+                if let Some(end) = list_off.checked_add(capped * 4) {
+                    if end <= bytes.len() {
+                        for item in bytes[list_off..end].chunks_exact(4) {
+                            sub_ifds.push(endian.u32([item[0], item[1], item[2], item[3]]) as usize);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    for sub in sub_ifds {
+        if let Some(icc) = find_tiff_icc_in_ifd(bytes, endian, sub, depth + 1, visited) {
+            return Some(icc);
+        }
+    }
+
+    if entries_end + 4 <= bytes.len() {
+        let next_ifd = endian.u32([
+            bytes[entries_end],
+            bytes[entries_end + 1],
+            bytes[entries_end + 2],
+            bytes[entries_end + 3],
+        ]) as usize;
+        if next_ifd > 0 {
+            return find_tiff_icc_in_ifd(bytes, endian, next_ifd, depth + 1, visited);
+        }
+    }
+
+    None
+}
+
+/// Scans a RAW container (TIFF/DNG/CR2/NEF/ARW/ORF/RW2/RAF) for embedded JPEG preview streams
+/// and returns all valid JPEG slices (starting with `FF D8`) along with their byte ranges.
+pub fn find_embedded_jpegs_in_raw(bytes: &[u8]) -> Vec<&[u8]> {
+    let mut results: Vec<&[u8]> = Vec::new();
+
+    // Fujifilm RAF embedded JPEG pointer at offset 84 (big-endian offset + length).
+    if bytes.len() >= 92 && &bytes[..16] == b"FUJIFILMCCD-RAW " {
+        let offset = u32::from_be_bytes([bytes[84], bytes[85], bytes[86], bytes[87]]) as usize;
+        let len = u32::from_be_bytes([bytes[88], bytes[89], bytes[90], bytes[91]]) as usize;
+        if let Some(end) = offset.checked_add(len) {
+            if end <= bytes.len() && len >= 4 && bytes[offset] == 0xFF && bytes[offset + 1] == 0xD8
+            {
+                results.push(&bytes[offset..end]);
+            }
+        }
+        return results;
+    }
+
+    // TIFF-based RAW containers (DNG, CR2, NEF, ARW, ORF, RW2, PEF, SRW).
+    if bytes.len() >= 8 && is_tiff_header(&bytes[..4]) {
+        let endian = match (bytes[0], bytes[1]) {
+            (b'I', b'I') => Endian::Little,
+            (b'M', b'M') => Endian::Big,
+            _ => return results,
+        };
+        let ifd0_offset = endian.u32([bytes[4], bytes[5], bytes[6], bytes[7]]) as usize;
+        let mut visited = Vec::with_capacity(16);
+        collect_tiff_embedded_jpegs(bytes, endian, ifd0_offset, 0, &mut visited, &mut results);
+    }
+
+    results
+}
+
+fn collect_tiff_embedded_jpegs<'a>(
+    bytes: &'a [u8],
+    endian: Endian,
+    ifd_offset: usize,
+    depth: u8,
+    visited: &mut Vec<usize>,
+    out: &mut Vec<&'a [u8]>,
+) {
+    if depth > 4 || ifd_offset == 0 || ifd_offset + 2 > bytes.len() || visited.contains(&ifd_offset)
+    {
+        return;
+    }
+    visited.push(ifd_offset);
+
+    let count = endian.u16([bytes[ifd_offset], bytes[ifd_offset + 1]]).min(256) as usize;
+    let entries_start = ifd_offset + 2;
+    let Some(entries_end) = entries_start.checked_add(count * 12) else {
+        return;
+    };
+    if entries_end > bytes.len() {
+        return;
+    }
+
+    let mut jpeg_offset: Option<usize> = None;
+    let mut jpeg_len: Option<usize> = None;
+    let mut strip_offset: Option<usize> = None;
+    let mut strip_len: Option<usize> = None;
+    let mut compression: Option<u32> = None;
+    let mut sub_ifds: Vec<usize> = Vec::new();
+
+    for chunk in bytes[entries_start..entries_end].chunks_exact(12) {
+        let tag = endian.u16([chunk[0], chunk[1]]);
+        let field_type = endian.u16([chunk[2], chunk[3]]);
+        let val_count = endian.u32([chunk[4], chunk[5], chunk[6], chunk[7]]);
+        let value_bytes = [chunk[8], chunk[9], chunk[10], chunk[11]];
+
+        match tag {
+            // Compression
+            0x0103 => {
+                compression = read_tiff_u32(endian, field_type, val_count, value_bytes);
+            }
+            // StripOffsets (single-strip JPEG)
+            0x0111 if val_count == 1 => {
+                strip_offset =
+                    read_tiff_u32(endian, field_type, val_count, value_bytes).map(|v| v as usize);
+            }
+            // StripByteCounts (single-strip JPEG)
+            0x0117 if val_count == 1 => {
+                strip_len =
+                    read_tiff_u32(endian, field_type, val_count, value_bytes).map(|v| v as usize);
+            }
+            // JPEGInterchangeFormat
+            0x0201 => {
+                jpeg_offset =
+                    read_tiff_u32(endian, field_type, val_count, value_bytes).map(|v| v as usize);
+            }
+            // JPEGInterchangeFormatLength
+            0x0202 => {
+                jpeg_len =
+                    read_tiff_u32(endian, field_type, val_count, value_bytes).map(|v| v as usize);
+            }
+            // SubIFDs
+            0x014A if matches!(field_type, 4 | 13) && val_count > 0 => {
+                if val_count == 1 {
+                    sub_ifds.push(endian.u32(value_bytes) as usize);
+                } else {
+                    let list_off = endian.u32(value_bytes) as usize;
+                    let capped = val_count.min(16) as usize;
+                    if let Some(end) = list_off.checked_add(capped * 4) {
+                        if end <= bytes.len() {
+                            for item in bytes[list_off..end].chunks_exact(4) {
+                                sub_ifds
+                                    .push(endian.u32([item[0], item[1], item[2], item[3]]) as usize);
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if let (Some(off), Some(len)) = (jpeg_offset, jpeg_len) {
+        if let Some(end) = off.checked_add(len) {
+            if end <= bytes.len() && len >= 4 && bytes[off] == 0xFF && bytes[off + 1] == 0xD8 {
+                out.push(&bytes[off..end]);
+            }
+        }
+    }
+
+    if matches!(compression, Some(6 | 7)) {
+        if let (Some(off), Some(len)) = (strip_offset, strip_len) {
+            if let Some(end) = off.checked_add(len) {
+                if end <= bytes.len() && len >= 4 && bytes[off] == 0xFF && bytes[off + 1] == 0xD8 {
+                    out.push(&bytes[off..end]);
+                }
+            }
+        }
+    }
+
+    for sub in sub_ifds {
+        collect_tiff_embedded_jpegs(bytes, endian, sub, depth + 1, visited, out);
+    }
+
+    if entries_end + 4 <= bytes.len() {
+        let next_ifd = endian.u32([
+            bytes[entries_end],
+            bytes[entries_end + 1],
+            bytes[entries_end + 2],
+            bytes[entries_end + 3],
+        ]) as usize;
+        if next_ifd > 0 {
+            collect_tiff_embedded_jpegs(bytes, endian, next_ifd, depth + 1, visited, out);
+        }
     }
 }
 
@@ -538,11 +886,30 @@ fn parse_ifd<R: Read + Seek>(
         }
     }
 
+    let next_ifd_offset = if ifd_offset + 2 + entries_byte_len + 4 <= len {
+        let mut next_bytes = [0u8; 4];
+        if reader
+            .seek(SeekFrom::Start(base + ifd_offset + 2 + entries_byte_len))
+            .is_ok()
+            && reader.read_exact(&mut next_bytes).is_ok()
+        {
+            Some(endian.u32(next_bytes) as u64)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
     if let Some(off) = exif_ifd_offset {
         parse_ifd(reader, base, len, endian, off, depth + 1, visited, out);
     }
 
     for off in sub_ifd_offsets.into_iter().take(8) {
+        parse_ifd(reader, base, len, endian, off, depth + 1, visited, out);
+    }
+
+    if let Some(off) = next_ifd_offset.filter(|&o| o > 0) {
         parse_ifd(reader, base, len, endian, off, depth + 1, visited, out);
     }
 }

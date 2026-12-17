@@ -1,7 +1,13 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::cache::{CacheConfig, CacheStats, CachedImageInfo, ImageCache, ImageTier};
+use crate::decoder::{
+    DecodeOptions, DecodedImage, DecodedLinearImage, DefaultImageDecoder, ImageDecoder,
+    PixelFormat,
+};
 use crate::edit::{
     BeforeAfterSnapshot, GestureUpdate, HistoryState, PhotoEditGraph, PhotoHistory, ResizeAnchor,
 };
@@ -14,6 +20,9 @@ use crate::model::{
     TabViewState, WorkspaceSummary,
 };
 use crate::store::{sort_index_entries, ProjectIndexEntry, ProjectStore};
+use crate::worker::{
+    DecodeEvent, DecodePriority, DecodeQueueStats, DecodeRequest, DecodeWorker,
+};
 use crate::{core_version, PROJECT_SCHEMA_VERSION};
 
 /// Monotonic revision counters so frontends refresh only changed slices.
@@ -30,6 +39,8 @@ pub struct ControllerRevisions {
 #[derive(Debug)]
 pub struct AppController {
     store: ProjectStore,
+    cache: Arc<ImageCache>,
+    worker: Arc<DecodeWorker>,
     revisions: ControllerRevisions,
     project_index: Vec<ProjectIndexEntry>,
     project_summaries: Vec<ProjectSummary>,
@@ -43,6 +54,14 @@ impl AppController {
     /// Creates a new controller anchored at `data_dir` and loads existing recent projects.
     pub fn new(data_dir: impl AsRef<Path>) -> Result<Self, CoreError> {
         let store = ProjectStore::new(data_dir.as_ref().to_path_buf())?;
+        let cache_dir = if store.data_dir().as_os_str().is_empty() {
+            None
+        } else {
+            Some(store.data_dir().join("cache"))
+        };
+        let cache = Arc::new(ImageCache::new(cache_dir, CacheConfig::default())?);
+        let worker = Arc::new(DecodeWorker::new(Arc::clone(&cache)));
+
         let project_index = store.load_index()?;
         let project_summaries = project_index.iter().map(|e| e.summary.clone()).collect();
         let last_timestamp_millis = project_index
@@ -53,6 +72,8 @@ impl AppController {
 
         Ok(Self {
             store,
+            cache,
+            worker,
             revisions: ControllerRevisions::default(),
             project_index,
             project_summaries,
@@ -136,6 +157,7 @@ impl AppController {
         let summary = manifest.summary();
         self.store.save_manifest(&manifest)?;
         self.upsert_index_entry(summary.clone(), now_millis)?;
+        self.worker.cancel_all();
         self.active_project = Some(manifest);
         self.edit_histories.clear();
 
@@ -264,6 +286,7 @@ impl AppController {
             self.store.save_manifest(&manifest)?;
         }
         self.upsert_index_entry(summary.clone(), millis)?;
+        self.worker.cancel_all();
         self.active_project = Some(manifest);
         self.edit_histories.clear();
 
@@ -277,6 +300,7 @@ impl AppController {
     /// Closes the currently active project without deleting it from disk.
     pub fn close_project(&mut self) {
         if self.active_project.take().is_some() {
+            self.worker.cancel_all();
             self.edit_histories.clear();
             self.revisions.catalog += 1;
             self.revisions.tabs += 1;
@@ -1757,6 +1781,209 @@ impl AppController {
         let millis = wall_millis.max(self.last_timestamp_millis + 1);
         self.last_timestamp_millis = millis;
         (millis / 1000, millis)
+    }
+
+    // -------------------------------------------------------------------------
+    // Decoding, multi-tier cache & background decode worker (Milestone 3)
+    // -------------------------------------------------------------------------
+
+    /// Returns a shared handle to the multi-tier image cache (usable without holding controller locks).
+    pub fn image_cache(&self) -> Arc<ImageCache> {
+        Arc::clone(&self.cache)
+    }
+
+    /// Returns a shared handle to the prioritized background decode worker.
+    pub fn decode_worker(&self) -> Arc<DecodeWorker> {
+        Arc::clone(&self.worker)
+    }
+
+    pub fn cache_config(&self) -> CacheConfig {
+        self.cache.config()
+    }
+
+    pub fn set_cache_config(&self, config: CacheConfig) -> Result<(), CoreError> {
+        self.cache.set_config(config)
+    }
+
+    pub fn cache_stats(&self) -> CacheStats {
+        self.cache.stats()
+    }
+
+    pub fn clear_memory_cache(&self) {
+        self.cache.clear_memory();
+    }
+
+    pub fn clear_disk_cache(&self) -> Result<(), CoreError> {
+        self.cache.clear_all()
+    }
+
+    /// Resolves `(source_path, content_hash)` for a photo in the active project.
+    pub fn resolve_photo_source(&self, photo_id: &str) -> Result<(PathBuf, String), CoreError> {
+        let manifest = self
+            .active_project
+            .as_ref()
+            .ok_or(CoreError::NoActiveProject)?;
+        let photo = manifest
+            .photos
+            .iter()
+            .find(|p| p.id == photo_id)
+            .ok_or_else(|| CoreError::NotFound(format!("photo not found: {photo_id}")))?;
+        let hash = if photo.content_hash.is_empty() {
+            photo.id.clone()
+        } else {
+            photo.content_hash.clone()
+        };
+        Ok((PathBuf::from(&photo.source_path), hash))
+    }
+
+    /// Synchronously decodes a catalog photo with custom `DecodeOptions`.
+    pub fn decode_photo(
+        &self,
+        photo_id: &str,
+        options: &DecodeOptions,
+    ) -> Result<DecodedImage, CoreError> {
+        let (source_path, _) = self.resolve_photo_source(photo_id)?;
+        DefaultImageDecoder::new().decode_file(&source_path, options)
+    }
+
+    /// Synchronously decodes a catalog camera RAW photo into linear floating-point RGB.
+    pub fn decode_photo_linear_raw(&self, photo_id: &str) -> Result<DecodedLinearImage, CoreError> {
+        let (source_path, _) = self.resolve_photo_source(photo_id)?;
+        DefaultImageDecoder::new().decode_linear_raw_file(&source_path)
+    }
+
+    /// Looks up cached rendition metadata (L1 memory or L2 disk) without decoding pixels.
+    pub fn lookup_cached_rendition(
+        &self,
+        photo_id: &str,
+        tier: ImageTier,
+    ) -> Result<Option<CachedImageInfo>, CoreError> {
+        let (_, hash) = self.resolve_photo_source(photo_id)?;
+        let key = self.cache.key_for(&hash, tier);
+        Ok(self.cache.lookup_info(&key))
+    }
+
+    /// Loads a cached rendition from L1 memory or L2 disk (promoting disk hits into L1).
+    pub fn load_cached_rendition(
+        &self,
+        photo_id: &str,
+        tier: ImageTier,
+        pixel_format: PixelFormat,
+    ) -> Result<Option<(Arc<DecodedImage>, CachedImageInfo)>, CoreError> {
+        let (_, hash) = self.resolve_photo_source(photo_id)?;
+        let key = self.cache.key_for(&hash, tier);
+        self.cache.get_or_load(&key, pixel_format)
+    }
+
+    /// Returns a cached thumbnail or proxy if present, otherwise decodes, caches, and returns it.
+    pub fn get_or_generate_rendition(
+        &self,
+        photo_id: &str,
+        tier: ImageTier,
+        pixel_format: PixelFormat,
+    ) -> Result<(Arc<DecodedImage>, CachedImageInfo), CoreError> {
+        let (source_path, hash) = self.resolve_photo_source(photo_id)?;
+        let key = self.cache.key_for(&hash, tier);
+        if let Some(hit) = self.cache.get_or_load(&key, pixel_format)? {
+            return Ok(hit);
+        }
+        let options = self.cache.config().decode_options_for(tier, pixel_format);
+        let decoded = Arc::new(DefaultImageDecoder::new().decode_file(&source_path, &options)?);
+        let info = self.cache.put(key, Arc::clone(&decoded))?;
+        Ok((decoded, info))
+    }
+
+    /// Enqueues a single background thumbnail or proxy decode job on the worker thread pool.
+    pub fn enqueue_rendition(
+        &self,
+        photo_id: &str,
+        tier: ImageTier,
+        priority: DecodePriority,
+        batch_tag: Option<String>,
+    ) -> Result<u64, CoreError> {
+        let (source_path, hash) = self.resolve_photo_source(photo_id)?;
+        Ok(self.worker.enqueue(DecodeRequest {
+            photo_id: photo_id.to_string(),
+            source_path,
+            content_hash: hash,
+            tier,
+            priority,
+            batch_tag,
+        }))
+    }
+
+    /// Enqueues a prioritized batch of background thumbnail or proxy decode jobs.
+    pub fn enqueue_rendition_batch(
+        &self,
+        photo_ids: &[String],
+        tier: ImageTier,
+        priority: DecodePriority,
+        batch_tag: Option<String>,
+    ) -> Result<Vec<u64>, CoreError> {
+        let manifest = self
+            .active_project
+            .as_ref()
+            .ok_or(CoreError::NoActiveProject)?;
+        let lookup: HashMap<&str, (&str, &str)> = manifest
+            .photos
+            .iter()
+            .map(|p| {
+                let hash = if p.content_hash.is_empty() {
+                    p.id.as_str()
+                } else {
+                    p.content_hash.as_str()
+                };
+                (p.id.as_str(), (p.source_path.as_str(), hash))
+            })
+            .collect();
+
+        let mut requests = Vec::with_capacity(photo_ids.len());
+        for photo_id in photo_ids {
+            let &(source_path, hash) = lookup
+                .get(photo_id.as_str())
+                .ok_or_else(|| CoreError::NotFound(format!("photo not found: {photo_id}")))?;
+            requests.push(DecodeRequest {
+                photo_id: photo_id.clone(),
+                source_path: PathBuf::from(source_path),
+                content_hash: hash.to_string(),
+                tier,
+                priority,
+                batch_tag: batch_tag.clone(),
+            });
+        }
+        Ok(self.worker.enqueue_batch(requests))
+    }
+
+    pub fn reprioritize_decode_job(&self, job_id: u64, priority: DecodePriority) -> bool {
+        self.worker.reprioritize_job(job_id, priority)
+    }
+
+    pub fn cancel_decode_job(&self, job_id: u64) -> bool {
+        self.worker.cancel_job(job_id)
+    }
+
+    pub fn cancel_decode_batch(&self, batch_tag: &str) -> usize {
+        self.worker.cancel_batch(batch_tag)
+    }
+
+    pub fn cancel_all_decodes(&self) -> usize {
+        self.worker.cancel_all()
+    }
+
+    pub fn drain_decode_events(&self) -> Vec<DecodeEvent> {
+        self.worker.drain_events()
+    }
+
+    pub fn wait_for_decode_job(&self, job_id: u64, timeout: Duration) -> Option<DecodeEvent> {
+        self.worker.wait_for_job(job_id, timeout)
+    }
+
+    pub fn wait_for_decode_idle(&self, timeout: Duration) -> bool {
+        self.worker.wait_for_idle(timeout)
+    }
+
+    pub fn decode_queue_stats(&self) -> DecodeQueueStats {
+        self.worker.stats()
     }
 
     fn upsert_index_entry(

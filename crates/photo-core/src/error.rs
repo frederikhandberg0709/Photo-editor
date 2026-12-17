@@ -20,4 +20,10 @@ pub enum CoreError {
 
     #[error("Unsupported project schema version {found} (supported: {supported})")]
     UnsupportedSchemaVersion { found: u32, supported: u32 },
+
+    #[error("Image decode error: {0}")]
+    Decode(String),
+
+    #[error("Operation cancelled")]
+    Cancelled,
 }

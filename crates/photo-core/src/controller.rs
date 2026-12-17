@@ -1,13 +1,17 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::edit::{
+    BeforeAfterSnapshot, GestureUpdate, HistoryState, PhotoEditGraph, PhotoHistory, ResizeAnchor,
+};
 use crate::error::CoreError;
 use crate::metadata::{classify_photo_format, inspect_photo_file};
 use crate::model::{
-    CatalogCounts, ExportPreset, ImportFailure, ImportMode, ImportReport, IptcMetadata,
-    PhotoFilter, PhotoItem, ProjectManifest, ProjectSummary, TabItem, TabViewState,
-    WorkspaceSummary,
+    AspectRatioLock, BlurRegionLayer, CatalogCounts, CropAndStraighten, ExportPreset,
+    ImportFailure, ImportMode, ImportReport, IptcMetadata, Layer, LightAndColor, PhotoAdjustments,
+    PhotoFilter, PhotoItem, PlacedImageLayer, ProjectManifest, ProjectSummary, TabItem,
+    TabViewState, WorkspaceSummary,
 };
 use crate::store::{sort_index_entries, ProjectIndexEntry, ProjectStore};
 use crate::{core_version, PROJECT_SCHEMA_VERSION};
@@ -30,6 +34,7 @@ pub struct AppController {
     project_index: Vec<ProjectIndexEntry>,
     project_summaries: Vec<ProjectSummary>,
     active_project: Option<ProjectManifest>,
+    edit_histories: HashMap<String, PhotoHistory>,
     export_presets: Vec<ExportPreset>,
     last_timestamp_millis: i64,
 }
@@ -52,6 +57,7 @@ impl AppController {
             project_index,
             project_summaries,
             active_project: None,
+            edit_histories: HashMap::new(),
             export_presets: default_newsroom_presets(),
             last_timestamp_millis,
         })
@@ -124,12 +130,14 @@ impl AppController {
             active_tab_id: None,
             photos: Vec::new(),
             open_tabs: Vec::new(),
+            photo_edits: BTreeMap::new(),
         };
 
         let summary = manifest.summary();
         self.store.save_manifest(&manifest)?;
         self.upsert_index_entry(summary.clone(), now_millis)?;
         self.active_project = Some(manifest);
+        self.edit_histories.clear();
 
         self.revisions.projects += 1;
         self.revisions.catalog += 1;
@@ -220,6 +228,36 @@ impl AppController {
             repaired = true;
         }
 
+        // Validate and sanitize per-photo edit graphs, pruning orphans and unedited entries.
+        let mut sanitized_edits: BTreeMap<String, PhotoEditGraph> = BTreeMap::new();
+        for (photo_id, raw_graph) in std::mem::take(&mut manifest.photo_edits) {
+            if !photo_lookup.contains_key(photo_id.as_str()) {
+                repaired = true;
+                continue;
+            }
+            let valid = raw_graph.clone().validate_and_sanitize()?;
+            if valid != raw_graph {
+                repaired = true;
+            }
+            if !valid.is_unedited() {
+                sanitized_edits.insert(photo_id, valid);
+            } else {
+                repaired = true;
+            }
+        }
+        manifest.photo_edits = sanitized_edits;
+
+        for photo in &mut manifest.photos {
+            let has_edits = manifest
+                .photo_edits
+                .get(&photo.id)
+                .is_some_and(|g| !g.is_unedited());
+            if photo.has_edits != has_edits {
+                photo.has_edits = has_edits;
+                repaired = true;
+            }
+        }
+
         let summary = manifest.summary();
         let millis = manifest.last_edited_unix_millis;
         if repaired {
@@ -227,6 +265,7 @@ impl AppController {
         }
         self.upsert_index_entry(summary.clone(), millis)?;
         self.active_project = Some(manifest);
+        self.edit_histories.clear();
 
         self.revisions.catalog += 1;
         self.revisions.tabs += 1;
@@ -238,6 +277,7 @@ impl AppController {
     /// Closes the currently active project without deleting it from disk.
     pub fn close_project(&mut self) {
         if self.active_project.take().is_some() {
+            self.edit_histories.clear();
             self.revisions.catalog += 1;
             self.revisions.tabs += 1;
             self.revisions.active_photo += 1;
@@ -315,6 +355,7 @@ impl AppController {
             .is_some_and(|p| p.id == project_id)
         {
             self.active_project = None;
+            self.edit_histories.clear();
             self.revisions.catalog += 1;
             self.revisions.tabs += 1;
             self.revisions.active_photo += 1;
@@ -611,6 +652,9 @@ impl AppController {
             manifest
                 .open_tabs
                 .retain(|t| !remove_set.contains(t.photo_id.as_str()));
+            manifest
+                .photo_edits
+                .retain(|pid, _| !remove_set.contains(pid.as_str()));
             let tabs_changed = manifest.open_tabs.len() != prev_tabs_len;
 
             if let Some(ref active_tid) = manifest.active_tab_id {
@@ -651,6 +695,9 @@ impl AppController {
         };
 
         self.upsert_index_entry(summary_and_millis.0, summary_and_millis.1)?;
+        for id in photo_ids {
+            self.edit_histories.remove(id);
+        }
         self.revisions.catalog += 1;
         self.revisions.projects += 1;
         if tabs_changed {
@@ -814,6 +861,9 @@ impl AppController {
         };
 
         self.upsert_index_entry(summary_and_millis.0, summary_and_millis.1)?;
+        for id in photo_ids {
+            self.edit_histories.remove(id);
+        }
         self.revisions.catalog += 1;
         self.revisions.projects += 1;
         if tabs_touched {
@@ -1115,8 +1165,589 @@ impl AppController {
     }
 
     // -------------------------------------------------------------------------
+    // Non-destructive edit graph, layer stack & undo/redo
+    // -------------------------------------------------------------------------
+
+    /// Returns the current non-destructive edit graph (layer stack) for `photo_id`.
+    pub fn get_edit_graph(&self, photo_id: &str) -> Result<PhotoEditGraph, CoreError> {
+        let manifest = self
+            .active_project
+            .as_ref()
+            .ok_or(CoreError::NoActiveProject)?;
+        ensure_photo_exists(manifest, photo_id)?;
+        Ok(manifest
+            .photo_edits
+            .get(photo_id)
+            .cloned()
+            .unwrap_or_else(PhotoEditGraph::new))
+    }
+
+    /// Returns an instant read-only Before/After snapshot comparing the unedited source photo
+    /// against the current layer stack without mutating history or revision counters.
+    pub fn get_before_after_snapshot(
+        &self,
+        photo_id: &str,
+    ) -> Result<BeforeAfterSnapshot, CoreError> {
+        let after = self.get_edit_graph(photo_id)?;
+        let has_edits = !after.is_unedited();
+        Ok(BeforeAfterSnapshot {
+            photo_id: photo_id.to_string(),
+            before: PhotoEditGraph::new(),
+            after,
+            has_edits,
+        })
+    }
+
+    /// Returns undo/redo availability, stack depths, labels, and active gesture status for `photo_id`.
+    pub fn history_state(&self, photo_id: &str) -> Result<HistoryState, CoreError> {
+        let manifest = self
+            .active_project
+            .as_ref()
+            .ok_or(CoreError::NoActiveProject)?;
+        ensure_photo_exists(manifest, photo_id)?;
+        Ok(self
+            .edit_histories
+            .get(photo_id)
+            .map(PhotoHistory::state)
+            .unwrap_or_default())
+    }
+
+    /// Updates Light & Color adjustments on the bottom `SourcePhoto` layer.
+    pub fn update_light_and_color(
+        &mut self,
+        photo_id: &str,
+        light_and_color: LightAndColor,
+    ) -> Result<PhotoEditGraph, CoreError> {
+        self.apply_edit_mutation(photo_id, "Light & Color", |graph, _| {
+            graph.set_light_and_color(light_and_color);
+            Ok(graph.clone())
+        })
+    }
+
+    /// Updates Crop & Straighten geometry on the bottom `SourcePhoto` layer.
+    pub fn update_crop_and_straighten(
+        &mut self,
+        photo_id: &str,
+        geometry: CropAndStraighten,
+    ) -> Result<PhotoEditGraph, CoreError> {
+        self.apply_edit_mutation(photo_id, "Crop & Straighten", |graph, _| {
+            graph.set_crop_and_straighten(geometry);
+            Ok(graph.clone())
+        })
+    }
+
+    /// Updates both geometry and light/color adjustments on the base `SourcePhoto` layer atomically.
+    pub fn update_source_adjustments(
+        &mut self,
+        photo_id: &str,
+        adjustments: PhotoAdjustments,
+    ) -> Result<PhotoEditGraph, CoreError> {
+        self.apply_edit_mutation(photo_id, "Adjust Photo", |graph, _| {
+            graph.set_source_adjustments(adjustments);
+            Ok(graph.clone())
+        })
+    }
+
+    /// Rotates the source photo by one 90-degree step clockwise (`true`) or counter-clockwise (`false`).
+    pub fn rotate_photo_quarter_turn(
+        &mut self,
+        photo_id: &str,
+        clockwise: bool,
+    ) -> Result<PhotoEditGraph, CoreError> {
+        let label = if clockwise {
+            "Rotate 90° Right"
+        } else {
+            "Rotate 90° Left"
+        };
+        self.apply_edit_mutation(photo_id, label, |graph, _| {
+            graph.rotate_quarter_turn(clockwise);
+            Ok(graph.clone())
+        })
+    }
+
+    /// Sets or clears the crop aspect ratio lock and fits the current crop centered to that ratio.
+    pub fn set_crop_aspect_ratio_lock(
+        &mut self,
+        photo_id: &str,
+        lock: Option<AspectRatioLock>,
+    ) -> Result<PhotoEditGraph, CoreError> {
+        self.apply_edit_mutation(photo_id, "Crop Aspect Ratio", |graph, (w, h)| {
+            graph.set_crop_aspect_ratio_lock(lock, w, h);
+            Ok(graph.clone())
+        })
+    }
+
+    /// Resizes the crop rectangle anchored at `anchor`, respecting `aspect_ratio_lock` if enabled.
+    pub fn resize_crop(
+        &mut self,
+        photo_id: &str,
+        target_width: f32,
+        target_height: f32,
+        anchor: ResizeAnchor,
+    ) -> Result<PhotoEditGraph, CoreError> {
+        self.apply_edit_mutation(photo_id, "Resize Crop", |graph, (w, h)| {
+            graph.resize_crop(target_width, target_height, anchor, w, h);
+            Ok(graph.clone())
+        })
+    }
+
+    /// Adds a new `BlurRegion` overlay layer on top of the layer stack.
+    pub fn add_blur_region(
+        &mut self,
+        photo_id: &str,
+        name: Option<&str>,
+        blur: BlurRegionLayer,
+    ) -> Result<Layer, CoreError> {
+        self.apply_edit_mutation(photo_id, "Add Blur Region", |graph, _| {
+            Ok(graph.add_blur_region(name, blur))
+        })
+    }
+
+    /// Adds a new `PlacedImage` overlay layer (e.g. transparent PNG logo) on top of the layer stack.
+    pub fn add_placed_image(
+        &mut self,
+        photo_id: &str,
+        name: Option<&str>,
+        placed: PlacedImageLayer,
+    ) -> Result<Layer, CoreError> {
+        self.apply_edit_mutation(photo_id, "Add Placed Image", |graph, _| {
+            graph.add_placed_image(name, placed)
+        })
+    }
+
+    /// Updates geometry and blur parameters on an existing `BlurRegion` overlay layer.
+    pub fn update_blur_region(
+        &mut self,
+        photo_id: &str,
+        layer_id: &str,
+        blur: BlurRegionLayer,
+    ) -> Result<Layer, CoreError> {
+        self.apply_edit_mutation(photo_id, "Update Blur Region", |graph, _| {
+            graph.update_blur_region(layer_id, blur)
+        })
+    }
+
+    /// Updates geometry, rotation, opacity, or aspect lock on an existing `PlacedImage` overlay layer.
+    pub fn update_placed_image(
+        &mut self,
+        photo_id: &str,
+        layer_id: &str,
+        placed: PlacedImageLayer,
+    ) -> Result<Layer, CoreError> {
+        self.apply_edit_mutation(photo_id, "Update Placed Image", |graph, _| {
+            graph.update_placed_image(layer_id, placed)
+        })
+    }
+
+    /// Moves an overlay layer (`BlurRegion` or `PlacedImage`) by normalized `(delta_x, delta_y)`.
+    pub fn move_overlay_layer(
+        &mut self,
+        photo_id: &str,
+        layer_id: &str,
+        delta_x: f32,
+        delta_y: f32,
+    ) -> Result<Layer, CoreError> {
+        self.apply_edit_mutation(photo_id, "Move Layer", |graph, _| {
+            graph.move_overlay_layer(layer_id, delta_x, delta_y)
+        })
+    }
+
+    /// Resizes an overlay layer anchored at `anchor`, preserving aspect ratio when locked.
+    pub fn resize_overlay_layer(
+        &mut self,
+        photo_id: &str,
+        layer_id: &str,
+        target_width: f32,
+        target_height: f32,
+        anchor: ResizeAnchor,
+    ) -> Result<Layer, CoreError> {
+        self.apply_edit_mutation(photo_id, "Resize Layer", |graph, _| {
+            graph.resize_overlay_layer(layer_id, target_width, target_height, anchor)
+        })
+    }
+
+    /// Renames an overlay layer.
+    pub fn rename_layer(
+        &mut self,
+        photo_id: &str,
+        layer_id: &str,
+        new_name: &str,
+    ) -> Result<Layer, CoreError> {
+        self.apply_edit_mutation(photo_id, "Rename Layer", |graph, _| {
+            graph.rename_layer(layer_id, new_name)
+        })
+    }
+
+    /// Explicitly sets an overlay layer's visibility.
+    pub fn set_layer_visible(
+        &mut self,
+        photo_id: &str,
+        layer_id: &str,
+        visible: bool,
+    ) -> Result<Layer, CoreError> {
+        let label = if visible { "Show Layer" } else { "Hide Layer" };
+        self.apply_edit_mutation(photo_id, label, |graph, _| {
+            graph.set_layer_visible(layer_id, visible)
+        })
+    }
+
+    /// Toggles an overlay layer's visibility.
+    pub fn toggle_layer_visibility(
+        &mut self,
+        photo_id: &str,
+        layer_id: &str,
+    ) -> Result<Layer, CoreError> {
+        self.apply_edit_mutation(photo_id, "Toggle Layer Visibility", |graph, _| {
+            graph.toggle_layer_visibility(layer_id)
+        })
+    }
+
+    /// Reorders an overlay layer to `to_overlay_index` (`0` = directly above `SourcePhoto`,
+    /// `overlay_count - 1` = topmost).
+    pub fn reorder_layer(
+        &mut self,
+        photo_id: &str,
+        layer_id: &str,
+        to_overlay_index: usize,
+    ) -> Result<PhotoEditGraph, CoreError> {
+        self.apply_edit_mutation(photo_id, "Reorder Layer", |graph, _| {
+            graph.reorder_layer(layer_id, to_overlay_index)?;
+            Ok(graph.clone())
+        })
+    }
+
+    /// Duplicates an overlay layer immediately above the original layer.
+    pub fn duplicate_layer(
+        &mut self,
+        photo_id: &str,
+        layer_id: &str,
+    ) -> Result<Layer, CoreError> {
+        self.apply_edit_mutation(photo_id, "Duplicate Layer", |graph, _| {
+            graph.duplicate_layer(layer_id)
+        })
+    }
+
+    /// Deletes an overlay layer from the photo's layer stack.
+    pub fn delete_layer(
+        &mut self,
+        photo_id: &str,
+        layer_id: &str,
+    ) -> Result<PhotoEditGraph, CoreError> {
+        self.apply_edit_mutation(photo_id, "Delete Layer", |graph, _| {
+            graph.delete_layer(layer_id)?;
+            Ok(graph.clone())
+        })
+    }
+
+    /// Resets a photo to its unedited original state as a single undoable transaction.
+    pub fn reset_photo_edits(&mut self, photo_id: &str) -> Result<PhotoEditGraph, CoreError> {
+        self.apply_edit_mutation(photo_id, "Reset to Original", |graph, _| {
+            *graph = PhotoEditGraph::new();
+            Ok(graph.clone())
+        })
+    }
+
+    /// Begins an interactive edit gesture on `photo_id` so subsequent updates coalesce into one undo step.
+    pub fn begin_gesture(&mut self, photo_id: &str, label: &str) -> Result<String, CoreError> {
+        let initial_state = self.get_edit_graph(photo_id)?;
+        let history = self.edit_histories.entry(photo_id.to_string()).or_default();
+        history.begin_gesture(label, initial_state)
+    }
+
+    /// Applies a live update during an active gesture on `photo_id` without creating an undo entry yet.
+    pub fn update_gesture(
+        &mut self,
+        photo_id: &str,
+        update: GestureUpdate,
+    ) -> Result<PhotoEditGraph, CoreError> {
+        let manifest = self
+            .active_project
+            .as_ref()
+            .ok_or(CoreError::NoActiveProject)?;
+        ensure_photo_exists(manifest, photo_id)?;
+
+        let is_active = self
+            .edit_histories
+            .get(photo_id)
+            .is_some_and(PhotoHistory::has_active_gesture);
+        if !is_active {
+            return Err(CoreError::InvalidArgument(
+                "no active gesture for this photo; call begin_gesture first".to_string(),
+            ));
+        }
+
+        self.apply_edit_mutation(photo_id, "Gesture Update", |graph, _| {
+            match update {
+                GestureUpdate::LightAndColor(light) => graph.set_light_and_color(light),
+                GestureUpdate::CropAndStraighten(geom) => graph.set_crop_and_straighten(geom),
+                GestureUpdate::SourceAdjustments(adj) => graph.set_source_adjustments(adj),
+                GestureUpdate::BlurRegion { layer_id, blur } => {
+                    graph.update_blur_region(&layer_id, blur)?;
+                }
+                GestureUpdate::PlacedImage { layer_id, placed } => {
+                    graph.update_placed_image(&layer_id, placed)?;
+                }
+                GestureUpdate::MoveLayer {
+                    layer_id,
+                    delta_x,
+                    delta_y,
+                } => {
+                    graph.move_overlay_layer(&layer_id, delta_x, delta_y)?;
+                }
+                GestureUpdate::ResizeLayer {
+                    layer_id,
+                    target_width,
+                    target_height,
+                    anchor,
+                } => {
+                    graph.resize_overlay_layer(&layer_id, target_width, target_height, anchor)?;
+                }
+            }
+            Ok(graph.clone())
+        })
+    }
+
+    /// Commits the active gesture on `photo_id` as a single undo entry and persists to disk.
+    /// Returns `Ok(true)` if the gesture changed state and recorded an undo entry, `Ok(false)` if no-op.
+    pub fn commit_gesture(&mut self, photo_id: &str) -> Result<bool, CoreError> {
+        let final_state = self.get_edit_graph(photo_id)?;
+        let recorded = {
+            let history = self
+                .edit_histories
+                .get_mut(photo_id)
+                .ok_or_else(|| {
+                    CoreError::InvalidArgument(
+                        "no active gesture to commit for this photo".to_string(),
+                    )
+                })?;
+            history.commit_gesture(final_state)?
+        };
+
+        if recorded {
+            self.persist_active_project_edit()?;
+        }
+
+        Ok(recorded)
+    }
+
+    /// Cancels the active gesture on `photo_id` and restores its pre-gesture state without mutating history.
+    pub fn cancel_gesture(&mut self, photo_id: &str) -> Result<PhotoEditGraph, CoreError> {
+        let manifest = self
+            .active_project
+            .as_ref()
+            .ok_or(CoreError::NoActiveProject)?;
+        ensure_photo_exists(manifest, photo_id)?;
+
+        let restored = {
+            let history = self
+                .edit_histories
+                .get_mut(photo_id)
+                .ok_or_else(|| {
+                    CoreError::InvalidArgument(
+                        "no active gesture to cancel for this photo".to_string(),
+                    )
+                })?;
+            history.cancel_gesture()?
+        };
+
+        self.apply_restored_graph(photo_id, restored.clone(), false)?;
+        Ok(restored)
+    }
+
+    /// Undoes the most recent edit transaction on `photo_id`.
+    /// Returns `Ok(None)` if the undo stack is empty.
+    pub fn undo(&mut self, photo_id: &str) -> Result<Option<PhotoEditGraph>, CoreError> {
+        let manifest = self
+            .active_project
+            .as_ref()
+            .ok_or(CoreError::NoActiveProject)?;
+        ensure_photo_exists(manifest, photo_id)?;
+
+        if self
+            .edit_histories
+            .get(photo_id)
+            .is_some_and(PhotoHistory::has_active_gesture)
+        {
+            let _ = self.commit_gesture(photo_id)?;
+        }
+
+        let Some(restored) = self
+            .edit_histories
+            .get_mut(photo_id)
+            .and_then(PhotoHistory::undo)
+        else {
+            return Ok(None);
+        };
+
+        self.apply_restored_graph(photo_id, restored.clone(), true)?;
+        Ok(Some(restored))
+    }
+
+    /// Redoes the most recently undone edit transaction on `photo_id`.
+    /// Returns `Ok(None)` if the redo stack is empty.
+    pub fn redo(&mut self, photo_id: &str) -> Result<Option<PhotoEditGraph>, CoreError> {
+        let manifest = self
+            .active_project
+            .as_ref()
+            .ok_or(CoreError::NoActiveProject)?;
+        ensure_photo_exists(manifest, photo_id)?;
+
+        if self
+            .edit_histories
+            .get(photo_id)
+            .is_some_and(PhotoHistory::has_active_gesture)
+        {
+            let _ = self.commit_gesture(photo_id)?;
+        }
+
+        let Some(restored) = self
+            .edit_histories
+            .get_mut(photo_id)
+            .and_then(PhotoHistory::redo)
+        else {
+            return Ok(None);
+        };
+
+        self.apply_restored_graph(photo_id, restored.clone(), true)?;
+        Ok(Some(restored))
+    }
+
+    // -------------------------------------------------------------------------
     // Internal helpers
     // -------------------------------------------------------------------------
+
+    fn apply_edit_mutation<T, F>(
+        &mut self,
+        photo_id: &str,
+        label: &str,
+        mutate: F,
+    ) -> Result<T, CoreError>
+    where
+        F: FnOnce(&mut PhotoEditGraph, (u32, u32)) -> Result<T, CoreError>,
+    {
+        let (before, dims) = {
+            let manifest = self
+                .active_project
+                .as_ref()
+                .ok_or(CoreError::NoActiveProject)?;
+            let photo = manifest
+                .photos
+                .iter()
+                .find(|p| p.id == photo_id)
+                .ok_or_else(|| CoreError::NotFound(format!("photo not found: {photo_id}")))?;
+            let graph = manifest
+                .photo_edits
+                .get(photo_id)
+                .cloned()
+                .unwrap_or_else(PhotoEditGraph::new);
+            (graph, (photo.width, photo.height))
+        };
+
+        let mut next = before.clone();
+        let output = mutate(&mut next, dims)?;
+
+        if next == before {
+            return Ok(output);
+        }
+
+        let in_gesture = self
+            .edit_histories
+            .get(photo_id)
+            .is_some_and(PhotoHistory::has_active_gesture);
+
+        if !in_gesture {
+            let history = self.edit_histories.entry(photo_id.to_string()).or_default();
+            history.record_transaction(label, before, next.clone());
+        }
+
+        self.apply_restored_graph(photo_id, next, !in_gesture)?;
+        Ok(output)
+    }
+
+    fn apply_restored_graph(
+        &mut self,
+        photo_id: &str,
+        graph: PhotoEditGraph,
+        persist: bool,
+    ) -> Result<(), CoreError> {
+        let (has_edits_changed, tabs_changed, active_touched) = {
+            let manifest = self
+                .active_project
+                .as_mut()
+                .ok_or(CoreError::NoActiveProject)?;
+
+            let is_unedited = graph.is_unedited();
+            if is_unedited {
+                manifest.photo_edits.remove(photo_id);
+            } else {
+                manifest.photo_edits.insert(photo_id.to_string(), graph.clone());
+            }
+
+            let has_edits = !is_unedited;
+            let mut has_edits_changed = false;
+            if let Some(photo) = manifest.photos.iter_mut().find(|p| p.id == photo_id) {
+                if photo.has_edits != has_edits {
+                    photo.has_edits = has_edits;
+                    has_edits_changed = true;
+                }
+            }
+
+            let mut tabs_changed = false;
+            for tab in &mut manifest.open_tabs {
+                if tab.photo_id == photo_id {
+                    if tab.is_dirty != has_edits {
+                        tab.is_dirty = has_edits;
+                        tabs_changed = true;
+                    }
+                    if let Some(ref sel_id) = tab.view_state.selected_layer_id {
+                        if graph.layer(sel_id).is_none() {
+                            tab.view_state.selected_layer_id = None;
+                            tabs_changed = true;
+                        }
+                    }
+                }
+            }
+
+            let active_touched = active_photo_id_in_manifest(manifest)
+                .as_deref()
+                .is_some_and(|id| id == photo_id);
+
+            (has_edits_changed, tabs_changed, active_touched)
+        };
+
+        if persist {
+            self.persist_active_project_edit()?;
+        }
+
+        if has_edits_changed {
+            self.revisions.catalog += 1;
+        }
+        if tabs_changed {
+            self.revisions.tabs += 1;
+        }
+        if active_touched {
+            self.revisions.active_photo += 1;
+        }
+
+        Ok(())
+    }
+
+    fn persist_active_project_edit(&mut self) -> Result<(), CoreError> {
+        let (now_secs, now_millis) = self.next_timestamps();
+        let (summary, millis) = {
+            let manifest = self
+                .active_project
+                .as_mut()
+                .ok_or(CoreError::NoActiveProject)?;
+            manifest.last_edited_unix_secs = now_secs;
+            manifest.last_edited_unix_millis = now_millis;
+            self.store.save_manifest(manifest)?;
+            (manifest.summary(), manifest.last_edited_unix_millis)
+        };
+        self.upsert_index_entry(summary, millis)?;
+        self.revisions.projects += 1;
+        Ok(())
+    }
 
     fn next_timestamps(&mut self) -> (i64, i64) {
         let wall_millis = SystemTime::now()
@@ -1157,6 +1788,14 @@ impl AppController {
             .iter()
             .map(|e| e.summary.clone())
             .collect();
+    }
+}
+
+fn ensure_photo_exists(manifest: &ProjectManifest, photo_id: &str) -> Result<(), CoreError> {
+    if manifest.photos.iter().any(|p| p.id == photo_id) {
+        Ok(())
+    } else {
+        Err(CoreError::NotFound(format!("photo not found: {photo_id}")))
     }
 }
 

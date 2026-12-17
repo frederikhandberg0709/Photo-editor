@@ -1,9 +1,12 @@
 use std::sync::Mutex;
 
 use photo_core::{
-    AppController, CatalogCounts, ControllerRevisions, CoreError, EditTool, ExportPreset,
-    ImportFailure, ImportMode, ImportReport, IptcMetadata, PhotoFilter, PhotoFormat, PhotoItem,
-    ProjectSummary, TabItem, TabViewState, WorkspaceSummary,
+    AppController, AspectRatioLock, BeforeAfterSnapshot, BlurRegionLayer, CatalogCounts,
+    ControllerRevisions, CoreError, CropAndStraighten, EditTool, ExportPreset, GestureUpdate,
+    HistoryState, ImportFailure, ImportMode, ImportReport, IptcMetadata, Layer, LayerKind,
+    LightAndColor, NormalizedRect, PhotoAdjustments, PhotoEditGraph, PhotoFilter, PhotoFormat,
+    PhotoItem, PlacedImageLayer, ProjectSummary, ResizeAnchor, TabItem, TabViewState,
+    WorkspaceSummary,
 };
 
 uniffi::setup_scaffolding!();
@@ -399,6 +402,442 @@ impl From<&TabItem> for TabItemDto {
     }
 }
 
+// -----------------------------------------------------------------------------
+// Milestone 2: Non-destructive edit graph, layer stack & undo/redo DTOs
+// -----------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct NormalizedRectDto {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl From<NormalizedRect> for NormalizedRectDto {
+    fn from(value: NormalizedRect) -> Self {
+        Self {
+            x: value.x,
+            y: value.y,
+            width: value.width,
+            height: value.height,
+        }
+    }
+}
+
+impl From<NormalizedRectDto> for NormalizedRect {
+    fn from(value: NormalizedRectDto) -> Self {
+        Self {
+            x: value.x,
+            y: value.y,
+            width: value.width,
+            height: value.height,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
+pub enum AspectRatioLockDto {
+    Original,
+    Square,
+    Ratio3x2,
+    Ratio4x3,
+    Ratio16x9,
+    Ratio4x5,
+    Ratio9x16,
+    Custom { width: f32, height: f32 },
+}
+
+impl From<AspectRatioLock> for AspectRatioLockDto {
+    fn from(value: AspectRatioLock) -> Self {
+        match value {
+            AspectRatioLock::Original => Self::Original,
+            AspectRatioLock::Square => Self::Square,
+            AspectRatioLock::Ratio3x2 => Self::Ratio3x2,
+            AspectRatioLock::Ratio4x3 => Self::Ratio4x3,
+            AspectRatioLock::Ratio16x9 => Self::Ratio16x9,
+            AspectRatioLock::Ratio4x5 => Self::Ratio4x5,
+            AspectRatioLock::Ratio9x16 => Self::Ratio9x16,
+            AspectRatioLock::Custom { width, height } => Self::Custom { width, height },
+        }
+    }
+}
+
+impl From<AspectRatioLockDto> for AspectRatioLock {
+    fn from(value: AspectRatioLockDto) -> Self {
+        match value {
+            AspectRatioLockDto::Original => Self::Original,
+            AspectRatioLockDto::Square => Self::Square,
+            AspectRatioLockDto::Ratio3x2 => Self::Ratio3x2,
+            AspectRatioLockDto::Ratio4x3 => Self::Ratio4x3,
+            AspectRatioLockDto::Ratio16x9 => Self::Ratio16x9,
+            AspectRatioLockDto::Ratio4x5 => Self::Ratio4x5,
+            AspectRatioLockDto::Ratio9x16 => Self::Ratio9x16,
+            AspectRatioLockDto::Custom { width, height } => Self::Custom { width, height },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct CropAndStraightenDto {
+    pub crop: NormalizedRectDto,
+    pub straighten_deg: f32,
+    pub quarter_turns: u8,
+    pub aspect_ratio_lock: Option<AspectRatioLockDto>,
+}
+
+impl From<CropAndStraighten> for CropAndStraightenDto {
+    fn from(value: CropAndStraighten) -> Self {
+        Self {
+            crop: value.crop.into(),
+            straighten_deg: value.straighten_deg,
+            quarter_turns: value.quarter_turns,
+            aspect_ratio_lock: value.aspect_ratio_lock.map(Into::into),
+        }
+    }
+}
+
+impl From<CropAndStraightenDto> for CropAndStraighten {
+    fn from(value: CropAndStraightenDto) -> Self {
+        Self {
+            crop: value.crop.into(),
+            straighten_deg: value.straighten_deg,
+            quarter_turns: value.quarter_turns,
+            aspect_ratio_lock: value.aspect_ratio_lock.map(Into::into),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct LightAndColorDto {
+    pub exposure_ev: f32,
+    pub contrast: f32,
+    pub highlights: f32,
+    pub shadows: f32,
+    pub temperature: f32,
+    pub tint: f32,
+}
+
+impl From<LightAndColor> for LightAndColorDto {
+    fn from(value: LightAndColor) -> Self {
+        Self {
+            exposure_ev: value.exposure_ev,
+            contrast: value.contrast,
+            highlights: value.highlights,
+            shadows: value.shadows,
+            temperature: value.temperature,
+            tint: value.tint,
+        }
+    }
+}
+
+impl From<LightAndColorDto> for LightAndColor {
+    fn from(value: LightAndColorDto) -> Self {
+        Self {
+            exposure_ev: value.exposure_ev,
+            contrast: value.contrast,
+            highlights: value.highlights,
+            shadows: value.shadows,
+            temperature: value.temperature,
+            tint: value.tint,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct PhotoAdjustmentsDto {
+    pub geometry: CropAndStraightenDto,
+    pub light_and_color: LightAndColorDto,
+}
+
+impl From<PhotoAdjustments> for PhotoAdjustmentsDto {
+    fn from(value: PhotoAdjustments) -> Self {
+        Self {
+            geometry: value.geometry.into(),
+            light_and_color: value.light_and_color.into(),
+        }
+    }
+}
+
+impl From<PhotoAdjustmentsDto> for PhotoAdjustments {
+    fn from(value: PhotoAdjustmentsDto) -> Self {
+        Self {
+            geometry: value.geometry.into(),
+            light_and_color: value.light_and_color.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct BlurRegionLayerDto {
+    pub bounds: NormalizedRectDto,
+    pub border_radius: f32,
+    pub intensity: f32,
+    pub rotation_deg: f32,
+    pub source_detection_id: Option<String>,
+}
+
+impl From<BlurRegionLayer> for BlurRegionLayerDto {
+    fn from(value: BlurRegionLayer) -> Self {
+        Self {
+            bounds: value.bounds.into(),
+            border_radius: value.border_radius,
+            intensity: value.intensity,
+            rotation_deg: value.rotation_deg,
+            source_detection_id: value.source_detection_id,
+        }
+    }
+}
+
+impl From<BlurRegionLayerDto> for BlurRegionLayer {
+    fn from(value: BlurRegionLayerDto) -> Self {
+        Self {
+            bounds: value.bounds.into(),
+            border_radius: value.border_radius,
+            intensity: value.intensity,
+            rotation_deg: value.rotation_deg,
+            source_detection_id: value.source_detection_id,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PlacedImageLayerDto {
+    pub asset_path: String,
+    pub bounds: NormalizedRectDto,
+    pub rotation_deg: f32,
+    pub opacity: f32,
+    pub aspect_locked: bool,
+}
+
+impl From<PlacedImageLayer> for PlacedImageLayerDto {
+    fn from(value: PlacedImageLayer) -> Self {
+        Self {
+            asset_path: value.asset_path,
+            bounds: value.bounds.into(),
+            rotation_deg: value.rotation_deg,
+            opacity: value.opacity,
+            aspect_locked: value.aspect_locked,
+        }
+    }
+}
+
+impl From<PlacedImageLayerDto> for PlacedImageLayer {
+    fn from(value: PlacedImageLayerDto) -> Self {
+        Self {
+            asset_path: value.asset_path,
+            bounds: value.bounds.into(),
+            rotation_deg: value.rotation_deg,
+            opacity: value.opacity,
+            aspect_locked: value.aspect_locked,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum LayerKindDto {
+    SourcePhoto { adjustments: PhotoAdjustmentsDto },
+    BlurRegion { blur: BlurRegionLayerDto },
+    PlacedImage { placed: PlacedImageLayerDto },
+}
+
+impl From<LayerKind> for LayerKindDto {
+    fn from(value: LayerKind) -> Self {
+        match value {
+            LayerKind::SourcePhoto(adjustments) => Self::SourcePhoto {
+                adjustments: adjustments.into(),
+            },
+            LayerKind::BlurRegion(blur) => Self::BlurRegion { blur: blur.into() },
+            LayerKind::PlacedImage(placed) => Self::PlacedImage {
+                placed: placed.into(),
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct LayerDto {
+    pub id: String,
+    pub name: String,
+    pub visible: bool,
+    pub kind: LayerKindDto,
+}
+
+impl From<Layer> for LayerDto {
+    fn from(value: Layer) -> Self {
+        Self {
+            id: value.id,
+            name: value.name,
+            visible: value.visible,
+            kind: value.kind.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PhotoEditGraphDto {
+    pub schema_version: u32,
+    pub layers: Vec<LayerDto>,
+}
+
+impl From<PhotoEditGraph> for PhotoEditGraphDto {
+    fn from(value: PhotoEditGraph) -> Self {
+        Self {
+            schema_version: value.schema_version,
+            layers: value.layers.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct BeforeAfterSnapshotDto {
+    pub photo_id: String,
+    pub before: PhotoEditGraphDto,
+    pub after: PhotoEditGraphDto,
+    pub has_edits: bool,
+}
+
+impl From<BeforeAfterSnapshot> for BeforeAfterSnapshotDto {
+    fn from(value: BeforeAfterSnapshot) -> Self {
+        Self {
+            photo_id: value.photo_id,
+            before: value.before.into(),
+            after: value.after.into(),
+            has_edits: value.has_edits,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ResizeAnchorDto {
+    Center,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl From<ResizeAnchorDto> for ResizeAnchor {
+    fn from(value: ResizeAnchorDto) -> Self {
+        match value {
+            ResizeAnchorDto::Center => Self::Center,
+            ResizeAnchorDto::TopLeft => Self::TopLeft,
+            ResizeAnchorDto::TopRight => Self::TopRight,
+            ResizeAnchorDto::BottomLeft => Self::BottomLeft,
+            ResizeAnchorDto::BottomRight => Self::BottomRight,
+            ResizeAnchorDto::Top => Self::Top,
+            ResizeAnchorDto::Bottom => Self::Bottom,
+            ResizeAnchorDto::Left => Self::Left,
+            ResizeAnchorDto::Right => Self::Right,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct HistoryStateDto {
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub undo_count: u32,
+    pub redo_count: u32,
+    pub next_undo_label: Option<String>,
+    pub next_redo_label: Option<String>,
+    pub has_active_gesture: bool,
+}
+
+impl From<HistoryState> for HistoryStateDto {
+    fn from(value: HistoryState) -> Self {
+        Self {
+            can_undo: value.can_undo,
+            can_redo: value.can_redo,
+            undo_count: value.undo_count,
+            redo_count: value.redo_count,
+            next_undo_label: value.next_undo_label,
+            next_redo_label: value.next_redo_label,
+            has_active_gesture: value.has_active_gesture,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum GestureUpdateDto {
+    LightAndColor {
+        light_and_color: LightAndColorDto,
+    },
+    CropAndStraighten {
+        geometry: CropAndStraightenDto,
+    },
+    SourceAdjustments {
+        adjustments: PhotoAdjustmentsDto,
+    },
+    BlurRegion {
+        layer_id: String,
+        blur: BlurRegionLayerDto,
+    },
+    PlacedImage {
+        layer_id: String,
+        placed: PlacedImageLayerDto,
+    },
+    MoveLayer {
+        layer_id: String,
+        delta_x: f32,
+        delta_y: f32,
+    },
+    ResizeLayer {
+        layer_id: String,
+        target_width: f32,
+        target_height: f32,
+        anchor: ResizeAnchorDto,
+    },
+}
+
+impl From<GestureUpdateDto> for GestureUpdate {
+    fn from(value: GestureUpdateDto) -> Self {
+        match value {
+            GestureUpdateDto::LightAndColor { light_and_color } => {
+                Self::LightAndColor(light_and_color.into())
+            }
+            GestureUpdateDto::CropAndStraighten { geometry } => {
+                Self::CropAndStraighten(geometry.into())
+            }
+            GestureUpdateDto::SourceAdjustments { adjustments } => {
+                Self::SourceAdjustments(adjustments.into())
+            }
+            GestureUpdateDto::BlurRegion { layer_id, blur } => Self::BlurRegion {
+                layer_id,
+                blur: blur.into(),
+            },
+            GestureUpdateDto::PlacedImage { layer_id, placed } => Self::PlacedImage {
+                layer_id,
+                placed: placed.into(),
+            },
+            GestureUpdateDto::MoveLayer {
+                layer_id,
+                delta_x,
+                delta_y,
+            } => Self::MoveLayer {
+                layer_id,
+                delta_x,
+                delta_y,
+            },
+            GestureUpdateDto::ResizeLayer {
+                layer_id,
+                target_width,
+                target_height,
+                anchor,
+            } => Self::ResizeLayer {
+                layer_id,
+                target_width,
+                target_height,
+                anchor: anchor.into(),
+            },
+        }
+    }
+}
+
 /// Returns the semantic version of the shared Rust `photo-core` engine.
 #[uniffi::export]
 pub fn photo_core_version() -> String {
@@ -629,6 +1068,287 @@ impl PhotoController {
         let mut guard = self.lock()?;
         Ok(guard.set_tab_dirty(&tab_id, is_dirty)?.into())
     }
+
+    // -------------------------------------------------------------------------
+    // Non-Destructive Edit Graph, Layer Stack & Undo/Redo
+    // -------------------------------------------------------------------------
+
+    pub fn get_edit_graph(&self, photo_id: String) -> Result<PhotoEditGraphDto, PhotoFfiError> {
+        let guard = self.lock()?;
+        Ok(guard.get_edit_graph(&photo_id)?.into())
+    }
+
+    pub fn get_before_after_snapshot(
+        &self,
+        photo_id: String,
+    ) -> Result<BeforeAfterSnapshotDto, PhotoFfiError> {
+        let guard = self.lock()?;
+        Ok(guard.get_before_after_snapshot(&photo_id)?.into())
+    }
+
+    pub fn history_state(&self, photo_id: String) -> Result<HistoryStateDto, PhotoFfiError> {
+        let guard = self.lock()?;
+        Ok(guard.history_state(&photo_id)?.into())
+    }
+
+    pub fn update_light_and_color(
+        &self,
+        photo_id: String,
+        light_and_color: LightAndColorDto,
+    ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .update_light_and_color(&photo_id, light_and_color.into())?
+            .into())
+    }
+
+    pub fn update_crop_and_straighten(
+        &self,
+        photo_id: String,
+        geometry: CropAndStraightenDto,
+    ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .update_crop_and_straighten(&photo_id, geometry.into())?
+            .into())
+    }
+
+    pub fn update_source_adjustments(
+        &self,
+        photo_id: String,
+        adjustments: PhotoAdjustmentsDto,
+    ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .update_source_adjustments(&photo_id, adjustments.into())?
+            .into())
+    }
+
+    pub fn rotate_photo_quarter_turn(
+        &self,
+        photo_id: String,
+        clockwise: bool,
+    ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .rotate_photo_quarter_turn(&photo_id, clockwise)?
+            .into())
+    }
+
+    pub fn set_crop_aspect_ratio_lock(
+        &self,
+        photo_id: String,
+        lock: Option<AspectRatioLockDto>,
+    ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .set_crop_aspect_ratio_lock(&photo_id, lock.map(Into::into))?
+            .into())
+    }
+
+    pub fn resize_crop(
+        &self,
+        photo_id: String,
+        target_width: f32,
+        target_height: f32,
+        anchor: ResizeAnchorDto,
+    ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .resize_crop(&photo_id, target_width, target_height, anchor.into())?
+            .into())
+    }
+
+    pub fn add_blur_region(
+        &self,
+        photo_id: String,
+        name: Option<String>,
+        blur: BlurRegionLayerDto,
+    ) -> Result<LayerDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .add_blur_region(&photo_id, name.as_deref(), blur.into())?
+            .into())
+    }
+
+    pub fn add_placed_image(
+        &self,
+        photo_id: String,
+        name: Option<String>,
+        placed: PlacedImageLayerDto,
+    ) -> Result<LayerDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .add_placed_image(&photo_id, name.as_deref(), placed.into())?
+            .into())
+    }
+
+    pub fn update_blur_region(
+        &self,
+        photo_id: String,
+        layer_id: String,
+        blur: BlurRegionLayerDto,
+    ) -> Result<LayerDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .update_blur_region(&photo_id, &layer_id, blur.into())?
+            .into())
+    }
+
+    pub fn update_placed_image(
+        &self,
+        photo_id: String,
+        layer_id: String,
+        placed: PlacedImageLayerDto,
+    ) -> Result<LayerDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .update_placed_image(&photo_id, &layer_id, placed.into())?
+            .into())
+    }
+
+    pub fn move_overlay_layer(
+        &self,
+        photo_id: String,
+        layer_id: String,
+        delta_x: f32,
+        delta_y: f32,
+    ) -> Result<LayerDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .move_overlay_layer(&photo_id, &layer_id, delta_x, delta_y)?
+            .into())
+    }
+
+    pub fn resize_overlay_layer(
+        &self,
+        photo_id: String,
+        layer_id: String,
+        target_width: f32,
+        target_height: f32,
+        anchor: ResizeAnchorDto,
+    ) -> Result<LayerDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .resize_overlay_layer(
+                &photo_id,
+                &layer_id,
+                target_width,
+                target_height,
+                anchor.into(),
+            )?
+            .into())
+    }
+
+    pub fn rename_layer(
+        &self,
+        photo_id: String,
+        layer_id: String,
+        new_name: String,
+    ) -> Result<LayerDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.rename_layer(&photo_id, &layer_id, &new_name)?.into())
+    }
+
+    pub fn set_layer_visible(
+        &self,
+        photo_id: String,
+        layer_id: String,
+        visible: bool,
+    ) -> Result<LayerDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .set_layer_visible(&photo_id, &layer_id, visible)?
+            .into())
+    }
+
+    pub fn toggle_layer_visibility(
+        &self,
+        photo_id: String,
+        layer_id: String,
+    ) -> Result<LayerDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.toggle_layer_visibility(&photo_id, &layer_id)?.into())
+    }
+
+    pub fn reorder_layer(
+        &self,
+        photo_id: String,
+        layer_id: String,
+        to_overlay_index: u32,
+    ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .reorder_layer(&photo_id, &layer_id, to_overlay_index as usize)?
+            .into())
+    }
+
+    pub fn duplicate_layer(
+        &self,
+        photo_id: String,
+        layer_id: String,
+    ) -> Result<LayerDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.duplicate_layer(&photo_id, &layer_id)?.into())
+    }
+
+    pub fn delete_layer(
+        &self,
+        photo_id: String,
+        layer_id: String,
+    ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.delete_layer(&photo_id, &layer_id)?.into())
+    }
+
+    pub fn reset_photo_edits(
+        &self,
+        photo_id: String,
+    ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.reset_photo_edits(&photo_id)?.into())
+    }
+
+    pub fn begin_gesture(
+        &self,
+        photo_id: String,
+        label: String,
+    ) -> Result<String, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.begin_gesture(&photo_id, &label)?)
+    }
+
+    pub fn update_gesture(
+        &self,
+        photo_id: String,
+        update: GestureUpdateDto,
+    ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.update_gesture(&photo_id, update.into())?.into())
+    }
+
+    pub fn commit_gesture(&self, photo_id: String) -> Result<bool, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.commit_gesture(&photo_id)?)
+    }
+
+    pub fn cancel_gesture(
+        &self,
+        photo_id: String,
+    ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.cancel_gesture(&photo_id)?.into())
+    }
+
+    pub fn undo(&self, photo_id: String) -> Result<Option<PhotoEditGraphDto>, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.undo(&photo_id)?.map(Into::into))
+    }
+
+    pub fn redo(&self, photo_id: String) -> Result<Option<PhotoEditGraphDto>, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.redo(&photo_id)?.map(Into::into))
+    }
 }
 
 impl PhotoController {
@@ -741,6 +1461,129 @@ mod tests {
             EditToolDto::CropAndStraighten
         );
         assert!(restored_tabs[1].is_dirty);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn ffi_milestone2_edit_graph_layers_gestures_undo_redo_and_before_after() {
+        let root = std::env::temp_dir().join(format!("photo-ffi-m2-{}", uuid::Uuid::new_v4()));
+        let data_dir = root.join("data");
+        let src_dir = root.join("photos");
+        std::fs::create_dir_all(&src_dir).unwrap();
+
+        let p1 = src_dir.join("FIELD_001.jpg");
+        std::fs::write(&p1, [0xFF, 0xD8, 0xFF, 0xD9]).unwrap();
+
+        let ctrl = PhotoController::new(data_dir.to_string_lossy().into_owned()).unwrap();
+        let proj = ctrl.create_project("Field Desk".to_string()).unwrap();
+        let report = ctrl
+            .import_photos(
+                vec![p1.to_string_lossy().into_owned()],
+                ImportModeDto::ReferenceInPlace,
+            )
+            .unwrap();
+        let photo_id = report.imported[0].id.clone();
+
+        // Coalesced exposure slider gesture over FFI.
+        ctrl.begin_gesture(photo_id.clone(), "Exposure".to_string())
+            .unwrap();
+        for i in 1..=5 {
+            ctrl.update_gesture(
+                photo_id.clone(),
+                GestureUpdateDto::LightAndColor {
+                    light_and_color: LightAndColorDto {
+                        exposure_ev: i as f32 * 0.25,
+                        contrast: 0.1,
+                        highlights: 0.0,
+                        shadows: 0.2,
+                        temperature: 0.0,
+                        tint: 0.0,
+                    },
+                },
+            )
+            .unwrap();
+        }
+        assert!(ctrl.commit_gesture(photo_id.clone()).unwrap());
+        assert_eq!(ctrl.history_state(photo_id.clone()).unwrap().undo_count, 1);
+
+        // Add blur & aspect-locked logo layers, reorder, resize, duplicate, delete.
+        let blur = ctrl
+            .add_blur_region(
+                photo_id.clone(),
+                Some("Face".to_string()),
+                BlurRegionLayerDto {
+                    bounds: NormalizedRectDto {
+                        x: 0.2,
+                        y: 0.2,
+                        width: 0.2,
+                        height: 0.2,
+                    },
+                    border_radius: 1.0,
+                    intensity: 0.8,
+                    rotation_deg: 0.0,
+                    source_detection_id: None,
+                },
+            )
+            .unwrap();
+        let logo = ctrl
+            .add_placed_image(
+                photo_id.clone(),
+                Some("Logo".to_string()),
+                PlacedImageLayerDto {
+                    asset_path: "assets/logo.png".to_string(),
+                    bounds: NormalizedRectDto {
+                        x: 0.7,
+                        y: 0.8,
+                        width: 0.2,
+                        height: 0.1,
+                    },
+                    rotation_deg: 0.0,
+                    opacity: 0.9,
+                    aspect_locked: true,
+                },
+            )
+            .unwrap();
+
+        let resized_logo = ctrl
+            .resize_overlay_layer(
+                photo_id.clone(),
+                logo.id.clone(),
+                0.3,
+                0.5,
+                ResizeAnchorDto::TopLeft,
+            )
+            .unwrap();
+        if let LayerKindDto::PlacedImage { placed } = resized_logo.kind {
+            assert!(((placed.bounds.width / placed.bounds.height) - 2.0).abs() < 1e-5);
+        } else {
+            panic!("expected PlacedImageDto");
+        }
+
+        let reordered = ctrl
+            .reorder_layer(photo_id.clone(), logo.id.clone(), 0)
+            .unwrap();
+        assert_eq!(reordered.layers.len(), 3);
+        assert_eq!(reordered.layers[1].id, logo.id);
+        assert_eq!(reordered.layers[2].id, blur.id);
+
+        // Before/After snapshot is read-only and reflects edits.
+        let snap = ctrl.get_before_after_snapshot(photo_id.clone()).unwrap();
+        assert!(snap.has_edits);
+        assert_eq!(snap.before.layers.len(), 1);
+        assert_eq!(snap.after.layers.len(), 3);
+
+        // Reset + undo reset restores full stack.
+        let reset = ctrl.reset_photo_edits(photo_id.clone()).unwrap();
+        assert_eq!(reset.layers.len(), 1);
+        let undone = ctrl.undo(photo_id.clone()).unwrap().expect("undo reset");
+        assert_eq!(undone.layers.len(), 3);
+
+        // Reopen in fresh controller and verify persistence.
+        let ctrl2 = PhotoController::new(data_dir.to_string_lossy().into_owned()).unwrap();
+        ctrl2.open_project(proj.id).unwrap();
+        let restored = ctrl2.get_edit_graph(photo_id).unwrap();
+        assert_eq!(restored, undone);
 
         let _ = std::fs::remove_dir_all(&root);
     }

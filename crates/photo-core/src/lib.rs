@@ -1,17 +1,27 @@
 pub mod controller;
+pub mod edit;
 pub mod error;
 pub mod metadata;
 pub mod model;
 pub mod store;
 
 pub use controller::{default_newsroom_presets, AppController, ControllerRevisions};
+pub use edit::{
+    BeforeAfterSnapshot, GestureUpdate, HistoryState, PhotoEditGraph, PhotoHistory, ResizeAnchor,
+    BLUR_INTENSITY_MAX, BLUR_INTENSITY_MIN, BORDER_RADIUS_MAX, BORDER_RADIUS_MIN, CONTRAST_MAX,
+    CONTRAST_MIN, CUSTOM_ASPECT_MAX, CUSTOM_ASPECT_MIN, DEFAULT_MAX_UNDO_ENTRIES, EXPOSURE_EV_MAX,
+    EXPOSURE_EV_MIN, HIGHLIGHTS_MAX, HIGHLIGHTS_MIN, MIN_CROP_SIZE, MIN_OVERLAY_SIZE, OPACITY_MAX,
+    OPACITY_MIN, ROTATION_DEG_MAX, ROTATION_DEG_MIN, SHADOWS_MAX, SHADOWS_MIN, SOURCE_LAYER_ID,
+    SOURCE_LAYER_NAME, STRAIGHTEN_DEG_MAX, STRAIGHTEN_DEG_MIN, TEMPERATURE_MAX, TEMPERATURE_MIN,
+    TINT_MAX, TINT_MIN,
+};
 pub use error::CoreError;
 pub use model::{
-    BlurRegionLayer, CatalogCounts, CropAndStraighten, DetectedObject, DetectedObjectKind,
-    EditTool, ExportPreset, ImportFailure, ImportMode, ImportReport, IptcMetadata, Layer,
-    LayerKind, LightAndColor, NormalizedRect, PhotoAdjustments, PhotoFilter, PhotoFormat,
-    PhotoItem, PlacedImageLayer, ProjectManifest, ProjectSummary, TabItem, TabViewState,
-    WorkspaceSummary,
+    AspectRatioLock, BlurRegionLayer, CatalogCounts, CropAndStraighten, DetectedObject,
+    DetectedObjectKind, EditTool, ExportPreset, ImportFailure, ImportMode, ImportReport,
+    IptcMetadata, Layer, LayerKind, LightAndColor, NormalizedRect, PhotoAdjustments, PhotoFilter,
+    PhotoFormat, PhotoItem, PlacedImageLayer, ProjectManifest, ProjectSummary, TabItem,
+    TabViewState, WorkspaceSummary,
 };
 
 /// Current schema version for serialized editable projects.

@@ -745,6 +745,14 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_active_tab_id(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_add_blur_region(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_add_placed_image(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_begin_gesture(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_cancel_gesture(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_catalog_counts(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_close_all_tabs(
@@ -753,13 +761,25 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_close_tab(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_commit_gesture(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_create_project(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_delete_layer(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_delete_project(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_duplicate_layer(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_export_presets(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_get_before_after_snapshot(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_get_edit_graph(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_get_photo(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_history_state(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_import_photos(
     ): Int
@@ -771,29 +791,65 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_list_tabs(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_move_overlay_layer(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_open_project(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_open_tab(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_redo(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_refresh_missing_status(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_remove_photos(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_rename_layer(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_rename_project(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_reorder_layer(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_reorder_tab(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_reset_photo_edits(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_resize_crop(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_resize_overlay_layer(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_revisions(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_rotate_photo_quarter_turn(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_set_crop_aspect_ratio_lock(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_set_flagged(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_set_last_viewed_photo(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_set_layer_visible(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_set_tab_dirty(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_toggle_flag(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_toggle_flags(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_toggle_layer_visibility(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_undo(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_update_blur_region(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_update_crop_and_straighten(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_update_gesture(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_update_light_and_color(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_update_placed_image(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_update_source_adjustments(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_update_tab_view_state(
     ): Int
@@ -838,6 +894,14 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_active_tab_id(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_add_blur_region(`ptr`: Long,`photoId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`blur`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_add_placed_image(`ptr`: Long,`photoId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`placed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_begin_gesture(`ptr`: Long,`photoId`: RustBuffer.ByValue,`label`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_cancel_gesture(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_catalog_counts(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_close_all_tabs(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -846,13 +910,25 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_photo_ffi_fn_method_photocontroller_close_tab(`ptr`: Long,`tabId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_commit_gesture(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_photo_ffi_fn_method_photocontroller_create_project(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_delete_layer(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_delete_project(`ptr`: Long,`projectId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_photo_ffi_fn_method_photocontroller_duplicate_layer(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_export_presets(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_get_before_after_snapshot(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_get_edit_graph(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_get_photo(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_history_state(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_import_photos(`ptr`: Long,`paths`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -864,29 +940,65 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_list_tabs(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_move_overlay_layer(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,`deltaX`: Float,`deltaY`: Float,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_open_project(`ptr`: Long,`projectId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_open_tab(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_redo(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_refresh_missing_status(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_photo_ffi_fn_method_photocontroller_remove_photos(`ptr`: Long,`photoIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
+    external fun uniffi_photo_ffi_fn_method_photocontroller_rename_layer(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,`newName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_rename_project(`ptr`: Long,`projectId`: RustBuffer.ByValue,`newName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_reorder_layer(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,`toOverlayIndex`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_reorder_tab(`ptr`: Long,`tabId`: RustBuffer.ByValue,`toIndex`: Int,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_photo_ffi_fn_method_photocontroller_reset_photo_edits(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_resize_crop(`ptr`: Long,`photoId`: RustBuffer.ByValue,`targetWidth`: Float,`targetHeight`: Float,`anchor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_resize_overlay_layer(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,`targetWidth`: Float,`targetHeight`: Float,`anchor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_revisions(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_rotate_photo_quarter_turn(`ptr`: Long,`photoId`: RustBuffer.ByValue,`clockwise`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_set_crop_aspect_ratio_lock(`ptr`: Long,`photoId`: RustBuffer.ByValue,`lock`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_set_flagged(`ptr`: Long,`photoIds`: RustBuffer.ByValue,`isFlagged`: Byte,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_photo_ffi_fn_method_photocontroller_set_last_viewed_photo(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_photo_ffi_fn_method_photocontroller_set_layer_visible(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,`visible`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_set_tab_dirty(`ptr`: Long,`tabId`: RustBuffer.ByValue,`isDirty`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_toggle_flag(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_photo_ffi_fn_method_photocontroller_toggle_flags(`ptr`: Long,`photoIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_toggle_layer_visibility(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_undo(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_update_blur_region(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,`blur`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_update_crop_and_straighten(`ptr`: Long,`photoId`: RustBuffer.ByValue,`geometry`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_update_gesture(`ptr`: Long,`photoId`: RustBuffer.ByValue,`update`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_update_light_and_color(`ptr`: Long,`photoId`: RustBuffer.ByValue,`lightAndColor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_update_placed_image(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,`placed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_update_source_adjustments(`ptr`: Long,`photoId`: RustBuffer.ByValue,`adjustments`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_update_tab_view_state(`ptr`: Long,`tabId`: RustBuffer.ByValue,`viewState`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1031,6 +1143,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_active_tab_id() and 0xFFFF) != 3561) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_add_blur_region() and 0xFFFF) != 6461) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_add_placed_image() and 0xFFFF) != 8859) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_begin_gesture() and 0xFFFF) != 22615) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_cancel_gesture() and 0xFFFF) != 15051) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_catalog_counts() and 0xFFFF) != 56850) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1043,16 +1167,34 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_close_tab() and 0xFFFF) != 53660) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_commit_gesture() and 0xFFFF) != 9219) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_create_project() and 0xFFFF) != 11389) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_delete_layer() and 0xFFFF) != 57034) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_delete_project() and 0xFFFF) != 52181) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_duplicate_layer() and 0xFFFF) != 49641) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_export_presets() and 0xFFFF) != 31214) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_get_before_after_snapshot() and 0xFFFF) != 7424) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_get_edit_graph() and 0xFFFF) != 64217) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_get_photo() and 0xFFFF) != 12269) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_history_state() and 0xFFFF) != 257) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_import_photos() and 0xFFFF) != 40200) {
@@ -1070,10 +1212,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_list_tabs() and 0xFFFF) != 4835) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_move_overlay_layer() and 0xFFFF) != 62145) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_open_project() and 0xFFFF) != 44168) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_open_tab() and 0xFFFF) != 35560) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_redo() and 0xFFFF) != 62413) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_refresh_missing_status() and 0xFFFF) != 157) {
@@ -1082,19 +1230,43 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_remove_photos() and 0xFFFF) != 43065) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_rename_layer() and 0xFFFF) != 19489) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_rename_project() and 0xFFFF) != 51606) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_reorder_layer() and 0xFFFF) != 30160) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_reorder_tab() and 0xFFFF) != 992) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_reset_photo_edits() and 0xFFFF) != 41512) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_resize_crop() and 0xFFFF) != 28955) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_resize_overlay_layer() and 0xFFFF) != 48990) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_revisions() and 0xFFFF) != 63064) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_rotate_photo_quarter_turn() and 0xFFFF) != 51494) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_crop_aspect_ratio_lock() and 0xFFFF) != 55551) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_flagged() and 0xFFFF) != 62224) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_last_viewed_photo() and 0xFFFF) != 51079) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_layer_visible() and 0xFFFF) != 34527) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_tab_dirty() and 0xFFFF) != 41644) {
@@ -1104,6 +1276,30 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_toggle_flags() and 0xFFFF) != 1218) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_toggle_layer_visibility() and 0xFFFF) != 56245) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_undo() and 0xFFFF) != 29990) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_update_blur_region() and 0xFFFF) != 24095) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_update_crop_and_straighten() and 0xFFFF) != 1664) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_update_gesture() and 0xFFFF) != 34247) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_update_light_and_color() and 0xFFFF) != 11098) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_update_placed_image() and 0xFFFF) != 51324) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_update_source_adjustments() and 0xFFFF) != 64294) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_update_tab_view_state() and 0xFFFF) != 63437) {
@@ -1582,6 +1778,14 @@ public interface PhotoControllerInterface {
     
     fun `activeTabId`(): kotlin.String?
     
+    fun `addBlurRegion`(`photoId`: kotlin.String, `name`: kotlin.String?, `blur`: BlurRegionLayerDto): LayerDto
+    
+    fun `addPlacedImage`(`photoId`: kotlin.String, `name`: kotlin.String?, `placed`: PlacedImageLayerDto): LayerDto
+    
+    fun `beginGesture`(`photoId`: kotlin.String, `label`: kotlin.String): kotlin.String
+    
+    fun `cancelGesture`(`photoId`: kotlin.String): PhotoEditGraphDto
+    
     fun `catalogCounts`(): CatalogCountsDto
     
     fun `closeAllTabs`()
@@ -1590,13 +1794,25 @@ public interface PhotoControllerInterface {
     
     fun `closeTab`(`tabId`: kotlin.String): kotlin.String?
     
+    fun `commitGesture`(`photoId`: kotlin.String): kotlin.Boolean
+    
     fun `createProject`(`name`: kotlin.String): ProjectSummaryDto
+    
+    fun `deleteLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String): PhotoEditGraphDto
     
     fun `deleteProject`(`projectId`: kotlin.String)
     
+    fun `duplicateLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String): LayerDto
+    
     fun `exportPresets`(): List<ExportPresetDto>
     
+    fun `getBeforeAfterSnapshot`(`photoId`: kotlin.String): BeforeAfterSnapshotDto
+    
+    fun `getEditGraph`(`photoId`: kotlin.String): PhotoEditGraphDto
+    
     fun `getPhoto`(`photoId`: kotlin.String): PhotoItemDto?
+    
+    fun `historyState`(`photoId`: kotlin.String): HistoryStateDto
     
     fun `importPhotos`(`paths`: List<kotlin.String>, `mode`: ImportModeDto): ImportReportDto
     
@@ -1608,29 +1824,65 @@ public interface PhotoControllerInterface {
     
     fun `listTabs`(): List<TabItemDto>
     
+    fun `moveOverlayLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String, `deltaX`: kotlin.Float, `deltaY`: kotlin.Float): LayerDto
+    
     fun `openProject`(`projectId`: kotlin.String): ProjectSummaryDto
     
     fun `openTab`(`photoId`: kotlin.String): TabItemDto
+    
+    fun `redo`(`photoId`: kotlin.String): PhotoEditGraphDto?
     
     fun `refreshMissingStatus`(): kotlin.UInt
     
     fun `removePhotos`(`photoIds`: List<kotlin.String>): kotlin.UInt
     
+    fun `renameLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String, `newName`: kotlin.String): LayerDto
+    
     fun `renameProject`(`projectId`: kotlin.String, `newName`: kotlin.String): ProjectSummaryDto
+    
+    fun `reorderLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String, `toOverlayIndex`: kotlin.UInt): PhotoEditGraphDto
     
     fun `reorderTab`(`tabId`: kotlin.String, `toIndex`: kotlin.UInt)
     
+    fun `resetPhotoEdits`(`photoId`: kotlin.String): PhotoEditGraphDto
+    
+    fun `resizeCrop`(`photoId`: kotlin.String, `targetWidth`: kotlin.Float, `targetHeight`: kotlin.Float, `anchor`: ResizeAnchorDto): PhotoEditGraphDto
+    
+    fun `resizeOverlayLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String, `targetWidth`: kotlin.Float, `targetHeight`: kotlin.Float, `anchor`: ResizeAnchorDto): LayerDto
+    
     fun `revisions`(): ControllerRevisionsDto
+    
+    fun `rotatePhotoQuarterTurn`(`photoId`: kotlin.String, `clockwise`: kotlin.Boolean): PhotoEditGraphDto
+    
+    fun `setCropAspectRatioLock`(`photoId`: kotlin.String, `lock`: AspectRatioLockDto?): PhotoEditGraphDto
     
     fun `setFlagged`(`photoIds`: List<kotlin.String>, `isFlagged`: kotlin.Boolean): kotlin.UInt
     
     fun `setLastViewedPhoto`(`photoId`: kotlin.String?)
+    
+    fun `setLayerVisible`(`photoId`: kotlin.String, `layerId`: kotlin.String, `visible`: kotlin.Boolean): LayerDto
     
     fun `setTabDirty`(`tabId`: kotlin.String, `isDirty`: kotlin.Boolean): TabItemDto
     
     fun `toggleFlag`(`photoId`: kotlin.String): kotlin.Boolean
     
     fun `toggleFlags`(`photoIds`: List<kotlin.String>): List<PhotoItemDto>
+    
+    fun `toggleLayerVisibility`(`photoId`: kotlin.String, `layerId`: kotlin.String): LayerDto
+    
+    fun `undo`(`photoId`: kotlin.String): PhotoEditGraphDto?
+    
+    fun `updateBlurRegion`(`photoId`: kotlin.String, `layerId`: kotlin.String, `blur`: BlurRegionLayerDto): LayerDto
+    
+    fun `updateCropAndStraighten`(`photoId`: kotlin.String, `geometry`: CropAndStraightenDto): PhotoEditGraphDto
+    
+    fun `updateGesture`(`photoId`: kotlin.String, `update`: GestureUpdateDto): PhotoEditGraphDto
+    
+    fun `updateLightAndColor`(`photoId`: kotlin.String, `lightAndColor`: LightAndColorDto): PhotoEditGraphDto
+    
+    fun `updatePlacedImage`(`photoId`: kotlin.String, `layerId`: kotlin.String, `placed`: PlacedImageLayerDto): LayerDto
+    
+    fun `updateSourceAdjustments`(`photoId`: kotlin.String, `adjustments`: PhotoAdjustmentsDto): PhotoEditGraphDto
     
     fun `updateTabViewState`(`tabId`: kotlin.String, `viewState`: TabViewStateDto): TabItemDto
     
@@ -1829,6 +2081,71 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    @Throws(PhotoFfiException::class)override fun `addBlurRegion`(`photoId`: kotlin.String, `name`: kotlin.String?, `blur`: BlurRegionLayerDto): LayerDto {
+            return FfiConverterTypeLayerDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_add_blur_region(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterOptionalString.lower(`name`),
+        FfiConverterTypeBlurRegionLayerDto.lower(`blur`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `addPlacedImage`(`photoId`: kotlin.String, `name`: kotlin.String?, `placed`: PlacedImageLayerDto): LayerDto {
+            return FfiConverterTypeLayerDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_add_placed_image(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterOptionalString.lower(`name`),
+        FfiConverterTypePlacedImageLayerDto.lower(`placed`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `beginGesture`(`photoId`: kotlin.String, `label`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_begin_gesture(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterString.lower(`label`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `cancelGesture`(`photoId`: kotlin.String): PhotoEditGraphDto {
+            return FfiConverterTypePhotoEditGraphDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_cancel_gesture(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `catalogCounts`(): CatalogCountsDto {
             return FfiConverterTypeCatalogCountsDto.lift(
     callWithHandle {
@@ -1884,6 +2201,21 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    @Throws(PhotoFfiException::class)override fun `commitGesture`(`photoId`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_commit_gesture(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `createProject`(`name`: kotlin.String): ProjectSummaryDto {
             return FfiConverterTypeProjectSummaryDto.lift(
     callWithHandle {
@@ -1892,6 +2224,22 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         it,
         
         FfiConverterString.lower(`name`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `deleteLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String): PhotoEditGraphDto {
+            return FfiConverterTypePhotoEditGraphDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_delete_layer(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterString.lower(`layerId`),_status)
 }
     }
     )
@@ -1913,6 +2261,22 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    @Throws(PhotoFfiException::class)override fun `duplicateLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String): LayerDto {
+            return FfiConverterTypeLayerDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_duplicate_layer(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterString.lower(`layerId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `exportPresets`(): List<ExportPresetDto> {
             return FfiConverterSequenceTypeExportPresetDto.lift(
     callWithHandle {
@@ -1927,11 +2291,56 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    @Throws(PhotoFfiException::class)override fun `getBeforeAfterSnapshot`(`photoId`: kotlin.String): BeforeAfterSnapshotDto {
+            return FfiConverterTypeBeforeAfterSnapshotDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_get_before_after_snapshot(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `getEditGraph`(`photoId`: kotlin.String): PhotoEditGraphDto {
+            return FfiConverterTypePhotoEditGraphDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_get_edit_graph(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `getPhoto`(`photoId`: kotlin.String): PhotoItemDto? {
             return FfiConverterOptionalTypePhotoItemDto.lift(
     callWithHandle {
     uniffiRustCallWithError(PhotoFfiException) { _status ->
     UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_get_photo(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `historyState`(`photoId`: kotlin.String): HistoryStateDto {
+            return FfiConverterTypeHistoryStateDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_history_state(
         it,
         
         FfiConverterString.lower(`photoId`),_status)
@@ -2015,6 +2424,24 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    @Throws(PhotoFfiException::class)override fun `moveOverlayLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String, `deltaX`: kotlin.Float, `deltaY`: kotlin.Float): LayerDto {
+            return FfiConverterTypeLayerDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_move_overlay_layer(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterString.lower(`layerId`),
+        FfiConverterFloat.lower(`deltaX`),
+        FfiConverterFloat.lower(`deltaY`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `openProject`(`projectId`: kotlin.String): ProjectSummaryDto {
             return FfiConverterTypeProjectSummaryDto.lift(
     callWithHandle {
@@ -2035,6 +2462,21 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     callWithHandle {
     uniffiRustCallWithError(PhotoFfiException) { _status ->
     UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_open_tab(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `redo`(`photoId`: kotlin.String): PhotoEditGraphDto? {
+            return FfiConverterOptionalTypePhotoEditGraphDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_redo(
         it,
         
         FfiConverterString.lower(`photoId`),_status)
@@ -2074,6 +2516,23 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    @Throws(PhotoFfiException::class)override fun `renameLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String, `newName`: kotlin.String): LayerDto {
+            return FfiConverterTypeLayerDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_rename_layer(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterString.lower(`layerId`),
+        FfiConverterString.lower(`newName`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `renameProject`(`projectId`: kotlin.String, `newName`: kotlin.String): ProjectSummaryDto {
             return FfiConverterTypeProjectSummaryDto.lift(
     callWithHandle {
@@ -2083,6 +2542,23 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         
         FfiConverterString.lower(`projectId`),
         FfiConverterString.lower(`newName`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `reorderLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String, `toOverlayIndex`: kotlin.UInt): PhotoEditGraphDto {
+            return FfiConverterTypePhotoEditGraphDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_reorder_layer(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterString.lower(`layerId`),
+        FfiConverterUInt.lower(`toOverlayIndex`),_status)
 }
     }
     )
@@ -2105,6 +2581,58 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    @Throws(PhotoFfiException::class)override fun `resetPhotoEdits`(`photoId`: kotlin.String): PhotoEditGraphDto {
+            return FfiConverterTypePhotoEditGraphDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_reset_photo_edits(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `resizeCrop`(`photoId`: kotlin.String, `targetWidth`: kotlin.Float, `targetHeight`: kotlin.Float, `anchor`: ResizeAnchorDto): PhotoEditGraphDto {
+            return FfiConverterTypePhotoEditGraphDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_resize_crop(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterFloat.lower(`targetWidth`),
+        FfiConverterFloat.lower(`targetHeight`),
+        FfiConverterTypeResizeAnchorDto.lower(`anchor`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `resizeOverlayLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String, `targetWidth`: kotlin.Float, `targetHeight`: kotlin.Float, `anchor`: ResizeAnchorDto): LayerDto {
+            return FfiConverterTypeLayerDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_resize_overlay_layer(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterString.lower(`layerId`),
+        FfiConverterFloat.lower(`targetWidth`),
+        FfiConverterFloat.lower(`targetHeight`),
+        FfiConverterTypeResizeAnchorDto.lower(`anchor`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `revisions`(): ControllerRevisionsDto {
             return FfiConverterTypeControllerRevisionsDto.lift(
     callWithHandle {
@@ -2112,6 +2640,38 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_revisions(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `rotatePhotoQuarterTurn`(`photoId`: kotlin.String, `clockwise`: kotlin.Boolean): PhotoEditGraphDto {
+            return FfiConverterTypePhotoEditGraphDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_rotate_photo_quarter_turn(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterBoolean.lower(`clockwise`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `setCropAspectRatioLock`(`photoId`: kotlin.String, `lock`: AspectRatioLockDto?): PhotoEditGraphDto {
+            return FfiConverterTypePhotoEditGraphDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_set_crop_aspect_ratio_lock(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterOptionalTypeAspectRatioLockDto.lower(`lock`),_status)
 }
     }
     )
@@ -2146,6 +2706,23 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
 }
     }
     
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `setLayerVisible`(`photoId`: kotlin.String, `layerId`: kotlin.String, `visible`: kotlin.Boolean): LayerDto {
+            return FfiConverterTypeLayerDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_set_layer_visible(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterString.lower(`layerId`),
+        FfiConverterBoolean.lower(`visible`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -2188,6 +2765,135 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         it,
         
         FfiConverterSequenceString.lower(`photoIds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `toggleLayerVisibility`(`photoId`: kotlin.String, `layerId`: kotlin.String): LayerDto {
+            return FfiConverterTypeLayerDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_toggle_layer_visibility(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterString.lower(`layerId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `undo`(`photoId`: kotlin.String): PhotoEditGraphDto? {
+            return FfiConverterOptionalTypePhotoEditGraphDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_undo(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `updateBlurRegion`(`photoId`: kotlin.String, `layerId`: kotlin.String, `blur`: BlurRegionLayerDto): LayerDto {
+            return FfiConverterTypeLayerDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_update_blur_region(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterString.lower(`layerId`),
+        FfiConverterTypeBlurRegionLayerDto.lower(`blur`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `updateCropAndStraighten`(`photoId`: kotlin.String, `geometry`: CropAndStraightenDto): PhotoEditGraphDto {
+            return FfiConverterTypePhotoEditGraphDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_update_crop_and_straighten(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterTypeCropAndStraightenDto.lower(`geometry`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `updateGesture`(`photoId`: kotlin.String, `update`: GestureUpdateDto): PhotoEditGraphDto {
+            return FfiConverterTypePhotoEditGraphDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_update_gesture(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterTypeGestureUpdateDto.lower(`update`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `updateLightAndColor`(`photoId`: kotlin.String, `lightAndColor`: LightAndColorDto): PhotoEditGraphDto {
+            return FfiConverterTypePhotoEditGraphDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_update_light_and_color(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterTypeLightAndColorDto.lower(`lightAndColor`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `updatePlacedImage`(`photoId`: kotlin.String, `layerId`: kotlin.String, `placed`: PlacedImageLayerDto): LayerDto {
+            return FfiConverterTypeLayerDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_update_placed_image(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterString.lower(`layerId`),
+        FfiConverterTypePlacedImageLayerDto.lower(`placed`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `updateSourceAdjustments`(`photoId`: kotlin.String, `adjustments`: PhotoAdjustmentsDto): PhotoEditGraphDto {
+            return FfiConverterTypePhotoEditGraphDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_update_source_adjustments(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterTypePhotoAdjustmentsDto.lower(`adjustments`),_status)
 }
     }
     )
@@ -2259,6 +2965,107 @@ public object FfiConverterTypePhotoController: FfiConverter<PhotoController, Lon
 
     override fun write(value: PhotoController, buf: ByteBuffer) {
         buf.putLong(lower(value))
+    }
+}
+
+
+
+data class BeforeAfterSnapshotDto (
+    var `photoId`: kotlin.String
+    , 
+    var `before`: PhotoEditGraphDto
+    , 
+    var `after`: PhotoEditGraphDto
+    , 
+    var `hasEdits`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBeforeAfterSnapshotDto: FfiConverterRustBuffer<BeforeAfterSnapshotDto> {
+    override fun read(buf: ByteBuffer): BeforeAfterSnapshotDto {
+        return BeforeAfterSnapshotDto(
+            FfiConverterString.read(buf),
+            FfiConverterTypePhotoEditGraphDto.read(buf),
+            FfiConverterTypePhotoEditGraphDto.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BeforeAfterSnapshotDto) = (
+            FfiConverterString.allocationSize(value.`photoId`) +
+            FfiConverterTypePhotoEditGraphDto.allocationSize(value.`before`) +
+            FfiConverterTypePhotoEditGraphDto.allocationSize(value.`after`) +
+            FfiConverterBoolean.allocationSize(value.`hasEdits`)
+    )
+
+    override fun write(value: BeforeAfterSnapshotDto, buf: ByteBuffer) {
+            FfiConverterString.write(value.`photoId`, buf)
+            FfiConverterTypePhotoEditGraphDto.write(value.`before`, buf)
+            FfiConverterTypePhotoEditGraphDto.write(value.`after`, buf)
+            FfiConverterBoolean.write(value.`hasEdits`, buf)
+    }
+}
+
+
+
+data class BlurRegionLayerDto (
+    var `bounds`: NormalizedRectDto
+    , 
+    var `borderRadius`: kotlin.Float
+    , 
+    var `intensity`: kotlin.Float
+    , 
+    var `rotationDeg`: kotlin.Float
+    , 
+    var `sourceDetectionId`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBlurRegionLayerDto: FfiConverterRustBuffer<BlurRegionLayerDto> {
+    override fun read(buf: ByteBuffer): BlurRegionLayerDto {
+        return BlurRegionLayerDto(
+            FfiConverterTypeNormalizedRectDto.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BlurRegionLayerDto) = (
+            FfiConverterTypeNormalizedRectDto.allocationSize(value.`bounds`) +
+            FfiConverterFloat.allocationSize(value.`borderRadius`) +
+            FfiConverterFloat.allocationSize(value.`intensity`) +
+            FfiConverterFloat.allocationSize(value.`rotationDeg`) +
+            FfiConverterOptionalString.allocationSize(value.`sourceDetectionId`)
+    )
+
+    override fun write(value: BlurRegionLayerDto, buf: ByteBuffer) {
+            FfiConverterTypeNormalizedRectDto.write(value.`bounds`, buf)
+            FfiConverterFloat.write(value.`borderRadius`, buf)
+            FfiConverterFloat.write(value.`intensity`, buf)
+            FfiConverterFloat.write(value.`rotationDeg`, buf)
+            FfiConverterOptionalString.write(value.`sourceDetectionId`, buf)
     }
 }
 
@@ -2360,6 +3167,54 @@ public object FfiConverterTypeControllerRevisionsDto: FfiConverterRustBuffer<Con
 
 
 
+data class CropAndStraightenDto (
+    var `crop`: NormalizedRectDto
+    , 
+    var `straightenDeg`: kotlin.Float
+    , 
+    var `quarterTurns`: kotlin.UByte
+    , 
+    var `aspectRatioLock`: AspectRatioLockDto?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCropAndStraightenDto: FfiConverterRustBuffer<CropAndStraightenDto> {
+    override fun read(buf: ByteBuffer): CropAndStraightenDto {
+        return CropAndStraightenDto(
+            FfiConverterTypeNormalizedRectDto.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterUByte.read(buf),
+            FfiConverterOptionalTypeAspectRatioLockDto.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CropAndStraightenDto) = (
+            FfiConverterTypeNormalizedRectDto.allocationSize(value.`crop`) +
+            FfiConverterFloat.allocationSize(value.`straightenDeg`) +
+            FfiConverterUByte.allocationSize(value.`quarterTurns`) +
+            FfiConverterOptionalTypeAspectRatioLockDto.allocationSize(value.`aspectRatioLock`)
+    )
+
+    override fun write(value: CropAndStraightenDto, buf: ByteBuffer) {
+            FfiConverterTypeNormalizedRectDto.write(value.`crop`, buf)
+            FfiConverterFloat.write(value.`straightenDeg`, buf)
+            FfiConverterUByte.write(value.`quarterTurns`, buf)
+            FfiConverterOptionalTypeAspectRatioLockDto.write(value.`aspectRatioLock`, buf)
+    }
+}
+
+
+
 data class ExportPresetDto (
     var `id`: kotlin.String
     , 
@@ -2408,6 +3263,69 @@ public object FfiConverterTypeExportPresetDto: FfiConverterRustBuffer<ExportPres
             FfiConverterUInt.write(value.`maxLongEdgePx`, buf)
             FfiConverterUByte.write(value.`jpegQuality`, buf)
             FfiConverterBoolean.write(value.`embedIptc`, buf)
+    }
+}
+
+
+
+data class HistoryStateDto (
+    var `canUndo`: kotlin.Boolean
+    , 
+    var `canRedo`: kotlin.Boolean
+    , 
+    var `undoCount`: kotlin.UInt
+    , 
+    var `redoCount`: kotlin.UInt
+    , 
+    var `nextUndoLabel`: kotlin.String?
+    , 
+    var `nextRedoLabel`: kotlin.String?
+    , 
+    var `hasActiveGesture`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHistoryStateDto: FfiConverterRustBuffer<HistoryStateDto> {
+    override fun read(buf: ByteBuffer): HistoryStateDto {
+        return HistoryStateDto(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HistoryStateDto) = (
+            FfiConverterBoolean.allocationSize(value.`canUndo`) +
+            FfiConverterBoolean.allocationSize(value.`canRedo`) +
+            FfiConverterUInt.allocationSize(value.`undoCount`) +
+            FfiConverterUInt.allocationSize(value.`redoCount`) +
+            FfiConverterOptionalString.allocationSize(value.`nextUndoLabel`) +
+            FfiConverterOptionalString.allocationSize(value.`nextRedoLabel`) +
+            FfiConverterBoolean.allocationSize(value.`hasActiveGesture`)
+    )
+
+    override fun write(value: HistoryStateDto, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`canUndo`, buf)
+            FfiConverterBoolean.write(value.`canRedo`, buf)
+            FfiConverterUInt.write(value.`undoCount`, buf)
+            FfiConverterUInt.write(value.`redoCount`, buf)
+            FfiConverterOptionalString.write(value.`nextUndoLabel`, buf)
+            FfiConverterOptionalString.write(value.`nextRedoLabel`, buf)
+            FfiConverterBoolean.write(value.`hasActiveGesture`, buf)
     }
 }
 
@@ -2542,6 +3460,236 @@ public object FfiConverterTypeIptcMetadataDto: FfiConverterRustBuffer<IptcMetada
 
 
 
+data class LayerDto (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `visible`: kotlin.Boolean
+    , 
+    var `kind`: LayerKindDto
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLayerDto: FfiConverterRustBuffer<LayerDto> {
+    override fun read(buf: ByteBuffer): LayerDto {
+        return LayerDto(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeLayerKindDto.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LayerDto) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterBoolean.allocationSize(value.`visible`) +
+            FfiConverterTypeLayerKindDto.allocationSize(value.`kind`)
+    )
+
+    override fun write(value: LayerDto, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterBoolean.write(value.`visible`, buf)
+            FfiConverterTypeLayerKindDto.write(value.`kind`, buf)
+    }
+}
+
+
+
+data class LightAndColorDto (
+    var `exposureEv`: kotlin.Float
+    , 
+    var `contrast`: kotlin.Float
+    , 
+    var `highlights`: kotlin.Float
+    , 
+    var `shadows`: kotlin.Float
+    , 
+    var `temperature`: kotlin.Float
+    , 
+    var `tint`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLightAndColorDto: FfiConverterRustBuffer<LightAndColorDto> {
+    override fun read(buf: ByteBuffer): LightAndColorDto {
+        return LightAndColorDto(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LightAndColorDto) = (
+            FfiConverterFloat.allocationSize(value.`exposureEv`) +
+            FfiConverterFloat.allocationSize(value.`contrast`) +
+            FfiConverterFloat.allocationSize(value.`highlights`) +
+            FfiConverterFloat.allocationSize(value.`shadows`) +
+            FfiConverterFloat.allocationSize(value.`temperature`) +
+            FfiConverterFloat.allocationSize(value.`tint`)
+    )
+
+    override fun write(value: LightAndColorDto, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`exposureEv`, buf)
+            FfiConverterFloat.write(value.`contrast`, buf)
+            FfiConverterFloat.write(value.`highlights`, buf)
+            FfiConverterFloat.write(value.`shadows`, buf)
+            FfiConverterFloat.write(value.`temperature`, buf)
+            FfiConverterFloat.write(value.`tint`, buf)
+    }
+}
+
+
+
+data class NormalizedRectDto (
+    var `x`: kotlin.Float
+    , 
+    var `y`: kotlin.Float
+    , 
+    var `width`: kotlin.Float
+    , 
+    var `height`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNormalizedRectDto: FfiConverterRustBuffer<NormalizedRectDto> {
+    override fun read(buf: ByteBuffer): NormalizedRectDto {
+        return NormalizedRectDto(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NormalizedRectDto) = (
+            FfiConverterFloat.allocationSize(value.`x`) +
+            FfiConverterFloat.allocationSize(value.`y`) +
+            FfiConverterFloat.allocationSize(value.`width`) +
+            FfiConverterFloat.allocationSize(value.`height`)
+    )
+
+    override fun write(value: NormalizedRectDto, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`x`, buf)
+            FfiConverterFloat.write(value.`y`, buf)
+            FfiConverterFloat.write(value.`width`, buf)
+            FfiConverterFloat.write(value.`height`, buf)
+    }
+}
+
+
+
+data class PhotoAdjustmentsDto (
+    var `geometry`: CropAndStraightenDto
+    , 
+    var `lightAndColor`: LightAndColorDto
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePhotoAdjustmentsDto: FfiConverterRustBuffer<PhotoAdjustmentsDto> {
+    override fun read(buf: ByteBuffer): PhotoAdjustmentsDto {
+        return PhotoAdjustmentsDto(
+            FfiConverterTypeCropAndStraightenDto.read(buf),
+            FfiConverterTypeLightAndColorDto.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PhotoAdjustmentsDto) = (
+            FfiConverterTypeCropAndStraightenDto.allocationSize(value.`geometry`) +
+            FfiConverterTypeLightAndColorDto.allocationSize(value.`lightAndColor`)
+    )
+
+    override fun write(value: PhotoAdjustmentsDto, buf: ByteBuffer) {
+            FfiConverterTypeCropAndStraightenDto.write(value.`geometry`, buf)
+            FfiConverterTypeLightAndColorDto.write(value.`lightAndColor`, buf)
+    }
+}
+
+
+
+data class PhotoEditGraphDto (
+    var `schemaVersion`: kotlin.UInt
+    , 
+    var `layers`: List<LayerDto>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePhotoEditGraphDto: FfiConverterRustBuffer<PhotoEditGraphDto> {
+    override fun read(buf: ByteBuffer): PhotoEditGraphDto {
+        return PhotoEditGraphDto(
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceTypeLayerDto.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PhotoEditGraphDto) = (
+            FfiConverterUInt.allocationSize(value.`schemaVersion`) +
+            FfiConverterSequenceTypeLayerDto.allocationSize(value.`layers`)
+    )
+
+    override fun write(value: PhotoEditGraphDto, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`schemaVersion`, buf)
+            FfiConverterSequenceTypeLayerDto.write(value.`layers`, buf)
+    }
+}
+
+
+
 data class PhotoItemDto (
     var `id`: kotlin.String
     , 
@@ -2645,6 +3793,59 @@ public object FfiConverterTypePhotoItemDto: FfiConverterRustBuffer<PhotoItemDto>
             FfiConverterBoolean.write(value.`isMissing`, buf)
             FfiConverterBoolean.write(value.`hasEdits`, buf)
             FfiConverterTypeIptcMetadataDto.write(value.`metadata`, buf)
+    }
+}
+
+
+
+data class PlacedImageLayerDto (
+    var `assetPath`: kotlin.String
+    , 
+    var `bounds`: NormalizedRectDto
+    , 
+    var `rotationDeg`: kotlin.Float
+    , 
+    var `opacity`: kotlin.Float
+    , 
+    var `aspectLocked`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlacedImageLayerDto: FfiConverterRustBuffer<PlacedImageLayerDto> {
+    override fun read(buf: ByteBuffer): PlacedImageLayerDto {
+        return PlacedImageLayerDto(
+            FfiConverterString.read(buf),
+            FfiConverterTypeNormalizedRectDto.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlacedImageLayerDto) = (
+            FfiConverterString.allocationSize(value.`assetPath`) +
+            FfiConverterTypeNormalizedRectDto.allocationSize(value.`bounds`) +
+            FfiConverterFloat.allocationSize(value.`rotationDeg`) +
+            FfiConverterFloat.allocationSize(value.`opacity`) +
+            FfiConverterBoolean.allocationSize(value.`aspectLocked`)
+    )
+
+    override fun write(value: PlacedImageLayerDto, buf: ByteBuffer) {
+            FfiConverterString.write(value.`assetPath`, buf)
+            FfiConverterTypeNormalizedRectDto.write(value.`bounds`, buf)
+            FfiConverterFloat.write(value.`rotationDeg`, buf)
+            FfiConverterFloat.write(value.`opacity`, buf)
+            FfiConverterBoolean.write(value.`aspectLocked`, buf)
     }
 }
 
@@ -2882,6 +4083,167 @@ public object FfiConverterTypeWorkspaceSummaryDto: FfiConverterRustBuffer<Worksp
 
 
 
+sealed class AspectRatioLockDto {
+    
+    object Original : AspectRatioLockDto()
+    
+    
+    object Square : AspectRatioLockDto()
+    
+    
+    object Ratio3x2 : AspectRatioLockDto()
+    
+    
+    object Ratio4x3 : AspectRatioLockDto()
+    
+    
+    object Ratio16x9 : AspectRatioLockDto()
+    
+    
+    object Ratio4x5 : AspectRatioLockDto()
+    
+    
+    object Ratio9x16 : AspectRatioLockDto()
+    
+    
+    data class Custom(
+        val `width`: kotlin.Float, 
+        val `height`: kotlin.Float) : AspectRatioLockDto()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAspectRatioLockDto : FfiConverterRustBuffer<AspectRatioLockDto>{
+    override fun read(buf: ByteBuffer): AspectRatioLockDto {
+        return when(buf.getInt()) {
+            1 -> AspectRatioLockDto.Original
+            2 -> AspectRatioLockDto.Square
+            3 -> AspectRatioLockDto.Ratio3x2
+            4 -> AspectRatioLockDto.Ratio4x3
+            5 -> AspectRatioLockDto.Ratio16x9
+            6 -> AspectRatioLockDto.Ratio4x5
+            7 -> AspectRatioLockDto.Ratio9x16
+            8 -> AspectRatioLockDto.Custom(
+                FfiConverterFloat.read(buf),
+                FfiConverterFloat.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: AspectRatioLockDto): ULong = when(value) {
+        is AspectRatioLockDto.Original -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is AspectRatioLockDto.Square -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is AspectRatioLockDto.Ratio3x2 -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is AspectRatioLockDto.Ratio4x3 -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is AspectRatioLockDto.Ratio16x9 -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is AspectRatioLockDto.Ratio4x5 -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is AspectRatioLockDto.Ratio9x16 -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is AspectRatioLockDto.Custom -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterFloat.allocationSize(value.`width`)
+                + FfiConverterFloat.allocationSize(value.`height`)
+            )
+        }
+    }
+
+    override fun write(value: AspectRatioLockDto, buf: ByteBuffer) {
+        when(value) {
+            is AspectRatioLockDto.Original -> {
+                buf.putInt(1)
+                Unit
+            }
+            is AspectRatioLockDto.Square -> {
+                buf.putInt(2)
+                Unit
+            }
+            is AspectRatioLockDto.Ratio3x2 -> {
+                buf.putInt(3)
+                Unit
+            }
+            is AspectRatioLockDto.Ratio4x3 -> {
+                buf.putInt(4)
+                Unit
+            }
+            is AspectRatioLockDto.Ratio16x9 -> {
+                buf.putInt(5)
+                Unit
+            }
+            is AspectRatioLockDto.Ratio4x5 -> {
+                buf.putInt(6)
+                Unit
+            }
+            is AspectRatioLockDto.Ratio9x16 -> {
+                buf.putInt(7)
+                Unit
+            }
+            is AspectRatioLockDto.Custom -> {
+                buf.putInt(8)
+                FfiConverterFloat.write(value.`width`, buf)
+                FfiConverterFloat.write(value.`height`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
 
 enum class EditToolDto {
     
@@ -2920,6 +4282,237 @@ public object FfiConverterTypeEditToolDto: FfiConverterRustBuffer<EditToolDto> {
 
 
 
+sealed class GestureUpdateDto {
+    
+    data class LightAndColor(
+        val `lightAndColor`: org.photoeditor.ffi.LightAndColorDto) : GestureUpdateDto()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class CropAndStraighten(
+        val `geometry`: org.photoeditor.ffi.CropAndStraightenDto) : GestureUpdateDto()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class SourceAdjustments(
+        val `adjustments`: org.photoeditor.ffi.PhotoAdjustmentsDto) : GestureUpdateDto()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class BlurRegion(
+        val `layerId`: kotlin.String, 
+        val `blur`: org.photoeditor.ffi.BlurRegionLayerDto) : GestureUpdateDto()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class PlacedImage(
+        val `layerId`: kotlin.String, 
+        val `placed`: org.photoeditor.ffi.PlacedImageLayerDto) : GestureUpdateDto()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class MoveLayer(
+        val `layerId`: kotlin.String, 
+        val `deltaX`: kotlin.Float, 
+        val `deltaY`: kotlin.Float) : GestureUpdateDto()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class ResizeLayer(
+        val `layerId`: kotlin.String, 
+        val `targetWidth`: kotlin.Float, 
+        val `targetHeight`: kotlin.Float, 
+        val `anchor`: org.photoeditor.ffi.ResizeAnchorDto) : GestureUpdateDto()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGestureUpdateDto : FfiConverterRustBuffer<GestureUpdateDto>{
+    override fun read(buf: ByteBuffer): GestureUpdateDto {
+        return when(buf.getInt()) {
+            1 -> GestureUpdateDto.LightAndColor(
+                FfiConverterTypeLightAndColorDto.read(buf),
+                )
+            2 -> GestureUpdateDto.CropAndStraighten(
+                FfiConverterTypeCropAndStraightenDto.read(buf),
+                )
+            3 -> GestureUpdateDto.SourceAdjustments(
+                FfiConverterTypePhotoAdjustmentsDto.read(buf),
+                )
+            4 -> GestureUpdateDto.BlurRegion(
+                FfiConverterString.read(buf),
+                FfiConverterTypeBlurRegionLayerDto.read(buf),
+                )
+            5 -> GestureUpdateDto.PlacedImage(
+                FfiConverterString.read(buf),
+                FfiConverterTypePlacedImageLayerDto.read(buf),
+                )
+            6 -> GestureUpdateDto.MoveLayer(
+                FfiConverterString.read(buf),
+                FfiConverterFloat.read(buf),
+                FfiConverterFloat.read(buf),
+                )
+            7 -> GestureUpdateDto.ResizeLayer(
+                FfiConverterString.read(buf),
+                FfiConverterFloat.read(buf),
+                FfiConverterFloat.read(buf),
+                FfiConverterTypeResizeAnchorDto.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: GestureUpdateDto): ULong = when(value) {
+        is GestureUpdateDto.LightAndColor -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeLightAndColorDto.allocationSize(value.`lightAndColor`)
+            )
+        }
+        is GestureUpdateDto.CropAndStraighten -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeCropAndStraightenDto.allocationSize(value.`geometry`)
+            )
+        }
+        is GestureUpdateDto.SourceAdjustments -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypePhotoAdjustmentsDto.allocationSize(value.`adjustments`)
+            )
+        }
+        is GestureUpdateDto.BlurRegion -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`layerId`)
+                + FfiConverterTypeBlurRegionLayerDto.allocationSize(value.`blur`)
+            )
+        }
+        is GestureUpdateDto.PlacedImage -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`layerId`)
+                + FfiConverterTypePlacedImageLayerDto.allocationSize(value.`placed`)
+            )
+        }
+        is GestureUpdateDto.MoveLayer -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`layerId`)
+                + FfiConverterFloat.allocationSize(value.`deltaX`)
+                + FfiConverterFloat.allocationSize(value.`deltaY`)
+            )
+        }
+        is GestureUpdateDto.ResizeLayer -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`layerId`)
+                + FfiConverterFloat.allocationSize(value.`targetWidth`)
+                + FfiConverterFloat.allocationSize(value.`targetHeight`)
+                + FfiConverterTypeResizeAnchorDto.allocationSize(value.`anchor`)
+            )
+        }
+    }
+
+    override fun write(value: GestureUpdateDto, buf: ByteBuffer) {
+        when(value) {
+            is GestureUpdateDto.LightAndColor -> {
+                buf.putInt(1)
+                FfiConverterTypeLightAndColorDto.write(value.`lightAndColor`, buf)
+                Unit
+            }
+            is GestureUpdateDto.CropAndStraighten -> {
+                buf.putInt(2)
+                FfiConverterTypeCropAndStraightenDto.write(value.`geometry`, buf)
+                Unit
+            }
+            is GestureUpdateDto.SourceAdjustments -> {
+                buf.putInt(3)
+                FfiConverterTypePhotoAdjustmentsDto.write(value.`adjustments`, buf)
+                Unit
+            }
+            is GestureUpdateDto.BlurRegion -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`layerId`, buf)
+                FfiConverterTypeBlurRegionLayerDto.write(value.`blur`, buf)
+                Unit
+            }
+            is GestureUpdateDto.PlacedImage -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`layerId`, buf)
+                FfiConverterTypePlacedImageLayerDto.write(value.`placed`, buf)
+                Unit
+            }
+            is GestureUpdateDto.MoveLayer -> {
+                buf.putInt(6)
+                FfiConverterString.write(value.`layerId`, buf)
+                FfiConverterFloat.write(value.`deltaX`, buf)
+                FfiConverterFloat.write(value.`deltaY`, buf)
+                Unit
+            }
+            is GestureUpdateDto.ResizeLayer -> {
+                buf.putInt(7)
+                FfiConverterString.write(value.`layerId`, buf)
+                FfiConverterFloat.write(value.`targetWidth`, buf)
+                FfiConverterFloat.write(value.`targetHeight`, buf)
+                FfiConverterTypeResizeAnchorDto.write(value.`anchor`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
 
 enum class ImportModeDto {
     
@@ -2947,6 +4540,113 @@ public object FfiConverterTypeImportModeDto: FfiConverterRustBuffer<ImportModeDt
 
     override fun write(value: ImportModeDto, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+sealed class LayerKindDto {
+    
+    data class SourcePhoto(
+        val `adjustments`: org.photoeditor.ffi.PhotoAdjustmentsDto) : LayerKindDto()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class BlurRegion(
+        val `blur`: org.photoeditor.ffi.BlurRegionLayerDto) : LayerKindDto()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class PlacedImage(
+        val `placed`: org.photoeditor.ffi.PlacedImageLayerDto) : LayerKindDto()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLayerKindDto : FfiConverterRustBuffer<LayerKindDto>{
+    override fun read(buf: ByteBuffer): LayerKindDto {
+        return when(buf.getInt()) {
+            1 -> LayerKindDto.SourcePhoto(
+                FfiConverterTypePhotoAdjustmentsDto.read(buf),
+                )
+            2 -> LayerKindDto.BlurRegion(
+                FfiConverterTypeBlurRegionLayerDto.read(buf),
+                )
+            3 -> LayerKindDto.PlacedImage(
+                FfiConverterTypePlacedImageLayerDto.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: LayerKindDto): ULong = when(value) {
+        is LayerKindDto.SourcePhoto -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypePhotoAdjustmentsDto.allocationSize(value.`adjustments`)
+            )
+        }
+        is LayerKindDto.BlurRegion -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeBlurRegionLayerDto.allocationSize(value.`blur`)
+            )
+        }
+        is LayerKindDto.PlacedImage -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypePlacedImageLayerDto.allocationSize(value.`placed`)
+            )
+        }
+    }
+
+    override fun write(value: LayerKindDto, buf: ByteBuffer) {
+        when(value) {
+            is LayerKindDto.SourcePhoto -> {
+                buf.putInt(1)
+                FfiConverterTypePhotoAdjustmentsDto.write(value.`adjustments`, buf)
+                Unit
+            }
+            is LayerKindDto.BlurRegion -> {
+                buf.putInt(2)
+                FfiConverterTypeBlurRegionLayerDto.write(value.`blur`, buf)
+                Unit
+            }
+            is LayerKindDto.PlacedImage -> {
+                buf.putInt(3)
+                FfiConverterTypePlacedImageLayerDto.write(value.`placed`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -3210,6 +4910,47 @@ public object FfiConverterTypePhotoFormatDto: FfiConverterRustBuffer<PhotoFormat
 
 
 
+enum class ResizeAnchorDto {
+    
+    CENTER,
+    TOP_LEFT,
+    TOP_RIGHT,
+    BOTTOM_LEFT,
+    BOTTOM_RIGHT,
+    TOP,
+    BOTTOM,
+    LEFT,
+    RIGHT;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeResizeAnchorDto: FfiConverterRustBuffer<ResizeAnchorDto> {
+    override fun read(buf: ByteBuffer) = try {
+        ResizeAnchorDto.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ResizeAnchorDto) = 4UL
+
+    override fun write(value: ResizeAnchorDto, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 /**
  * @suppress
  */
@@ -3267,6 +5008,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypePhotoEditGraphDto: FfiConverterRustBuffer<PhotoEditGraphDto?> {
+    override fun read(buf: ByteBuffer): PhotoEditGraphDto? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePhotoEditGraphDto.read(buf)
+    }
+
+    override fun allocationSize(value: PhotoEditGraphDto?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePhotoEditGraphDto.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PhotoEditGraphDto?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePhotoEditGraphDto.write(value, buf)
         }
     }
 }
@@ -3373,6 +5146,38 @@ public object FfiConverterOptionalTypeTabItemDto: FfiConverterRustBuffer<TabItem
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeAspectRatioLockDto: FfiConverterRustBuffer<AspectRatioLockDto?> {
+    override fun read(buf: ByteBuffer): AspectRatioLockDto? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeAspectRatioLockDto.read(buf)
+    }
+
+    override fun allocationSize(value: AspectRatioLockDto?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeAspectRatioLockDto.allocationSize(value)
+        }
+    }
+
+    override fun write(value: AspectRatioLockDto?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeAspectRatioLockDto.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -3447,6 +5252,34 @@ public object FfiConverterSequenceTypeImportFailureDto: FfiConverterRustBuffer<L
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeImportFailureDto.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeLayerDto: FfiConverterRustBuffer<List<LayerDto>> {
+    override fun read(buf: ByteBuffer): List<LayerDto> {
+        val len = buf.getInt()
+        return List<LayerDto>(len) {
+            FfiConverterTypeLayerDto.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LayerDto>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLayerDto.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LayerDto>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLayerDto.write(it, buf)
         }
     }
 }

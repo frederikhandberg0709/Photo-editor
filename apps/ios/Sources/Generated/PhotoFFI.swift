@@ -652,6 +652,14 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func activeTabId() throws  -> String?
     
+    func addBlurRegion(photoId: String, name: String?, blur: BlurRegionLayerDto) throws  -> LayerDto
+    
+    func addPlacedImage(photoId: String, name: String?, placed: PlacedImageLayerDto) throws  -> LayerDto
+    
+    func beginGesture(photoId: String, label: String) throws  -> String
+    
+    func cancelGesture(photoId: String) throws  -> PhotoEditGraphDto
+    
     func catalogCounts() throws  -> CatalogCountsDto
     
     func closeAllTabs() throws 
@@ -660,13 +668,25 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func closeTab(tabId: String) throws  -> String?
     
+    func commitGesture(photoId: String) throws  -> Bool
+    
     func createProject(name: String) throws  -> ProjectSummaryDto
+    
+    func deleteLayer(photoId: String, layerId: String) throws  -> PhotoEditGraphDto
     
     func deleteProject(projectId: String) throws 
     
+    func duplicateLayer(photoId: String, layerId: String) throws  -> LayerDto
+    
     func exportPresets() throws  -> [ExportPresetDto]
     
+    func getBeforeAfterSnapshot(photoId: String) throws  -> BeforeAfterSnapshotDto
+    
+    func getEditGraph(photoId: String) throws  -> PhotoEditGraphDto
+    
     func getPhoto(photoId: String) throws  -> PhotoItemDto?
+    
+    func historyState(photoId: String) throws  -> HistoryStateDto
     
     func importPhotos(paths: [String], mode: ImportModeDto) throws  -> ImportReportDto
     
@@ -678,29 +698,65 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func listTabs() throws  -> [TabItemDto]
     
+    func moveOverlayLayer(photoId: String, layerId: String, deltaX: Float, deltaY: Float) throws  -> LayerDto
+    
     func openProject(projectId: String) throws  -> ProjectSummaryDto
     
     func openTab(photoId: String) throws  -> TabItemDto
+    
+    func redo(photoId: String) throws  -> PhotoEditGraphDto?
     
     func refreshMissingStatus() throws  -> UInt32
     
     func removePhotos(photoIds: [String]) throws  -> UInt32
     
+    func renameLayer(photoId: String, layerId: String, newName: String) throws  -> LayerDto
+    
     func renameProject(projectId: String, newName: String) throws  -> ProjectSummaryDto
+    
+    func reorderLayer(photoId: String, layerId: String, toOverlayIndex: UInt32) throws  -> PhotoEditGraphDto
     
     func reorderTab(tabId: String, toIndex: UInt32) throws 
     
+    func resetPhotoEdits(photoId: String) throws  -> PhotoEditGraphDto
+    
+    func resizeCrop(photoId: String, targetWidth: Float, targetHeight: Float, anchor: ResizeAnchorDto) throws  -> PhotoEditGraphDto
+    
+    func resizeOverlayLayer(photoId: String, layerId: String, targetWidth: Float, targetHeight: Float, anchor: ResizeAnchorDto) throws  -> LayerDto
+    
     func revisions() throws  -> ControllerRevisionsDto
+    
+    func rotatePhotoQuarterTurn(photoId: String, clockwise: Bool) throws  -> PhotoEditGraphDto
+    
+    func setCropAspectRatioLock(photoId: String, lock: AspectRatioLockDto?) throws  -> PhotoEditGraphDto
     
     func setFlagged(photoIds: [String], isFlagged: Bool) throws  -> UInt32
     
     func setLastViewedPhoto(photoId: String?) throws 
+    
+    func setLayerVisible(photoId: String, layerId: String, visible: Bool) throws  -> LayerDto
     
     func setTabDirty(tabId: String, isDirty: Bool) throws  -> TabItemDto
     
     func toggleFlag(photoId: String) throws  -> Bool
     
     func toggleFlags(photoIds: [String]) throws  -> [PhotoItemDto]
+    
+    func toggleLayerVisibility(photoId: String, layerId: String) throws  -> LayerDto
+    
+    func undo(photoId: String) throws  -> PhotoEditGraphDto?
+    
+    func updateBlurRegion(photoId: String, layerId: String, blur: BlurRegionLayerDto) throws  -> LayerDto
+    
+    func updateCropAndStraighten(photoId: String, geometry: CropAndStraightenDto) throws  -> PhotoEditGraphDto
+    
+    func updateGesture(photoId: String, update: GestureUpdateDto) throws  -> PhotoEditGraphDto
+    
+    func updateLightAndColor(photoId: String, lightAndColor: LightAndColorDto) throws  -> PhotoEditGraphDto
+    
+    func updatePlacedImage(photoId: String, layerId: String, placed: PlacedImageLayerDto) throws  -> LayerDto
+    
+    func updateSourceAdjustments(photoId: String, adjustments: PhotoAdjustmentsDto) throws  -> PhotoEditGraphDto
     
     func updateTabViewState(tabId: String, viewState: TabViewStateDto) throws  -> TabItemDto
     
@@ -818,6 +874,51 @@ open func activeTabId()throws  -> String?  {
 })
 }
     
+open func addBlurRegion(photoId: String, name: String?, blur: BlurRegionLayerDto)throws  -> LayerDto  {
+    return try  FfiConverterTypeLayerDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_add_blur_region(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterOptionString.lower(name),
+        FfiConverterTypeBlurRegionLayerDto_lower(blur),uniffiCallStatus
+    )
+})
+}
+    
+open func addPlacedImage(photoId: String, name: String?, placed: PlacedImageLayerDto)throws  -> LayerDto  {
+    return try  FfiConverterTypeLayerDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_add_placed_image(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterOptionString.lower(name),
+        FfiConverterTypePlacedImageLayerDto_lower(placed),uniffiCallStatus
+    )
+})
+}
+    
+open func beginGesture(photoId: String, label: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_begin_gesture(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterString.lower(label),uniffiCallStatus
+    )
+})
+}
+    
+open func cancelGesture(photoId: String)throws  -> PhotoEditGraphDto  {
+    return try  FfiConverterTypePhotoEditGraphDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_cancel_gesture(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
+}
+    
 open func catalogCounts()throws  -> CatalogCountsDto  {
     return try  FfiConverterTypeCatalogCountsDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -853,12 +954,33 @@ open func closeTab(tabId: String)throws  -> String?  {
 })
 }
     
+open func commitGesture(photoId: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_commit_gesture(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
+}
+    
 open func createProject(name: String)throws  -> ProjectSummaryDto  {
     return try  FfiConverterTypeProjectSummaryDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
     uniffi_photo_ffi_fn_method_photocontroller_create_project(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+    
+open func deleteLayer(photoId: String, layerId: String)throws  -> PhotoEditGraphDto  {
+    return try  FfiConverterTypePhotoEditGraphDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_delete_layer(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterString.lower(layerId),uniffiCallStatus
     )
 })
 }
@@ -872,6 +994,17 @@ open func deleteProject(projectId: String)throws   {try rustCallWithError(FfiCon
 }
 }
     
+open func duplicateLayer(photoId: String, layerId: String)throws  -> LayerDto  {
+    return try  FfiConverterTypeLayerDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_duplicate_layer(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterString.lower(layerId),uniffiCallStatus
+    )
+})
+}
+    
 open func exportPresets()throws  -> [ExportPresetDto]  {
     return try  FfiConverterSequenceTypeExportPresetDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -881,10 +1014,40 @@ open func exportPresets()throws  -> [ExportPresetDto]  {
 })
 }
     
+open func getBeforeAfterSnapshot(photoId: String)throws  -> BeforeAfterSnapshotDto  {
+    return try  FfiConverterTypeBeforeAfterSnapshotDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_get_before_after_snapshot(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
+}
+    
+open func getEditGraph(photoId: String)throws  -> PhotoEditGraphDto  {
+    return try  FfiConverterTypePhotoEditGraphDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_get_edit_graph(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
+}
+    
 open func getPhoto(photoId: String)throws  -> PhotoItemDto?  {
     return try  FfiConverterOptionTypePhotoItemDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
     uniffi_photo_ffi_fn_method_photocontroller_get_photo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
+}
+    
+open func historyState(photoId: String)throws  -> HistoryStateDto  {
+    return try  FfiConverterTypeHistoryStateDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_history_state(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(photoId),uniffiCallStatus
     )
@@ -939,6 +1102,19 @@ open func listTabs()throws  -> [TabItemDto]  {
 })
 }
     
+open func moveOverlayLayer(photoId: String, layerId: String, deltaX: Float, deltaY: Float)throws  -> LayerDto  {
+    return try  FfiConverterTypeLayerDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_move_overlay_layer(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterString.lower(layerId),
+        FfiConverterFloat.lower(deltaX),
+        FfiConverterFloat.lower(deltaY),uniffiCallStatus
+    )
+})
+}
+    
 open func openProject(projectId: String)throws  -> ProjectSummaryDto  {
     return try  FfiConverterTypeProjectSummaryDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -953,6 +1129,16 @@ open func openTab(photoId: String)throws  -> TabItemDto  {
     return try  FfiConverterTypeTabItemDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
     uniffi_photo_ffi_fn_method_photocontroller_open_tab(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
+}
+    
+open func redo(photoId: String)throws  -> PhotoEditGraphDto?  {
+    return try  FfiConverterOptionTypePhotoEditGraphDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_redo(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(photoId),uniffiCallStatus
     )
@@ -978,6 +1164,18 @@ open func removePhotos(photoIds: [String])throws  -> UInt32  {
 })
 }
     
+open func renameLayer(photoId: String, layerId: String, newName: String)throws  -> LayerDto  {
+    return try  FfiConverterTypeLayerDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_rename_layer(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterString.lower(layerId),
+        FfiConverterString.lower(newName),uniffiCallStatus
+    )
+})
+}
+    
 open func renameProject(projectId: String, newName: String)throws  -> ProjectSummaryDto  {
     return try  FfiConverterTypeProjectSummaryDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -985,6 +1183,18 @@ open func renameProject(projectId: String, newName: String)throws  -> ProjectSum
             self.uniffiCloneHandle(),
         FfiConverterString.lower(projectId),
         FfiConverterString.lower(newName),uniffiCallStatus
+    )
+})
+}
+    
+open func reorderLayer(photoId: String, layerId: String, toOverlayIndex: UInt32)throws  -> PhotoEditGraphDto  {
+    return try  FfiConverterTypePhotoEditGraphDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_reorder_layer(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterString.lower(layerId),
+        FfiConverterUInt32.lower(toOverlayIndex),uniffiCallStatus
     )
 })
 }
@@ -999,11 +1209,70 @@ open func reorderTab(tabId: String, toIndex: UInt32)throws   {try rustCallWithEr
 }
 }
     
+open func resetPhotoEdits(photoId: String)throws  -> PhotoEditGraphDto  {
+    return try  FfiConverterTypePhotoEditGraphDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_reset_photo_edits(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
+}
+    
+open func resizeCrop(photoId: String, targetWidth: Float, targetHeight: Float, anchor: ResizeAnchorDto)throws  -> PhotoEditGraphDto  {
+    return try  FfiConverterTypePhotoEditGraphDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_resize_crop(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterFloat.lower(targetWidth),
+        FfiConverterFloat.lower(targetHeight),
+        FfiConverterTypeResizeAnchorDto_lower(anchor),uniffiCallStatus
+    )
+})
+}
+    
+open func resizeOverlayLayer(photoId: String, layerId: String, targetWidth: Float, targetHeight: Float, anchor: ResizeAnchorDto)throws  -> LayerDto  {
+    return try  FfiConverterTypeLayerDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_resize_overlay_layer(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterString.lower(layerId),
+        FfiConverterFloat.lower(targetWidth),
+        FfiConverterFloat.lower(targetHeight),
+        FfiConverterTypeResizeAnchorDto_lower(anchor),uniffiCallStatus
+    )
+})
+}
+    
 open func revisions()throws  -> ControllerRevisionsDto  {
     return try  FfiConverterTypeControllerRevisionsDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
     uniffi_photo_ffi_fn_method_photocontroller_revisions(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func rotatePhotoQuarterTurn(photoId: String, clockwise: Bool)throws  -> PhotoEditGraphDto  {
+    return try  FfiConverterTypePhotoEditGraphDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_rotate_photo_quarter_turn(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterBool.lower(clockwise),uniffiCallStatus
+    )
+})
+}
+    
+open func setCropAspectRatioLock(photoId: String, lock: AspectRatioLockDto?)throws  -> PhotoEditGraphDto  {
+    return try  FfiConverterTypePhotoEditGraphDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_set_crop_aspect_ratio_lock(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterOptionTypeAspectRatioLockDto.lower(lock),uniffiCallStatus
     )
 })
 }
@@ -1026,6 +1295,18 @@ open func setLastViewedPhoto(photoId: String?)throws   {try rustCallWithError(Ff
         FfiConverterOptionString.lower(photoId),uniffiCallStatus
     )
 }
+}
+    
+open func setLayerVisible(photoId: String, layerId: String, visible: Bool)throws  -> LayerDto  {
+    return try  FfiConverterTypeLayerDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_set_layer_visible(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterString.lower(layerId),
+        FfiConverterBool.lower(visible),uniffiCallStatus
+    )
+})
 }
     
 open func setTabDirty(tabId: String, isDirty: Bool)throws  -> TabItemDto  {
@@ -1055,6 +1336,95 @@ open func toggleFlags(photoIds: [String])throws  -> [PhotoItemDto]  {
     uniffi_photo_ffi_fn_method_photocontroller_toggle_flags(
             self.uniffiCloneHandle(),
         FfiConverterSequenceString.lower(photoIds),uniffiCallStatus
+    )
+})
+}
+    
+open func toggleLayerVisibility(photoId: String, layerId: String)throws  -> LayerDto  {
+    return try  FfiConverterTypeLayerDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_toggle_layer_visibility(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterString.lower(layerId),uniffiCallStatus
+    )
+})
+}
+    
+open func undo(photoId: String)throws  -> PhotoEditGraphDto?  {
+    return try  FfiConverterOptionTypePhotoEditGraphDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_undo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
+}
+    
+open func updateBlurRegion(photoId: String, layerId: String, blur: BlurRegionLayerDto)throws  -> LayerDto  {
+    return try  FfiConverterTypeLayerDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_update_blur_region(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterString.lower(layerId),
+        FfiConverterTypeBlurRegionLayerDto_lower(blur),uniffiCallStatus
+    )
+})
+}
+    
+open func updateCropAndStraighten(photoId: String, geometry: CropAndStraightenDto)throws  -> PhotoEditGraphDto  {
+    return try  FfiConverterTypePhotoEditGraphDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_update_crop_and_straighten(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterTypeCropAndStraightenDto_lower(geometry),uniffiCallStatus
+    )
+})
+}
+    
+open func updateGesture(photoId: String, update: GestureUpdateDto)throws  -> PhotoEditGraphDto  {
+    return try  FfiConverterTypePhotoEditGraphDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_update_gesture(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterTypeGestureUpdateDto_lower(update),uniffiCallStatus
+    )
+})
+}
+    
+open func updateLightAndColor(photoId: String, lightAndColor: LightAndColorDto)throws  -> PhotoEditGraphDto  {
+    return try  FfiConverterTypePhotoEditGraphDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_update_light_and_color(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterTypeLightAndColorDto_lower(lightAndColor),uniffiCallStatus
+    )
+})
+}
+    
+open func updatePlacedImage(photoId: String, layerId: String, placed: PlacedImageLayerDto)throws  -> LayerDto  {
+    return try  FfiConverterTypeLayerDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_update_placed_image(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterString.lower(layerId),
+        FfiConverterTypePlacedImageLayerDto_lower(placed),uniffiCallStatus
+    )
+})
+}
+    
+open func updateSourceAdjustments(photoId: String, adjustments: PhotoAdjustmentsDto)throws  -> PhotoEditGraphDto  {
+    return try  FfiConverterTypePhotoEditGraphDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_update_source_adjustments(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterTypePhotoAdjustmentsDto_lower(adjustments),uniffiCallStatus
     )
 })
 }
@@ -1125,6 +1495,134 @@ public func FfiConverterTypePhotoController_lift(_ handle: UInt64) throws -> Pho
 }
 
 
+
+
+public struct BeforeAfterSnapshotDto: Equatable, Hashable {
+    public var photoId: String
+    public var before: PhotoEditGraphDto
+    public var after: PhotoEditGraphDto
+    public var hasEdits: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(photoId: String, before: PhotoEditGraphDto, after: PhotoEditGraphDto, hasEdits: Bool) {
+        self.photoId = photoId
+        self.before = before
+        self.after = after
+        self.hasEdits = hasEdits
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BeforeAfterSnapshotDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBeforeAfterSnapshotDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BeforeAfterSnapshotDto {
+        return
+            try BeforeAfterSnapshotDto(
+                photoId: FfiConverterString.read(from: &buf), 
+                before: FfiConverterTypePhotoEditGraphDto.read(from: &buf), 
+                after: FfiConverterTypePhotoEditGraphDto.read(from: &buf), 
+                hasEdits: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BeforeAfterSnapshotDto, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.photoId, into: &buf)
+        FfiConverterTypePhotoEditGraphDto.write(value.before, into: &buf)
+        FfiConverterTypePhotoEditGraphDto.write(value.after, into: &buf)
+        FfiConverterBool.write(value.hasEdits, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBeforeAfterSnapshotDto_lift(_ buf: RustBuffer) throws -> BeforeAfterSnapshotDto {
+    return try FfiConverterTypeBeforeAfterSnapshotDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeBeforeAfterSnapshotDto_lower(_ value: BeforeAfterSnapshotDto) -> RustBuffer {
+    return FfiConverterTypeBeforeAfterSnapshotDto.lower(value)
+}
+
+
+public struct BlurRegionLayerDto: Equatable, Hashable {
+    public var bounds: NormalizedRectDto
+    public var borderRadius: Float
+    public var intensity: Float
+    public var rotationDeg: Float
+    public var sourceDetectionId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(bounds: NormalizedRectDto, borderRadius: Float, intensity: Float, rotationDeg: Float, sourceDetectionId: String?) {
+        self.bounds = bounds
+        self.borderRadius = borderRadius
+        self.intensity = intensity
+        self.rotationDeg = rotationDeg
+        self.sourceDetectionId = sourceDetectionId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BlurRegionLayerDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBlurRegionLayerDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BlurRegionLayerDto {
+        return
+            try BlurRegionLayerDto(
+                bounds: FfiConverterTypeNormalizedRectDto.read(from: &buf), 
+                borderRadius: FfiConverterFloat.read(from: &buf), 
+                intensity: FfiConverterFloat.read(from: &buf), 
+                rotationDeg: FfiConverterFloat.read(from: &buf), 
+                sourceDetectionId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BlurRegionLayerDto, into buf: inout [UInt8]) {
+        FfiConverterTypeNormalizedRectDto.write(value.bounds, into: &buf)
+        FfiConverterFloat.write(value.borderRadius, into: &buf)
+        FfiConverterFloat.write(value.intensity, into: &buf)
+        FfiConverterFloat.write(value.rotationDeg, into: &buf)
+        FfiConverterOptionString.write(value.sourceDetectionId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBlurRegionLayerDto_lift(_ buf: RustBuffer) throws -> BlurRegionLayerDto {
+    return try FfiConverterTypeBlurRegionLayerDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeBlurRegionLayerDto_lower(_ value: BlurRegionLayerDto) -> RustBuffer {
+    return FfiConverterTypeBlurRegionLayerDto.lower(value)
+}
 
 
 public struct CatalogCountsDto: Equatable, Hashable {
@@ -1251,6 +1749,68 @@ public func FfiConverterTypeControllerRevisionsDto_lift(_ buf: RustBuffer) throw
 }
 
 
+public struct CropAndStraightenDto: Equatable, Hashable {
+    public var crop: NormalizedRectDto
+    public var straightenDeg: Float
+    public var quarterTurns: UInt8
+    public var aspectRatioLock: AspectRatioLockDto?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(crop: NormalizedRectDto, straightenDeg: Float, quarterTurns: UInt8, aspectRatioLock: AspectRatioLockDto?) {
+        self.crop = crop
+        self.straightenDeg = straightenDeg
+        self.quarterTurns = quarterTurns
+        self.aspectRatioLock = aspectRatioLock
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CropAndStraightenDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCropAndStraightenDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CropAndStraightenDto {
+        return
+            try CropAndStraightenDto(
+                crop: FfiConverterTypeNormalizedRectDto.read(from: &buf), 
+                straightenDeg: FfiConverterFloat.read(from: &buf), 
+                quarterTurns: FfiConverterUInt8.read(from: &buf), 
+                aspectRatioLock: FfiConverterOptionTypeAspectRatioLockDto.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CropAndStraightenDto, into buf: inout [UInt8]) {
+        FfiConverterTypeNormalizedRectDto.write(value.crop, into: &buf)
+        FfiConverterFloat.write(value.straightenDeg, into: &buf)
+        FfiConverterUInt8.write(value.quarterTurns, into: &buf)
+        FfiConverterOptionTypeAspectRatioLockDto.write(value.aspectRatioLock, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCropAndStraightenDto_lift(_ buf: RustBuffer) throws -> CropAndStraightenDto {
+    return try FfiConverterTypeCropAndStraightenDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCropAndStraightenDto_lower(_ value: CropAndStraightenDto) -> RustBuffer {
+    return FfiConverterTypeCropAndStraightenDto.lower(value)
+}
+
+
 public struct ExportPresetDto: Equatable, Hashable {
     public var id: String
     public var name: String
@@ -1314,6 +1874,80 @@ public func FfiConverterTypeExportPresetDto_lift(_ buf: RustBuffer) throws -> Ex
 #endif
 @Sendable public func FfiConverterTypeExportPresetDto_lower(_ value: ExportPresetDto) -> RustBuffer {
     return FfiConverterTypeExportPresetDto.lower(value)
+}
+
+
+public struct HistoryStateDto: Equatable, Hashable {
+    public var canUndo: Bool
+    public var canRedo: Bool
+    public var undoCount: UInt32
+    public var redoCount: UInt32
+    public var nextUndoLabel: String?
+    public var nextRedoLabel: String?
+    public var hasActiveGesture: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(canUndo: Bool, canRedo: Bool, undoCount: UInt32, redoCount: UInt32, nextUndoLabel: String?, nextRedoLabel: String?, hasActiveGesture: Bool) {
+        self.canUndo = canUndo
+        self.canRedo = canRedo
+        self.undoCount = undoCount
+        self.redoCount = redoCount
+        self.nextUndoLabel = nextUndoLabel
+        self.nextRedoLabel = nextRedoLabel
+        self.hasActiveGesture = hasActiveGesture
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HistoryStateDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHistoryStateDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryStateDto {
+        return
+            try HistoryStateDto(
+                canUndo: FfiConverterBool.read(from: &buf), 
+                canRedo: FfiConverterBool.read(from: &buf), 
+                undoCount: FfiConverterUInt32.read(from: &buf), 
+                redoCount: FfiConverterUInt32.read(from: &buf), 
+                nextUndoLabel: FfiConverterOptionString.read(from: &buf), 
+                nextRedoLabel: FfiConverterOptionString.read(from: &buf), 
+                hasActiveGesture: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HistoryStateDto, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.canUndo, into: &buf)
+        FfiConverterBool.write(value.canRedo, into: &buf)
+        FfiConverterUInt32.write(value.undoCount, into: &buf)
+        FfiConverterUInt32.write(value.redoCount, into: &buf)
+        FfiConverterOptionString.write(value.nextUndoLabel, into: &buf)
+        FfiConverterOptionString.write(value.nextRedoLabel, into: &buf)
+        FfiConverterBool.write(value.hasActiveGesture, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryStateDto_lift(_ buf: RustBuffer) throws -> HistoryStateDto {
+    return try FfiConverterTypeHistoryStateDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeHistoryStateDto_lower(_ value: HistoryStateDto) -> RustBuffer {
+    return FfiConverterTypeHistoryStateDto.lower(value)
 }
 
 
@@ -1491,6 +2125,308 @@ public func FfiConverterTypeIptcMetadataDto_lift(_ buf: RustBuffer) throws -> Ip
 }
 
 
+public struct LayerDto: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    public var visible: Bool
+    public var kind: LayerKindDto
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, visible: Bool, kind: LayerKindDto) {
+        self.id = id
+        self.name = name
+        self.visible = visible
+        self.kind = kind
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LayerDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLayerDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LayerDto {
+        return
+            try LayerDto(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                visible: FfiConverterBool.read(from: &buf), 
+                kind: FfiConverterTypeLayerKindDto.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LayerDto, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterBool.write(value.visible, into: &buf)
+        FfiConverterTypeLayerKindDto.write(value.kind, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLayerDto_lift(_ buf: RustBuffer) throws -> LayerDto {
+    return try FfiConverterTypeLayerDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeLayerDto_lower(_ value: LayerDto) -> RustBuffer {
+    return FfiConverterTypeLayerDto.lower(value)
+}
+
+
+public struct LightAndColorDto: Equatable, Hashable {
+    public var exposureEv: Float
+    public var contrast: Float
+    public var highlights: Float
+    public var shadows: Float
+    public var temperature: Float
+    public var tint: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(exposureEv: Float, contrast: Float, highlights: Float, shadows: Float, temperature: Float, tint: Float) {
+        self.exposureEv = exposureEv
+        self.contrast = contrast
+        self.highlights = highlights
+        self.shadows = shadows
+        self.temperature = temperature
+        self.tint = tint
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LightAndColorDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLightAndColorDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LightAndColorDto {
+        return
+            try LightAndColorDto(
+                exposureEv: FfiConverterFloat.read(from: &buf), 
+                contrast: FfiConverterFloat.read(from: &buf), 
+                highlights: FfiConverterFloat.read(from: &buf), 
+                shadows: FfiConverterFloat.read(from: &buf), 
+                temperature: FfiConverterFloat.read(from: &buf), 
+                tint: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LightAndColorDto, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.exposureEv, into: &buf)
+        FfiConverterFloat.write(value.contrast, into: &buf)
+        FfiConverterFloat.write(value.highlights, into: &buf)
+        FfiConverterFloat.write(value.shadows, into: &buf)
+        FfiConverterFloat.write(value.temperature, into: &buf)
+        FfiConverterFloat.write(value.tint, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLightAndColorDto_lift(_ buf: RustBuffer) throws -> LightAndColorDto {
+    return try FfiConverterTypeLightAndColorDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeLightAndColorDto_lower(_ value: LightAndColorDto) -> RustBuffer {
+    return FfiConverterTypeLightAndColorDto.lower(value)
+}
+
+
+public struct NormalizedRectDto: Equatable, Hashable {
+    public var x: Float
+    public var y: Float
+    public var width: Float
+    public var height: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Float, y: Float, width: Float, height: Float) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NormalizedRectDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNormalizedRectDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NormalizedRectDto {
+        return
+            try NormalizedRectDto(
+                x: FfiConverterFloat.read(from: &buf), 
+                y: FfiConverterFloat.read(from: &buf), 
+                width: FfiConverterFloat.read(from: &buf), 
+                height: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NormalizedRectDto, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.x, into: &buf)
+        FfiConverterFloat.write(value.y, into: &buf)
+        FfiConverterFloat.write(value.width, into: &buf)
+        FfiConverterFloat.write(value.height, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNormalizedRectDto_lift(_ buf: RustBuffer) throws -> NormalizedRectDto {
+    return try FfiConverterTypeNormalizedRectDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNormalizedRectDto_lower(_ value: NormalizedRectDto) -> RustBuffer {
+    return FfiConverterTypeNormalizedRectDto.lower(value)
+}
+
+
+public struct PhotoAdjustmentsDto: Equatable, Hashable {
+    public var geometry: CropAndStraightenDto
+    public var lightAndColor: LightAndColorDto
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(geometry: CropAndStraightenDto, lightAndColor: LightAndColorDto) {
+        self.geometry = geometry
+        self.lightAndColor = lightAndColor
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PhotoAdjustmentsDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePhotoAdjustmentsDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PhotoAdjustmentsDto {
+        return
+            try PhotoAdjustmentsDto(
+                geometry: FfiConverterTypeCropAndStraightenDto.read(from: &buf), 
+                lightAndColor: FfiConverterTypeLightAndColorDto.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PhotoAdjustmentsDto, into buf: inout [UInt8]) {
+        FfiConverterTypeCropAndStraightenDto.write(value.geometry, into: &buf)
+        FfiConverterTypeLightAndColorDto.write(value.lightAndColor, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePhotoAdjustmentsDto_lift(_ buf: RustBuffer) throws -> PhotoAdjustmentsDto {
+    return try FfiConverterTypePhotoAdjustmentsDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePhotoAdjustmentsDto_lower(_ value: PhotoAdjustmentsDto) -> RustBuffer {
+    return FfiConverterTypePhotoAdjustmentsDto.lower(value)
+}
+
+
+public struct PhotoEditGraphDto: Equatable, Hashable {
+    public var schemaVersion: UInt32
+    public var layers: [LayerDto]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(schemaVersion: UInt32, layers: [LayerDto]) {
+        self.schemaVersion = schemaVersion
+        self.layers = layers
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PhotoEditGraphDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePhotoEditGraphDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PhotoEditGraphDto {
+        return
+            try PhotoEditGraphDto(
+                schemaVersion: FfiConverterUInt32.read(from: &buf), 
+                layers: FfiConverterSequenceTypeLayerDto.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PhotoEditGraphDto, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.schemaVersion, into: &buf)
+        FfiConverterSequenceTypeLayerDto.write(value.layers, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePhotoEditGraphDto_lift(_ buf: RustBuffer) throws -> PhotoEditGraphDto {
+    return try FfiConverterTypePhotoEditGraphDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePhotoEditGraphDto_lower(_ value: PhotoEditGraphDto) -> RustBuffer {
+    return FfiConverterTypePhotoEditGraphDto.lower(value)
+}
+
+
 public struct PhotoItemDto: Equatable, Hashable {
     public var id: String
     public var fileName: String
@@ -1598,6 +2534,72 @@ public func FfiConverterTypePhotoItemDto_lift(_ buf: RustBuffer) throws -> Photo
 #endif
 @Sendable public func FfiConverterTypePhotoItemDto_lower(_ value: PhotoItemDto) -> RustBuffer {
     return FfiConverterTypePhotoItemDto.lower(value)
+}
+
+
+public struct PlacedImageLayerDto: Equatable, Hashable {
+    public var assetPath: String
+    public var bounds: NormalizedRectDto
+    public var rotationDeg: Float
+    public var opacity: Float
+    public var aspectLocked: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(assetPath: String, bounds: NormalizedRectDto, rotationDeg: Float, opacity: Float, aspectLocked: Bool) {
+        self.assetPath = assetPath
+        self.bounds = bounds
+        self.rotationDeg = rotationDeg
+        self.opacity = opacity
+        self.aspectLocked = aspectLocked
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlacedImageLayerDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlacedImageLayerDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlacedImageLayerDto {
+        return
+            try PlacedImageLayerDto(
+                assetPath: FfiConverterString.read(from: &buf), 
+                bounds: FfiConverterTypeNormalizedRectDto.read(from: &buf), 
+                rotationDeg: FfiConverterFloat.read(from: &buf), 
+                opacity: FfiConverterFloat.read(from: &buf), 
+                aspectLocked: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlacedImageLayerDto, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.assetPath, into: &buf)
+        FfiConverterTypeNormalizedRectDto.write(value.bounds, into: &buf)
+        FfiConverterFloat.write(value.rotationDeg, into: &buf)
+        FfiConverterFloat.write(value.opacity, into: &buf)
+        FfiConverterBool.write(value.aspectLocked, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlacedImageLayerDto_lift(_ buf: RustBuffer) throws -> PlacedImageLayerDto {
+    return try FfiConverterTypePlacedImageLayerDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePlacedImageLayerDto_lower(_ value: PlacedImageLayerDto) -> RustBuffer {
+    return FfiConverterTypePlacedImageLayerDto.lower(value)
 }
 
 
@@ -1882,6 +2884,118 @@ public func FfiConverterTypeWorkspaceSummaryDto_lift(_ buf: RustBuffer) throws -
 
 
 
+public enum AspectRatioLockDto: Equatable, Hashable {
+    
+    case original
+    case square
+    case ratio3x2
+    case ratio4x3
+    case ratio16x9
+    case ratio4x5
+    case ratio9x16
+    case custom(width: Float, height: Float
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AspectRatioLockDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAspectRatioLockDto: FfiConverterRustBuffer {
+    typealias SwiftType = AspectRatioLockDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AspectRatioLockDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .original
+        
+        case 2: return .square
+        
+        case 3: return .ratio3x2
+        
+        case 4: return .ratio4x3
+        
+        case 5: return .ratio16x9
+        
+        case 6: return .ratio4x5
+        
+        case 7: return .ratio9x16
+        
+        case 8: return .custom(width: try FfiConverterFloat.read(from: &buf), height: try FfiConverterFloat.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AspectRatioLockDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .original:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .square:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .ratio3x2:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .ratio4x3:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .ratio16x9:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .ratio4x5:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .ratio9x16:
+            writeInt(&buf, Int32(7))
+        
+        
+        case let .custom(width,height):
+            writeInt(&buf, Int32(8))
+            FfiConverterFloat.write(width, into: &buf)
+            FfiConverterFloat.write(height, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAspectRatioLockDto_lift(_ buf: RustBuffer) throws -> AspectRatioLockDto {
+    return try FfiConverterTypeAspectRatioLockDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAspectRatioLockDto_lower(_ value: AspectRatioLockDto) -> RustBuffer {
+    return FfiConverterTypeAspectRatioLockDto.lower(value)
+}
+
+
+
+
 public enum EditToolDto: Equatable, Hashable {
     
     case lightAndColor
@@ -1976,6 +3090,135 @@ public func FfiConverterTypeEditToolDto_lift(_ buf: RustBuffer) throws -> EditTo
 
 
 
+public enum GestureUpdateDto: Equatable, Hashable {
+    
+    case lightAndColor(lightAndColor: LightAndColorDto
+    )
+    case cropAndStraighten(geometry: CropAndStraightenDto
+    )
+    case sourceAdjustments(adjustments: PhotoAdjustmentsDto
+    )
+    case blurRegion(layerId: String, blur: BlurRegionLayerDto
+    )
+    case placedImage(layerId: String, placed: PlacedImageLayerDto
+    )
+    case moveLayer(layerId: String, deltaX: Float, deltaY: Float
+    )
+    case resizeLayer(layerId: String, targetWidth: Float, targetHeight: Float, anchor: ResizeAnchorDto
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension GestureUpdateDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGestureUpdateDto: FfiConverterRustBuffer {
+    typealias SwiftType = GestureUpdateDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GestureUpdateDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .lightAndColor(lightAndColor: try FfiConverterTypeLightAndColorDto.read(from: &buf)
+        )
+        
+        case 2: return .cropAndStraighten(geometry: try FfiConverterTypeCropAndStraightenDto.read(from: &buf)
+        )
+        
+        case 3: return .sourceAdjustments(adjustments: try FfiConverterTypePhotoAdjustmentsDto.read(from: &buf)
+        )
+        
+        case 4: return .blurRegion(layerId: try FfiConverterString.read(from: &buf), blur: try FfiConverterTypeBlurRegionLayerDto.read(from: &buf)
+        )
+        
+        case 5: return .placedImage(layerId: try FfiConverterString.read(from: &buf), placed: try FfiConverterTypePlacedImageLayerDto.read(from: &buf)
+        )
+        
+        case 6: return .moveLayer(layerId: try FfiConverterString.read(from: &buf), deltaX: try FfiConverterFloat.read(from: &buf), deltaY: try FfiConverterFloat.read(from: &buf)
+        )
+        
+        case 7: return .resizeLayer(layerId: try FfiConverterString.read(from: &buf), targetWidth: try FfiConverterFloat.read(from: &buf), targetHeight: try FfiConverterFloat.read(from: &buf), anchor: try FfiConverterTypeResizeAnchorDto.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: GestureUpdateDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .lightAndColor(lightAndColor):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeLightAndColorDto.write(lightAndColor, into: &buf)
+            
+        
+        case let .cropAndStraighten(geometry):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeCropAndStraightenDto.write(geometry, into: &buf)
+            
+        
+        case let .sourceAdjustments(adjustments):
+            writeInt(&buf, Int32(3))
+            FfiConverterTypePhotoAdjustmentsDto.write(adjustments, into: &buf)
+            
+        
+        case let .blurRegion(layerId,blur):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(layerId, into: &buf)
+            FfiConverterTypeBlurRegionLayerDto.write(blur, into: &buf)
+            
+        
+        case let .placedImage(layerId,placed):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(layerId, into: &buf)
+            FfiConverterTypePlacedImageLayerDto.write(placed, into: &buf)
+            
+        
+        case let .moveLayer(layerId,deltaX,deltaY):
+            writeInt(&buf, Int32(6))
+            FfiConverterString.write(layerId, into: &buf)
+            FfiConverterFloat.write(deltaX, into: &buf)
+            FfiConverterFloat.write(deltaY, into: &buf)
+            
+        
+        case let .resizeLayer(layerId,targetWidth,targetHeight,anchor):
+            writeInt(&buf, Int32(7))
+            FfiConverterString.write(layerId, into: &buf)
+            FfiConverterFloat.write(targetWidth, into: &buf)
+            FfiConverterFloat.write(targetHeight, into: &buf)
+            FfiConverterTypeResizeAnchorDto.write(anchor, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGestureUpdateDto_lift(_ buf: RustBuffer) throws -> GestureUpdateDto {
+    return try FfiConverterTypeGestureUpdateDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeGestureUpdateDto_lower(_ value: GestureUpdateDto) -> RustBuffer {
+    return FfiConverterTypeGestureUpdateDto.lower(value)
+}
+
+
+
+
 public enum ImportModeDto: Equatable, Hashable {
     
     case referenceInPlace
@@ -2037,6 +3280,88 @@ public func FfiConverterTypeImportModeDto_lift(_ buf: RustBuffer) throws -> Impo
 #endif
 @Sendable public func FfiConverterTypeImportModeDto_lower(_ value: ImportModeDto) -> RustBuffer {
     return FfiConverterTypeImportModeDto.lower(value)
+}
+
+
+
+
+public enum LayerKindDto: Equatable, Hashable {
+    
+    case sourcePhoto(adjustments: PhotoAdjustmentsDto
+    )
+    case blurRegion(blur: BlurRegionLayerDto
+    )
+    case placedImage(placed: PlacedImageLayerDto
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension LayerKindDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLayerKindDto: FfiConverterRustBuffer {
+    typealias SwiftType = LayerKindDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LayerKindDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .sourcePhoto(adjustments: try FfiConverterTypePhotoAdjustmentsDto.read(from: &buf)
+        )
+        
+        case 2: return .blurRegion(blur: try FfiConverterTypeBlurRegionLayerDto.read(from: &buf)
+        )
+        
+        case 3: return .placedImage(placed: try FfiConverterTypePlacedImageLayerDto.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: LayerKindDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .sourcePhoto(adjustments):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypePhotoAdjustmentsDto.write(adjustments, into: &buf)
+            
+        
+        case let .blurRegion(blur):
+            writeInt(&buf, Int32(2))
+            FfiConverterTypeBlurRegionLayerDto.write(blur, into: &buf)
+            
+        
+        case let .placedImage(placed):
+            writeInt(&buf, Int32(3))
+            FfiConverterTypePlacedImageLayerDto.write(placed, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLayerKindDto_lift(_ buf: RustBuffer) throws -> LayerKindDto {
+    return try FfiConverterTypeLayerKindDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeLayerKindDto_lower(_ value: LayerKindDto) -> RustBuffer {
+    return FfiConverterTypeLayerKindDto.lower(value)
 }
 
 
@@ -2305,6 +3630,121 @@ public func FfiConverterTypePhotoFormatDto_lift(_ buf: RustBuffer) throws -> Pho
 }
 
 
+
+
+public enum ResizeAnchorDto: Equatable, Hashable {
+    
+    case center
+    case topLeft
+    case topRight
+    case bottomLeft
+    case bottomRight
+    case top
+    case bottom
+    case left
+    case right
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ResizeAnchorDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeResizeAnchorDto: FfiConverterRustBuffer {
+    typealias SwiftType = ResizeAnchorDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ResizeAnchorDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .center
+        
+        case 2: return .topLeft
+        
+        case 3: return .topRight
+        
+        case 4: return .bottomLeft
+        
+        case 5: return .bottomRight
+        
+        case 6: return .top
+        
+        case 7: return .bottom
+        
+        case 8: return .left
+        
+        case 9: return .right
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ResizeAnchorDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .center:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .topLeft:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .topRight:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .bottomLeft:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .bottomRight:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .top:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .bottom:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .left:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .right:
+            writeInt(&buf, Int32(9))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResizeAnchorDto_lift(_ buf: RustBuffer) throws -> ResizeAnchorDto {
+    return try FfiConverterTypeResizeAnchorDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeResizeAnchorDto_lower(_ value: ResizeAnchorDto) -> RustBuffer {
+    return FfiConverterTypeResizeAnchorDto.lower(value)
+}
+
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -2348,6 +3788,30 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypePhotoEditGraphDto: FfiConverterRustBuffer {
+    typealias SwiftType = PhotoEditGraphDto?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePhotoEditGraphDto.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePhotoEditGraphDto.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -2428,6 +3892,30 @@ fileprivate struct FfiConverterOptionTypeTabItemDto: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeAspectRatioLockDto: FfiConverterRustBuffer {
+    typealias SwiftType = AspectRatioLockDto?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAspectRatioLockDto.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAspectRatioLockDto.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [String]
 
@@ -2495,6 +3983,31 @@ fileprivate struct FfiConverterSequenceTypeImportFailureDto: FfiConverterRustBuf
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeImportFailureDto.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeLayerDto: FfiConverterRustBuffer {
+    typealias SwiftType = [LayerDto]
+
+    public static func write(_ value: [LayerDto], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLayerDto.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LayerDto] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LayerDto]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLayerDto.read(from: &buf))
         }
         return seq
     }
@@ -2618,6 +4131,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_active_tab_id() != 3561) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_add_blur_region() != 6461) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_add_placed_image() != 8859) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_begin_gesture() != 22615) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_cancel_gesture() != 15051) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_catalog_counts() != 56850) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2630,16 +4155,34 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_close_tab() != 53660) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_commit_gesture() != 9219) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_create_project() != 11389) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_delete_layer() != 57034) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_delete_project() != 52181) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_duplicate_layer() != 49641) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_export_presets() != 31214) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_get_before_after_snapshot() != 7424) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_get_edit_graph() != 64217) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_get_photo() != 12269) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_history_state() != 257) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_import_photos() != 40200) {
@@ -2657,10 +4200,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_list_tabs() != 4835) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_move_overlay_layer() != 62145) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_open_project() != 44168) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_open_tab() != 35560) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_redo() != 62413) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_refresh_missing_status() != 157) {
@@ -2669,19 +4218,43 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_remove_photos() != 43065) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_rename_layer() != 19489) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_rename_project() != 51606) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_reorder_layer() != 30160) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_reorder_tab() != 992) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_reset_photo_edits() != 41512) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_resize_crop() != 28955) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_resize_overlay_layer() != 48990) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_revisions() != 63064) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_rotate_photo_quarter_turn() != 51494) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_set_crop_aspect_ratio_lock() != 55551) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_set_flagged() != 62224) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_set_last_viewed_photo() != 51079) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_set_layer_visible() != 34527) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_set_tab_dirty() != 41644) {
@@ -2691,6 +4264,30 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_toggle_flags() != 1218) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_toggle_layer_visibility() != 56245) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_undo() != 29990) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_update_blur_region() != 24095) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_update_crop_and_straighten() != 1664) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_update_gesture() != 34247) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_update_light_and_color() != 11098) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_update_placed_image() != 51324) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_update_source_adjustments() != 64294) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_update_tab_view_state() != 63437) {

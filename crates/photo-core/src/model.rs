@@ -1,4 +1,8 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
+
+use crate::edit::PhotoEditGraph;
 
 /// Normalized rectangle in `[0.0, 1.0]` relative to the oriented source photo.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -45,6 +49,19 @@ pub enum ImportMode {
     CopyToProject,
 }
 
+/// Optional aspect ratio lock for crop & straighten framing.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum AspectRatioLock {
+    Original,
+    Square,
+    Ratio3x2,
+    Ratio4x3,
+    Ratio16x9,
+    Ratio4x5,
+    Ratio9x16,
+    Custom { width: f32, height: f32 },
+}
+
 /// Crop and straighten transform applied to the source photo layer.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct CropAndStraighten {
@@ -53,6 +70,9 @@ pub struct CropAndStraighten {
     pub straighten_deg: f32,
     /// Clockwise 90-degree rotation steps (`0..=3`).
     pub quarter_turns: u8,
+    /// Optional aspect ratio constraint for crop framing.
+    #[serde(default)]
+    pub aspect_ratio_lock: Option<AspectRatioLock>,
 }
 
 impl Default for CropAndStraighten {
@@ -61,6 +81,7 @@ impl Default for CropAndStraighten {
             crop: NormalizedRect::default(),
             straighten_deg: 0.0,
             quarter_turns: 0,
+            aspect_ratio_lock: None,
         }
     }
 }
@@ -110,9 +131,19 @@ pub struct PlacedImageLayer {
     pub bounds: NormalizedRect,
     pub rotation_deg: f32,
     /// Layer opacity (`0.0..=1.0`).
+    #[serde(default = "default_opacity")]
     pub opacity: f32,
     /// Preserve the placed image's natural aspect ratio when resizing.
+    #[serde(default = "default_true")]
     pub aspect_locked: bool,
+}
+
+fn default_opacity() -> f32 {
+    1.0
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// Payload for an entry in a photo's general layer stack.
@@ -336,6 +367,9 @@ pub struct ProjectManifest {
     pub photos: Vec<PhotoItem>,
     #[serde(default)]
     pub open_tabs: Vec<TabItem>,
+    /// Non-destructive edit graphs keyed by `photo_id`. Unedited photos may be omitted.
+    #[serde(default)]
+    pub photo_edits: BTreeMap<String, PhotoEditGraph>,
 }
 
 impl ProjectManifest {

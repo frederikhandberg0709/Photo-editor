@@ -27,6 +27,24 @@ pub enum PhotoFormat {
     Raw,
 }
 
+/// Review catalog filter mode (`All` photos vs flagged `Selects`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum PhotoFilter {
+    #[default]
+    All,
+    Selects,
+}
+
+/// Strategy used when importing source photos into a project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ImportMode {
+    /// Reference the original source file in place without copying or altering it.
+    #[default]
+    ReferenceInPlace,
+    /// Copy the immutable source file into the project's managed `sources/` directory.
+    CopyToProject,
+}
+
 /// Crop and straighten transform applied to the source photo layer.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct CropAndStraighten {
@@ -139,28 +157,142 @@ pub struct DetectedObject {
     pub confidence: f32,
 }
 
-/// Lightweight summary of a photo in a project catalog.
+/// Catalog entry representing an imported photo in a project.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PhotoItem {
     pub id: String,
     pub file_name: String,
+    /// Path to the source file (original path in `ReferenceInPlace` mode, or project-managed copy).
     pub source_path: String,
+    /// `true` when imported as a copy inside the project's managed `sources/` directory.
+    #[serde(default)]
+    pub is_managed_copy: bool,
     pub format: PhotoFormat,
+    /// Oriented pixel width (accounting for EXIF orientation tags 5..=8), or `0` if unavailable.
     pub width: u32,
+    /// Oriented pixel height (accounting for EXIF orientation tags 5..=8), or `0` if unavailable.
     pub height: u32,
+    /// Raw EXIF orientation value (`1..=8`, default `1`).
+    #[serde(default = "default_exif_orientation")]
+    pub exif_orientation: u8,
+    /// File size in bytes at import time.
+    #[serde(default)]
+    pub file_size_bytes: u64,
+    /// Lowercase hex SHA-256 hash of the source file bytes.
+    #[serde(default)]
+    pub content_hash: String,
+    /// Capture timestamp in Unix seconds (EXIF DateTimeOriginal/Digitized/DateTime, or file mtime fallback).
+    #[serde(default)]
+    pub captured_unix_secs: Option<i64>,
+    /// Import timestamp in Unix seconds.
+    #[serde(default)]
+    pub imported_unix_secs: i64,
     pub is_flagged: bool,
+    /// `true` if `source_path` was missing or unreadable during the last filesystem check.
+    #[serde(default)]
+    pub is_missing: bool,
     pub has_edits: bool,
     pub metadata: IptcMetadata,
 }
 
-/// An open editor tab referencing a photo for quick multi-file editing.
+fn default_exif_orientation() -> u8 {
+    1
+}
+
+/// Failure record for an individual path during batch photo import.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportFailure {
+    pub path: String,
+    pub reason: String,
+}
+
+/// Summary returned by a batch photo import operation.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ImportReport {
+    pub imported: Vec<PhotoItem>,
+    pub skipped_duplicates: Vec<String>,
+    pub skipped_unsupported: Vec<String>,
+    pub failed: Vec<ImportFailure>,
+}
+
+/// Aggregate photo counts for the active project catalog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct CatalogCounts {
+    pub total: u32,
+    pub selects: u32,
+    pub missing: u32,
+}
+
+/// Active tool panel within an editor tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum EditTool {
+    #[default]
+    LightAndColor,
+    CropAndStraighten,
+    Blur,
+    PlacedImage,
+    AiDetect,
+    CaptionAndCredits,
+}
+
+/// Lightweight per-tab view state persisted across tab switches and sessions.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TabViewState {
+    pub active_tool: EditTool,
+    /// Viewport zoom scale (`1.0` = fit-to-screen).
+    pub zoom_scale: f32,
+    /// Normalized horizontal pan offset (`0.0` = centered).
+    pub pan_x: f32,
+    /// Normalized vertical pan offset (`0.0` = centered).
+    pub pan_y: f32,
+    /// Currently selected layer ID in this tab, if any.
+    pub selected_layer_id: Option<String>,
+}
+
+impl Default for TabViewState {
+    fn default() -> Self {
+        Self {
+            active_tool: EditTool::default(),
+            zoom_scale: 1.0,
+            pan_x: 0.0,
+            pan_y: 0.0,
+            selected_layer_id: None,
+        }
+    }
+}
+
+impl TabViewState {
+    /// Clamps numeric fields to valid finite ranges.
+    pub fn sanitized(mut self) -> Self {
+        self.zoom_scale = if self.zoom_scale.is_finite() {
+            self.zoom_scale.clamp(0.1, 32.0)
+        } else {
+            1.0
+        };
+        self.pan_x = if self.pan_x.is_finite() {
+            self.pan_x.clamp(-10.0, 10.0)
+        } else {
+            0.0
+        };
+        self.pan_y = if self.pan_y.is_finite() {
+            self.pan_y.clamp(-10.0, 10.0)
+        } else {
+            0.0
+        };
+        self
+    }
+}
+
+/// An open editor tab referencing a photo for quick multi-file editing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TabItem {
     pub id: String,
     pub photo_id: String,
     pub title: String,
     pub is_flagged: bool,
     pub is_dirty: bool,
+    #[serde(default)]
+    pub view_state: TabViewState,
 }
 
 /// Newsroom JPEG export preset.
@@ -180,8 +312,45 @@ pub struct ProjectSummary {
     pub name: String,
     pub photo_count: u32,
     pub select_count: u32,
+    #[serde(default)]
+    pub created_unix_secs: i64,
     pub last_edited_unix_secs: i64,
     pub cover_photo_id: Option<String>,
+}
+
+/// On-disk persistent manifest for a single project (`<project_dir>/manifest.json`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProjectManifest {
+    pub schema_version: u32,
+    pub id: String,
+    pub name: String,
+    pub created_unix_secs: i64,
+    pub last_edited_unix_secs: i64,
+    /// Sub-second monotonic edit timestamp (milliseconds) for deterministic recency sorting.
+    #[serde(default)]
+    pub last_edited_unix_millis: i64,
+    pub cover_photo_id: Option<String>,
+    pub last_viewed_photo_id: Option<String>,
+    pub active_tab_id: Option<String>,
+    #[serde(default)]
+    pub photos: Vec<PhotoItem>,
+    #[serde(default)]
+    pub open_tabs: Vec<TabItem>,
+}
+
+impl ProjectManifest {
+    pub fn summary(&self) -> ProjectSummary {
+        let select_count = self.photos.iter().filter(|p| p.is_flagged).count() as u32;
+        ProjectSummary {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            photo_count: self.photos.len() as u32,
+            select_count,
+            created_unix_secs: self.created_unix_secs,
+            last_edited_unix_secs: self.last_edited_unix_secs,
+            cover_photo_id: self.cover_photo_id.clone(),
+        }
+    }
 }
 
 /// High-level workspace snapshot exposed to frontends on startup.
@@ -191,5 +360,6 @@ pub struct WorkspaceSummary {
     pub schema_version: u32,
     pub data_dir: String,
     pub project_count: u32,
+    pub active_project_id: Option<String>,
     pub open_tab_count: u32,
 }

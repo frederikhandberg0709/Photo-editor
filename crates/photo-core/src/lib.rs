@@ -1,11 +1,17 @@
 pub mod controller;
+pub mod error;
+pub mod metadata;
 pub mod model;
+pub mod store;
 
-pub use controller::{AppController, ControllerRevisions, CoreError};
+pub use controller::{default_newsroom_presets, AppController, ControllerRevisions};
+pub use error::CoreError;
 pub use model::{
-    BlurRegionLayer, CropAndStraighten, DetectedObject, DetectedObjectKind, ExportPreset,
-    IptcMetadata, Layer, LayerKind, LightAndColor, NormalizedRect, PhotoAdjustments, PhotoFormat,
-    PhotoItem, PlacedImageLayer, ProjectSummary, TabItem, WorkspaceSummary,
+    BlurRegionLayer, CatalogCounts, CropAndStraighten, DetectedObject, DetectedObjectKind,
+    EditTool, ExportPreset, ImportFailure, ImportMode, ImportReport, IptcMetadata, Layer,
+    LayerKind, LightAndColor, NormalizedRect, PhotoAdjustments, PhotoFilter, PhotoFormat,
+    PhotoItem, PlacedImageLayer, ProjectManifest, ProjectSummary, TabItem, TabViewState,
+    WorkspaceSummary,
 };
 
 /// Current schema version for serialized editable projects.

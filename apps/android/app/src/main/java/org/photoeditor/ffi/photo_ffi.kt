@@ -735,9 +735,67 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_photo_ffi_checksum_func_photo_core_version(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_activate_tab(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_active_project(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_active_project_id(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_active_tab(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_active_tab_id(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_catalog_counts(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_close_all_tabs(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_close_project(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_close_tab(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_create_project(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_delete_project(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_export_presets(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_get_photo(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_import_photos(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_last_viewed_photo_id(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_list_photos(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_list_projects(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_list_tabs(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_open_project(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_open_tab(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_refresh_missing_status(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_remove_photos(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_rename_project(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_reorder_tab(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_revisions(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_set_flagged(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_set_last_viewed_photo(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_set_tab_dirty(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_toggle_flag(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_toggle_flags(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_update_tab_view_state(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_workspace_summary(
     ): Int
@@ -770,9 +828,67 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_photo_ffi_fn_constructor_photocontroller_new(`dataDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_photo_ffi_fn_method_photocontroller_activate_tab(`ptr`: Long,`tabId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_active_project(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_active_project_id(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_active_tab(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_active_tab_id(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_catalog_counts(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_close_all_tabs(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_photo_ffi_fn_method_photocontroller_close_project(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_photo_ffi_fn_method_photocontroller_close_tab(`ptr`: Long,`tabId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_create_project(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_delete_project(`ptr`: Long,`projectId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_photo_ffi_fn_method_photocontroller_export_presets(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_get_photo(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_import_photos(`ptr`: Long,`paths`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_last_viewed_photo_id(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_list_photos(`ptr`: Long,`filter`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_list_projects(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_list_tabs(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_open_project(`ptr`: Long,`projectId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_open_tab(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_refresh_missing_status(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_photo_ffi_fn_method_photocontroller_remove_photos(`ptr`: Long,`photoIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_photo_ffi_fn_method_photocontroller_rename_project(`ptr`: Long,`projectId`: RustBuffer.ByValue,`newName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_reorder_tab(`ptr`: Long,`tabId`: RustBuffer.ByValue,`toIndex`: Int,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_photo_ffi_fn_method_photocontroller_revisions(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_set_flagged(`ptr`: Long,`photoIds`: RustBuffer.ByValue,`isFlagged`: Byte,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_photo_ffi_fn_method_photocontroller_set_last_viewed_photo(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_photo_ffi_fn_method_photocontroller_set_tab_dirty(`ptr`: Long,`tabId`: RustBuffer.ByValue,`isDirty`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_toggle_flag(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_photo_ffi_fn_method_photocontroller_toggle_flags(`ptr`: Long,`photoIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_update_tab_view_state(`ptr`: Long,`tabId`: RustBuffer.ByValue,`viewState`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_workspace_summary(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -900,10 +1016,97 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_func_photo_core_version() and 0xFFFF) != 47852) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_activate_tab() and 0xFFFF) != 20583) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_active_project() and 0xFFFF) != 38305) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_active_project_id() and 0xFFFF) != 55076) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_active_tab() and 0xFFFF) != 10498) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_active_tab_id() and 0xFFFF) != 3561) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_catalog_counts() and 0xFFFF) != 56850) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_close_all_tabs() and 0xFFFF) != 54217) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_close_project() and 0xFFFF) != 32932) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_close_tab() and 0xFFFF) != 53660) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_create_project() and 0xFFFF) != 11389) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_delete_project() and 0xFFFF) != 52181) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_export_presets() and 0xFFFF) != 31214) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_get_photo() and 0xFFFF) != 12269) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_import_photos() and 0xFFFF) != 40200) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_last_viewed_photo_id() and 0xFFFF) != 49987) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_list_photos() and 0xFFFF) != 3142) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_list_projects() and 0xFFFF) != 12280) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_list_tabs() and 0xFFFF) != 4835) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_open_project() and 0xFFFF) != 44168) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_open_tab() and 0xFFFF) != 35560) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_refresh_missing_status() and 0xFFFF) != 157) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_remove_photos() and 0xFFFF) != 43065) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_rename_project() and 0xFFFF) != 51606) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_reorder_tab() and 0xFFFF) != 992) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_revisions() and 0xFFFF) != 63064) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_flagged() and 0xFFFF) != 62224) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_last_viewed_photo() and 0xFFFF) != 51079) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_tab_dirty() and 0xFFFF) != 41644) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_toggle_flag() and 0xFFFF) != 37233) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_toggle_flags() and 0xFFFF) != 1218) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_update_tab_view_state() and 0xFFFF) != 63437) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_workspace_summary() and 0xFFFF) != 61581) {
@@ -1145,6 +1348,52 @@ public object FfiConverterULong: FfiConverter<ULong, Long> {
 /**
  * @suppress
  */
+public object FfiConverterLong: FfiConverter<Long, Long> {
+    override fun lift(value: Long): Long {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Long {
+        return buf.getLong()
+    }
+
+    override fun lower(value: Long): Long {
+        return value
+    }
+
+    override fun allocationSize(value: Long) = 8UL
+
+    override fun write(value: Long, buf: ByteBuffer) {
+        buf.putLong(value)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterFloat: FfiConverter<Float, Float> {
+    override fun lift(value: Float): Float {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Float {
+        return buf.getFloat()
+    }
+
+    override fun lower(value: Float): Float {
+        return value
+    }
+
+    override fun allocationSize(value: Float) = 4UL
+
+    override fun write(value: Float, buf: ByteBuffer) {
+        buf.putFloat(value)
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
     override fun lift(value: Byte): Boolean {
         return value.toInt() != 0
@@ -1323,9 +1572,67 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
  */
 public interface PhotoControllerInterface {
     
+    fun `activateTab`(`tabId`: kotlin.String): TabItemDto
+    
+    fun `activeProject`(): ProjectSummaryDto?
+    
+    fun `activeProjectId`(): kotlin.String?
+    
+    fun `activeTab`(): TabItemDto?
+    
+    fun `activeTabId`(): kotlin.String?
+    
+    fun `catalogCounts`(): CatalogCountsDto
+    
+    fun `closeAllTabs`()
+    
+    fun `closeProject`()
+    
+    fun `closeTab`(`tabId`: kotlin.String): kotlin.String?
+    
+    fun `createProject`(`name`: kotlin.String): ProjectSummaryDto
+    
+    fun `deleteProject`(`projectId`: kotlin.String)
+    
     fun `exportPresets`(): List<ExportPresetDto>
     
+    fun `getPhoto`(`photoId`: kotlin.String): PhotoItemDto?
+    
+    fun `importPhotos`(`paths`: List<kotlin.String>, `mode`: ImportModeDto): ImportReportDto
+    
+    fun `lastViewedPhotoId`(): kotlin.String?
+    
+    fun `listPhotos`(`filter`: PhotoFilterDto): List<PhotoItemDto>
+    
+    fun `listProjects`(): List<ProjectSummaryDto>
+    
+    fun `listTabs`(): List<TabItemDto>
+    
+    fun `openProject`(`projectId`: kotlin.String): ProjectSummaryDto
+    
+    fun `openTab`(`photoId`: kotlin.String): TabItemDto
+    
+    fun `refreshMissingStatus`(): kotlin.UInt
+    
+    fun `removePhotos`(`photoIds`: List<kotlin.String>): kotlin.UInt
+    
+    fun `renameProject`(`projectId`: kotlin.String, `newName`: kotlin.String): ProjectSummaryDto
+    
+    fun `reorderTab`(`tabId`: kotlin.String, `toIndex`: kotlin.UInt)
+    
     fun `revisions`(): ControllerRevisionsDto
+    
+    fun `setFlagged`(`photoIds`: List<kotlin.String>, `isFlagged`: kotlin.Boolean): kotlin.UInt
+    
+    fun `setLastViewedPhoto`(`photoId`: kotlin.String?)
+    
+    fun `setTabDirty`(`tabId`: kotlin.String, `isDirty`: kotlin.Boolean): TabItemDto
+    
+    fun `toggleFlag`(`photoId`: kotlin.String): kotlin.Boolean
+    
+    fun `toggleFlags`(`photoIds`: List<kotlin.String>): List<PhotoItemDto>
+    
+    fun `updateTabViewState`(`tabId`: kotlin.String, `viewState`: TabViewStateDto): TabItemDto
     
     fun `workspaceSummary`(): WorkspaceSummaryDto
     
@@ -1451,6 +1758,161 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     }
 
     
+    @Throws(PhotoFfiException::class)override fun `activateTab`(`tabId`: kotlin.String): TabItemDto {
+            return FfiConverterTypeTabItemDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_activate_tab(
+        it,
+        
+        FfiConverterString.lower(`tabId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `activeProject`(): ProjectSummaryDto? {
+            return FfiConverterOptionalTypeProjectSummaryDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_active_project(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `activeProjectId`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_active_project_id(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `activeTab`(): TabItemDto? {
+            return FfiConverterOptionalTypeTabItemDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_active_tab(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `activeTabId`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_active_tab_id(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `catalogCounts`(): CatalogCountsDto {
+            return FfiConverterTypeCatalogCountsDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_catalog_counts(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `closeAllTabs`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_close_all_tabs(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `closeProject`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_close_project(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `closeTab`(`tabId`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_close_tab(
+        it,
+        
+        FfiConverterString.lower(`tabId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `createProject`(`name`: kotlin.String): ProjectSummaryDto {
+            return FfiConverterTypeProjectSummaryDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_create_project(
+        it,
+        
+        FfiConverterString.lower(`name`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `deleteProject`(`projectId`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_delete_project(
+        it,
+        
+        FfiConverterString.lower(`projectId`),_status)
+}
+    }
+    
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `exportPresets`(): List<ExportPresetDto> {
             return FfiConverterSequenceTypeExportPresetDto.lift(
     callWithHandle {
@@ -1465,6 +1927,184 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    @Throws(PhotoFfiException::class)override fun `getPhoto`(`photoId`: kotlin.String): PhotoItemDto? {
+            return FfiConverterOptionalTypePhotoItemDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_get_photo(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `importPhotos`(`paths`: List<kotlin.String>, `mode`: ImportModeDto): ImportReportDto {
+            return FfiConverterTypeImportReportDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_import_photos(
+        it,
+        
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterTypeImportModeDto.lower(`mode`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `lastViewedPhotoId`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_last_viewed_photo_id(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `listPhotos`(`filter`: PhotoFilterDto): List<PhotoItemDto> {
+            return FfiConverterSequenceTypePhotoItemDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_list_photos(
+        it,
+        
+        FfiConverterTypePhotoFilterDto.lower(`filter`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `listProjects`(): List<ProjectSummaryDto> {
+            return FfiConverterSequenceTypeProjectSummaryDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_list_projects(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `listTabs`(): List<TabItemDto> {
+            return FfiConverterSequenceTypeTabItemDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_list_tabs(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `openProject`(`projectId`: kotlin.String): ProjectSummaryDto {
+            return FfiConverterTypeProjectSummaryDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_open_project(
+        it,
+        
+        FfiConverterString.lower(`projectId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `openTab`(`photoId`: kotlin.String): TabItemDto {
+            return FfiConverterTypeTabItemDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_open_tab(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `refreshMissingStatus`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_refresh_missing_status(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `removePhotos`(`photoIds`: List<kotlin.String>): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_remove_photos(
+        it,
+        
+        FfiConverterSequenceString.lower(`photoIds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `renameProject`(`projectId`: kotlin.String, `newName`: kotlin.String): ProjectSummaryDto {
+            return FfiConverterTypeProjectSummaryDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_rename_project(
+        it,
+        
+        FfiConverterString.lower(`projectId`),
+        FfiConverterString.lower(`newName`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `reorderTab`(`tabId`: kotlin.String, `toIndex`: kotlin.UInt)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_reorder_tab(
+        it,
+        
+        FfiConverterString.lower(`tabId`),
+        FfiConverterUInt.lower(`toIndex`),_status)
+}
+    }
+    
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `revisions`(): ControllerRevisionsDto {
             return FfiConverterTypeControllerRevisionsDto.lift(
     callWithHandle {
@@ -1472,6 +2112,98 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_revisions(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `setFlagged`(`photoIds`: List<kotlin.String>, `isFlagged`: kotlin.Boolean): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_set_flagged(
+        it,
+        
+        FfiConverterSequenceString.lower(`photoIds`),
+        FfiConverterBoolean.lower(`isFlagged`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `setLastViewedPhoto`(`photoId`: kotlin.String?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_set_last_viewed_photo(
+        it,
+        
+        FfiConverterOptionalString.lower(`photoId`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `setTabDirty`(`tabId`: kotlin.String, `isDirty`: kotlin.Boolean): TabItemDto {
+            return FfiConverterTypeTabItemDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_set_tab_dirty(
+        it,
+        
+        FfiConverterString.lower(`tabId`),
+        FfiConverterBoolean.lower(`isDirty`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `toggleFlag`(`photoId`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_toggle_flag(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `toggleFlags`(`photoIds`: List<kotlin.String>): List<PhotoItemDto> {
+            return FfiConverterSequenceTypePhotoItemDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_toggle_flags(
+        it,
+        
+        FfiConverterSequenceString.lower(`photoIds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `updateTabViewState`(`tabId`: kotlin.String, `viewState`: TabViewStateDto): TabItemDto {
+            return FfiConverterTypeTabItemDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_update_tab_view_state(
+        it,
+        
+        FfiConverterString.lower(`tabId`),
+        FfiConverterTypeTabViewStateDto.lower(`viewState`),_status)
 }
     }
     )
@@ -1532,6 +2264,49 @@ public object FfiConverterTypePhotoController: FfiConverter<PhotoController, Lon
 
 
 
+data class CatalogCountsDto (
+    var `total`: kotlin.UInt
+    , 
+    var `selects`: kotlin.UInt
+    , 
+    var `missing`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCatalogCountsDto: FfiConverterRustBuffer<CatalogCountsDto> {
+    override fun read(buf: ByteBuffer): CatalogCountsDto {
+        return CatalogCountsDto(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CatalogCountsDto) = (
+            FfiConverterUInt.allocationSize(value.`total`) +
+            FfiConverterUInt.allocationSize(value.`selects`) +
+            FfiConverterUInt.allocationSize(value.`missing`)
+    )
+
+    override fun write(value: CatalogCountsDto, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`total`, buf)
+            FfiConverterUInt.write(value.`selects`, buf)
+            FfiConverterUInt.write(value.`missing`, buf)
+    }
+}
+
+
+
 data class ControllerRevisionsDto (
     var `projects`: kotlin.ULong
     , 
@@ -1539,7 +2314,9 @@ data class ControllerRevisionsDto (
     , 
     var `tabs`: kotlin.ULong
     , 
-    var `presets`: kotlin.ULong
+    var `activePhoto`: kotlin.ULong
+    , 
+    var `exportPresets`: kotlin.ULong
     
 ){
     
@@ -1560,6 +2337,7 @@ public object FfiConverterTypeControllerRevisionsDto: FfiConverterRustBuffer<Con
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
         )
     }
 
@@ -1567,14 +2345,16 @@ public object FfiConverterTypeControllerRevisionsDto: FfiConverterRustBuffer<Con
             FfiConverterULong.allocationSize(value.`projects`) +
             FfiConverterULong.allocationSize(value.`catalog`) +
             FfiConverterULong.allocationSize(value.`tabs`) +
-            FfiConverterULong.allocationSize(value.`presets`)
+            FfiConverterULong.allocationSize(value.`activePhoto`) +
+            FfiConverterULong.allocationSize(value.`exportPresets`)
     )
 
     override fun write(value: ControllerRevisionsDto, buf: ByteBuffer) {
             FfiConverterULong.write(value.`projects`, buf)
             FfiConverterULong.write(value.`catalog`, buf)
             FfiConverterULong.write(value.`tabs`, buf)
-            FfiConverterULong.write(value.`presets`, buf)
+            FfiConverterULong.write(value.`activePhoto`, buf)
+            FfiConverterULong.write(value.`exportPresets`, buf)
     }
 }
 
@@ -1633,6 +2413,417 @@ public object FfiConverterTypeExportPresetDto: FfiConverterRustBuffer<ExportPres
 
 
 
+data class ImportFailureDto (
+    var `path`: kotlin.String
+    , 
+    var `reason`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeImportFailureDto: FfiConverterRustBuffer<ImportFailureDto> {
+    override fun read(buf: ByteBuffer): ImportFailureDto {
+        return ImportFailureDto(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ImportFailureDto) = (
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterString.allocationSize(value.`reason`)
+    )
+
+    override fun write(value: ImportFailureDto, buf: ByteBuffer) {
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterString.write(value.`reason`, buf)
+    }
+}
+
+
+
+data class ImportReportDto (
+    var `imported`: List<PhotoItemDto>
+    , 
+    var `skippedDuplicates`: List<kotlin.String>
+    , 
+    var `skippedUnsupported`: List<kotlin.String>
+    , 
+    var `failed`: List<ImportFailureDto>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeImportReportDto: FfiConverterRustBuffer<ImportReportDto> {
+    override fun read(buf: ByteBuffer): ImportReportDto {
+        return ImportReportDto(
+            FfiConverterSequenceTypePhotoItemDto.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeImportFailureDto.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ImportReportDto) = (
+            FfiConverterSequenceTypePhotoItemDto.allocationSize(value.`imported`) +
+            FfiConverterSequenceString.allocationSize(value.`skippedDuplicates`) +
+            FfiConverterSequenceString.allocationSize(value.`skippedUnsupported`) +
+            FfiConverterSequenceTypeImportFailureDto.allocationSize(value.`failed`)
+    )
+
+    override fun write(value: ImportReportDto, buf: ByteBuffer) {
+            FfiConverterSequenceTypePhotoItemDto.write(value.`imported`, buf)
+            FfiConverterSequenceString.write(value.`skippedDuplicates`, buf)
+            FfiConverterSequenceString.write(value.`skippedUnsupported`, buf)
+            FfiConverterSequenceTypeImportFailureDto.write(value.`failed`, buf)
+    }
+}
+
+
+
+data class IptcMetadataDto (
+    var `caption`: kotlin.String
+    , 
+    var `byline`: kotlin.String
+    , 
+    var `credit`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeIptcMetadataDto: FfiConverterRustBuffer<IptcMetadataDto> {
+    override fun read(buf: ByteBuffer): IptcMetadataDto {
+        return IptcMetadataDto(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: IptcMetadataDto) = (
+            FfiConverterString.allocationSize(value.`caption`) +
+            FfiConverterString.allocationSize(value.`byline`) +
+            FfiConverterString.allocationSize(value.`credit`)
+    )
+
+    override fun write(value: IptcMetadataDto, buf: ByteBuffer) {
+            FfiConverterString.write(value.`caption`, buf)
+            FfiConverterString.write(value.`byline`, buf)
+            FfiConverterString.write(value.`credit`, buf)
+    }
+}
+
+
+
+data class PhotoItemDto (
+    var `id`: kotlin.String
+    , 
+    var `fileName`: kotlin.String
+    , 
+    var `sourcePath`: kotlin.String
+    , 
+    var `isManagedCopy`: kotlin.Boolean
+    , 
+    var `format`: PhotoFormatDto
+    , 
+    var `width`: kotlin.UInt
+    , 
+    var `height`: kotlin.UInt
+    , 
+    var `exifOrientation`: kotlin.UByte
+    , 
+    var `fileSizeBytes`: kotlin.ULong
+    , 
+    var `contentHash`: kotlin.String
+    , 
+    var `capturedUnixSecs`: kotlin.Long?
+    , 
+    var `importedUnixSecs`: kotlin.Long
+    , 
+    var `isFlagged`: kotlin.Boolean
+    , 
+    var `isMissing`: kotlin.Boolean
+    , 
+    var `hasEdits`: kotlin.Boolean
+    , 
+    var `metadata`: IptcMetadataDto
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePhotoItemDto: FfiConverterRustBuffer<PhotoItemDto> {
+    override fun read(buf: ByteBuffer): PhotoItemDto {
+        return PhotoItemDto(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypePhotoFormatDto.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUByte.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeIptcMetadataDto.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PhotoItemDto) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`fileName`) +
+            FfiConverterString.allocationSize(value.`sourcePath`) +
+            FfiConverterBoolean.allocationSize(value.`isManagedCopy`) +
+            FfiConverterTypePhotoFormatDto.allocationSize(value.`format`) +
+            FfiConverterUInt.allocationSize(value.`width`) +
+            FfiConverterUInt.allocationSize(value.`height`) +
+            FfiConverterUByte.allocationSize(value.`exifOrientation`) +
+            FfiConverterULong.allocationSize(value.`fileSizeBytes`) +
+            FfiConverterString.allocationSize(value.`contentHash`) +
+            FfiConverterOptionalLong.allocationSize(value.`capturedUnixSecs`) +
+            FfiConverterLong.allocationSize(value.`importedUnixSecs`) +
+            FfiConverterBoolean.allocationSize(value.`isFlagged`) +
+            FfiConverterBoolean.allocationSize(value.`isMissing`) +
+            FfiConverterBoolean.allocationSize(value.`hasEdits`) +
+            FfiConverterTypeIptcMetadataDto.allocationSize(value.`metadata`)
+    )
+
+    override fun write(value: PhotoItemDto, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`fileName`, buf)
+            FfiConverterString.write(value.`sourcePath`, buf)
+            FfiConverterBoolean.write(value.`isManagedCopy`, buf)
+            FfiConverterTypePhotoFormatDto.write(value.`format`, buf)
+            FfiConverterUInt.write(value.`width`, buf)
+            FfiConverterUInt.write(value.`height`, buf)
+            FfiConverterUByte.write(value.`exifOrientation`, buf)
+            FfiConverterULong.write(value.`fileSizeBytes`, buf)
+            FfiConverterString.write(value.`contentHash`, buf)
+            FfiConverterOptionalLong.write(value.`capturedUnixSecs`, buf)
+            FfiConverterLong.write(value.`importedUnixSecs`, buf)
+            FfiConverterBoolean.write(value.`isFlagged`, buf)
+            FfiConverterBoolean.write(value.`isMissing`, buf)
+            FfiConverterBoolean.write(value.`hasEdits`, buf)
+            FfiConverterTypeIptcMetadataDto.write(value.`metadata`, buf)
+    }
+}
+
+
+
+data class ProjectSummaryDto (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `photoCount`: kotlin.UInt
+    , 
+    var `selectCount`: kotlin.UInt
+    , 
+    var `createdUnixSecs`: kotlin.Long
+    , 
+    var `lastEditedUnixSecs`: kotlin.Long
+    , 
+    var `coverPhotoId`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeProjectSummaryDto: FfiConverterRustBuffer<ProjectSummaryDto> {
+    override fun read(buf: ByteBuffer): ProjectSummaryDto {
+        return ProjectSummaryDto(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ProjectSummaryDto) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterUInt.allocationSize(value.`photoCount`) +
+            FfiConverterUInt.allocationSize(value.`selectCount`) +
+            FfiConverterLong.allocationSize(value.`createdUnixSecs`) +
+            FfiConverterLong.allocationSize(value.`lastEditedUnixSecs`) +
+            FfiConverterOptionalString.allocationSize(value.`coverPhotoId`)
+    )
+
+    override fun write(value: ProjectSummaryDto, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterUInt.write(value.`photoCount`, buf)
+            FfiConverterUInt.write(value.`selectCount`, buf)
+            FfiConverterLong.write(value.`createdUnixSecs`, buf)
+            FfiConverterLong.write(value.`lastEditedUnixSecs`, buf)
+            FfiConverterOptionalString.write(value.`coverPhotoId`, buf)
+    }
+}
+
+
+
+data class TabItemDto (
+    var `id`: kotlin.String
+    , 
+    var `photoId`: kotlin.String
+    , 
+    var `title`: kotlin.String
+    , 
+    var `isFlagged`: kotlin.Boolean
+    , 
+    var `isDirty`: kotlin.Boolean
+    , 
+    var `viewState`: TabViewStateDto
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTabItemDto: FfiConverterRustBuffer<TabItemDto> {
+    override fun read(buf: ByteBuffer): TabItemDto {
+        return TabItemDto(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeTabViewStateDto.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TabItemDto) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`photoId`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterBoolean.allocationSize(value.`isFlagged`) +
+            FfiConverterBoolean.allocationSize(value.`isDirty`) +
+            FfiConverterTypeTabViewStateDto.allocationSize(value.`viewState`)
+    )
+
+    override fun write(value: TabItemDto, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`photoId`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterBoolean.write(value.`isFlagged`, buf)
+            FfiConverterBoolean.write(value.`isDirty`, buf)
+            FfiConverterTypeTabViewStateDto.write(value.`viewState`, buf)
+    }
+}
+
+
+
+data class TabViewStateDto (
+    var `activeTool`: EditToolDto
+    , 
+    var `zoomScale`: kotlin.Float
+    , 
+    var `panX`: kotlin.Float
+    , 
+    var `panY`: kotlin.Float
+    , 
+    var `selectedLayerId`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTabViewStateDto: FfiConverterRustBuffer<TabViewStateDto> {
+    override fun read(buf: ByteBuffer): TabViewStateDto {
+        return TabViewStateDto(
+            FfiConverterTypeEditToolDto.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TabViewStateDto) = (
+            FfiConverterTypeEditToolDto.allocationSize(value.`activeTool`) +
+            FfiConverterFloat.allocationSize(value.`zoomScale`) +
+            FfiConverterFloat.allocationSize(value.`panX`) +
+            FfiConverterFloat.allocationSize(value.`panY`) +
+            FfiConverterOptionalString.allocationSize(value.`selectedLayerId`)
+    )
+
+    override fun write(value: TabViewStateDto, buf: ByteBuffer) {
+            FfiConverterTypeEditToolDto.write(value.`activeTool`, buf)
+            FfiConverterFloat.write(value.`zoomScale`, buf)
+            FfiConverterFloat.write(value.`panX`, buf)
+            FfiConverterFloat.write(value.`panY`, buf)
+            FfiConverterOptionalString.write(value.`selectedLayerId`, buf)
+    }
+}
+
+
+
 data class WorkspaceSummaryDto (
     var `coreVersion`: kotlin.String
     , 
@@ -1641,6 +2832,8 @@ data class WorkspaceSummaryDto (
     var `dataDir`: kotlin.String
     , 
     var `projectCount`: kotlin.UInt
+    , 
+    var `activeProjectId`: kotlin.String?
     , 
     var `openTabCount`: kotlin.UInt
     
@@ -1663,6 +2856,7 @@ public object FfiConverterTypeWorkspaceSummaryDto: FfiConverterRustBuffer<Worksp
             FfiConverterUInt.read(buf),
             FfiConverterString.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterUInt.read(buf),
         )
     }
@@ -1672,6 +2866,7 @@ public object FfiConverterTypeWorkspaceSummaryDto: FfiConverterRustBuffer<Worksp
             FfiConverterUInt.allocationSize(value.`schemaVersion`) +
             FfiConverterString.allocationSize(value.`dataDir`) +
             FfiConverterUInt.allocationSize(value.`projectCount`) +
+            FfiConverterOptionalString.allocationSize(value.`activeProjectId`) +
             FfiConverterUInt.allocationSize(value.`openTabCount`)
     )
 
@@ -1680,9 +2875,82 @@ public object FfiConverterTypeWorkspaceSummaryDto: FfiConverterRustBuffer<Worksp
             FfiConverterUInt.write(value.`schemaVersion`, buf)
             FfiConverterString.write(value.`dataDir`, buf)
             FfiConverterUInt.write(value.`projectCount`, buf)
+            FfiConverterOptionalString.write(value.`activeProjectId`, buf)
             FfiConverterUInt.write(value.`openTabCount`, buf)
     }
 }
+
+
+
+
+enum class EditToolDto {
+    
+    LIGHT_AND_COLOR,
+    CROP_AND_STRAIGHTEN,
+    BLUR,
+    PLACED_IMAGE,
+    AI_DETECT,
+    CAPTION_AND_CREDITS;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEditToolDto: FfiConverterRustBuffer<EditToolDto> {
+    override fun read(buf: ByteBuffer) = try {
+        EditToolDto.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: EditToolDto) = 4UL
+
+    override fun write(value: EditToolDto, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class ImportModeDto {
+    
+    REFERENCE_IN_PLACE,
+    COPY_TO_PROJECT;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeImportModeDto: FfiConverterRustBuffer<ImportModeDto> {
+    override fun read(buf: ByteBuffer) = try {
+        ImportModeDto.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ImportModeDto) = 4UL
+
+    override fun write(value: ImportModeDto, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
 
 
 
@@ -1691,6 +2959,14 @@ public object FfiConverterTypeWorkspaceSummaryDto: FfiConverterRustBuffer<Worksp
 sealed class PhotoFfiException: kotlin.Exception() {
     
     class Io(
+        
+        val `detail`: kotlin.String
+        ) : PhotoFfiException() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
+    class Serialization(
         
         val `detail`: kotlin.String
         ) : PhotoFfiException() {
@@ -1712,6 +2988,22 @@ sealed class PhotoFfiException: kotlin.Exception() {
         ) : PhotoFfiException() {
         override val message
             get() = "detail=${ `detail` }"
+    }
+    
+    class NoActiveProject(
+        ) : PhotoFfiException() {
+        override val message
+            get() = ""
+    }
+    
+    class UnsupportedSchemaVersion(
+        
+        val `found`: kotlin.UInt, 
+        
+        val `supported`: kotlin.UInt
+        ) : PhotoFfiException() {
+        override val message
+            get() = "found=${ `found` }, supported=${ `supported` }"
     }
     
     class Internal(
@@ -1744,13 +3036,21 @@ public object FfiConverterTypePhotoFfiError : FfiConverterRustBuffer<PhotoFfiExc
             1 -> PhotoFfiException.Io(
                 FfiConverterString.read(buf),
                 )
-            2 -> PhotoFfiException.InvalidArgument(
+            2 -> PhotoFfiException.Serialization(
                 FfiConverterString.read(buf),
                 )
-            3 -> PhotoFfiException.NotFound(
+            3 -> PhotoFfiException.InvalidArgument(
                 FfiConverterString.read(buf),
                 )
-            4 -> PhotoFfiException.Internal(
+            4 -> PhotoFfiException.NotFound(
+                FfiConverterString.read(buf),
+                )
+            5 -> PhotoFfiException.NoActiveProject()
+            6 -> PhotoFfiException.UnsupportedSchemaVersion(
+                FfiConverterUInt.read(buf),
+                FfiConverterUInt.read(buf),
+                )
+            7 -> PhotoFfiException.Internal(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -1764,6 +3064,11 @@ public object FfiConverterTypePhotoFfiError : FfiConverterRustBuffer<PhotoFfiExc
                 4UL
                 + FfiConverterString.allocationSize(value.`detail`)
             )
+            is PhotoFfiException.Serialization -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
             is PhotoFfiException.InvalidArgument -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
@@ -1773,6 +3078,16 @@ public object FfiConverterTypePhotoFfiError : FfiConverterRustBuffer<PhotoFfiExc
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
                 + FfiConverterString.allocationSize(value.`detail`)
+            )
+            is PhotoFfiException.NoActiveProject -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is PhotoFfiException.UnsupportedSchemaVersion -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterUInt.allocationSize(value.`found`)
+                + FfiConverterUInt.allocationSize(value.`supported`)
             )
             is PhotoFfiException.Internal -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
@@ -1789,24 +3104,295 @@ public object FfiConverterTypePhotoFfiError : FfiConverterRustBuffer<PhotoFfiExc
                 FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
-            is PhotoFfiException.InvalidArgument -> {
+            is PhotoFfiException.Serialization -> {
                 buf.putInt(2)
                 FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
-            is PhotoFfiException.NotFound -> {
+            is PhotoFfiException.InvalidArgument -> {
                 buf.putInt(3)
                 FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
-            is PhotoFfiException.Internal -> {
+            is PhotoFfiException.NotFound -> {
                 buf.putInt(4)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+            is PhotoFfiException.NoActiveProject -> {
+                buf.putInt(5)
+                Unit
+            }
+            is PhotoFfiException.UnsupportedSchemaVersion -> {
+                buf.putInt(6)
+                FfiConverterUInt.write(value.`found`, buf)
+                FfiConverterUInt.write(value.`supported`, buf)
+                Unit
+            }
+            is PhotoFfiException.Internal -> {
+                buf.putInt(7)
                 FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 
+}
+
+
+
+
+enum class PhotoFilterDto {
+    
+    ALL,
+    SELECTS;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePhotoFilterDto: FfiConverterRustBuffer<PhotoFilterDto> {
+    override fun read(buf: ByteBuffer) = try {
+        PhotoFilterDto.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PhotoFilterDto) = 4UL
+
+    override fun write(value: PhotoFilterDto, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class PhotoFormatDto {
+    
+    JPEG,
+    RAW;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePhotoFormatDto: FfiConverterRustBuffer<PhotoFormatDto> {
+    override fun read(buf: ByteBuffer) = try {
+        PhotoFormatDto.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PhotoFormatDto) = 4UL
+
+    override fun write(value: PhotoFormatDto, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
+    override fun read(buf: ByteBuffer): kotlin.Long? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterLong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Long?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterLong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Long?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterLong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
+    override fun read(buf: ByteBuffer): kotlin.String? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterString.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.String?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.String?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypePhotoItemDto: FfiConverterRustBuffer<PhotoItemDto?> {
+    override fun read(buf: ByteBuffer): PhotoItemDto? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePhotoItemDto.read(buf)
+    }
+
+    override fun allocationSize(value: PhotoItemDto?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePhotoItemDto.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PhotoItemDto?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePhotoItemDto.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeProjectSummaryDto: FfiConverterRustBuffer<ProjectSummaryDto?> {
+    override fun read(buf: ByteBuffer): ProjectSummaryDto? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeProjectSummaryDto.read(buf)
+    }
+
+    override fun allocationSize(value: ProjectSummaryDto?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeProjectSummaryDto.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ProjectSummaryDto?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeProjectSummaryDto.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeTabItemDto: FfiConverterRustBuffer<TabItemDto?> {
+    override fun read(buf: ByteBuffer): TabItemDto? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeTabItemDto.read(buf)
+    }
+
+    override fun allocationSize(value: TabItemDto?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeTabItemDto.allocationSize(value)
+        }
+    }
+
+    override fun write(value: TabItemDto?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeTabItemDto.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
+    override fun read(buf: ByteBuffer): List<kotlin.String> {
+        val len = buf.getInt()
+        return List<kotlin.String>(len) {
+            FfiConverterString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.String>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterString.write(it, buf)
+        }
+    }
 }
 
 
@@ -1833,6 +3419,118 @@ public object FfiConverterSequenceTypeExportPresetDto: FfiConverterRustBuffer<Li
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeExportPresetDto.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeImportFailureDto: FfiConverterRustBuffer<List<ImportFailureDto>> {
+    override fun read(buf: ByteBuffer): List<ImportFailureDto> {
+        val len = buf.getInt()
+        return List<ImportFailureDto>(len) {
+            FfiConverterTypeImportFailureDto.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ImportFailureDto>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeImportFailureDto.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ImportFailureDto>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeImportFailureDto.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypePhotoItemDto: FfiConverterRustBuffer<List<PhotoItemDto>> {
+    override fun read(buf: ByteBuffer): List<PhotoItemDto> {
+        val len = buf.getInt()
+        return List<PhotoItemDto>(len) {
+            FfiConverterTypePhotoItemDto.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PhotoItemDto>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePhotoItemDto.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PhotoItemDto>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePhotoItemDto.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeProjectSummaryDto: FfiConverterRustBuffer<List<ProjectSummaryDto>> {
+    override fun read(buf: ByteBuffer): List<ProjectSummaryDto> {
+        val len = buf.getInt()
+        return List<ProjectSummaryDto>(len) {
+            FfiConverterTypeProjectSummaryDto.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ProjectSummaryDto>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeProjectSummaryDto.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ProjectSummaryDto>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeProjectSummaryDto.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTabItemDto: FfiConverterRustBuffer<List<TabItemDto>> {
+    override fun read(buf: ByteBuffer): List<TabItemDto> {
+        val len = buf.getInt()
+        return List<TabItemDto>(len) {
+            FfiConverterTypeTabItemDto.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TabItemDto>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTabItemDto.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TabItemDto>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTabItemDto.write(it, buf)
         }
     }
 }

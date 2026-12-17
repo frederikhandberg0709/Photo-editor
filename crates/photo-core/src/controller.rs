@@ -1,22 +1,16 @@
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use thiserror::Error;
-
-use crate::{
-    core_version,
-    model::{ExportPreset, ProjectSummary, TabItem, WorkspaceSummary},
-    PROJECT_SCHEMA_VERSION,
+use crate::error::CoreError;
+use crate::metadata::{classify_photo_format, inspect_photo_file};
+use crate::model::{
+    CatalogCounts, ExportPreset, ImportFailure, ImportMode, ImportReport, IptcMetadata,
+    PhotoFilter, PhotoItem, ProjectManifest, ProjectSummary, TabItem, TabViewState,
+    WorkspaceSummary,
 };
-
-#[derive(Debug, Error)]
-pub enum CoreError {
-    #[error("I/O error: {0}")]
-    Io(#[from] std::io::Error),
-    #[error("Invalid argument: {0}")]
-    InvalidArgument(String),
-    #[error("Not found: {0}")]
-    NotFound(String),
-}
+use crate::store::{sort_index_entries, ProjectIndexEntry, ProjectStore};
+use crate::{core_version, PROJECT_SCHEMA_VERSION};
 
 /// Monotonic revision counters so frontends refresh only changed slices.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -24,40 +18,47 @@ pub struct ControllerRevisions {
     pub projects: u64,
     pub catalog: u64,
     pub tabs: u64,
-    pub presets: u64,
+    pub active_photo: u64,
+    pub export_presets: u64,
 }
 
-/// Platform-agnostic root controller owning workspace state, projects, tabs, and export presets.
+/// Platform-agnostic root controller owning workspace state, projects, catalog, tabs, and presets.
 #[derive(Debug)]
 pub struct AppController {
-    data_dir: PathBuf,
+    store: ProjectStore,
     revisions: ControllerRevisions,
-    projects: Vec<ProjectSummary>,
-    open_tabs: Vec<TabItem>,
-    active_tab_id: Option<String>,
+    project_index: Vec<ProjectIndexEntry>,
+    project_summaries: Vec<ProjectSummary>,
+    active_project: Option<ProjectManifest>,
     export_presets: Vec<ExportPreset>,
+    last_timestamp_millis: i64,
 }
 
 impl AppController {
-    /// Creates a new controller anchored at `data_dir`.
+    /// Creates a new controller anchored at `data_dir` and loads existing recent projects.
     pub fn new(data_dir: impl AsRef<Path>) -> Result<Self, CoreError> {
-        let data_dir = data_dir.as_ref().to_path_buf();
-        if !data_dir.as_os_str().is_empty() {
-            std::fs::create_dir_all(&data_dir)?;
-        }
+        let store = ProjectStore::new(data_dir.as_ref().to_path_buf())?;
+        let project_index = store.load_index()?;
+        let project_summaries = project_index.iter().map(|e| e.summary.clone()).collect();
+        let last_timestamp_millis = project_index
+            .iter()
+            .map(|e| e.last_edited_unix_millis)
+            .max()
+            .unwrap_or(0);
 
         Ok(Self {
-            data_dir,
+            store,
             revisions: ControllerRevisions::default(),
-            projects: Vec::new(),
-            open_tabs: Vec::new(),
-            active_tab_id: None,
+            project_index,
+            project_summaries,
+            active_project: None,
             export_presets: default_newsroom_presets(),
+            last_timestamp_millis,
         })
     }
 
     pub fn data_dir(&self) -> &Path {
-        &self.data_dir
+        self.store.data_dir()
     }
 
     pub fn revisions(&self) -> ControllerRevisions {
@@ -68,27 +69,1104 @@ impl AppController {
         WorkspaceSummary {
             core_version: core_version().to_string(),
             schema_version: PROJECT_SCHEMA_VERSION,
-            data_dir: self.data_dir.to_string_lossy().into_owned(),
-            project_count: self.projects.len() as u32,
-            open_tab_count: self.open_tabs.len() as u32,
+            data_dir: self.store.data_dir().to_string_lossy().into_owned(),
+            project_count: self.project_summaries.len() as u32,
+            active_project_id: self.active_project.as_ref().map(|p| p.id.clone()),
+            open_tab_count: self
+                .active_project
+                .as_ref()
+                .map(|p| p.open_tabs.len() as u32)
+                .unwrap_or(0),
         }
-    }
-
-    pub fn list_projects(&self) -> &[ProjectSummary] {
-        &self.projects
-    }
-
-    pub fn list_tabs(&self) -> &[TabItem] {
-        &self.open_tabs
-    }
-
-    pub fn active_tab_id(&self) -> Option<&str> {
-        self.active_tab_id.as_deref()
     }
 
     pub fn export_presets(&self) -> &[ExportPreset] {
         &self.export_presets
     }
+
+    // -------------------------------------------------------------------------
+    // Project persistence
+    // -------------------------------------------------------------------------
+
+    /// Lists all projects sorted by most recently edited first.
+    pub fn list_projects(&self) -> &[ProjectSummary] {
+        &self.project_summaries
+    }
+
+    /// Returns the currently open project summary, if any.
+    pub fn active_project(&self) -> Option<ProjectSummary> {
+        self.active_project.as_ref().map(ProjectManifest::summary)
+    }
+
+    pub fn active_project_id(&self) -> Option<&str> {
+        self.active_project.as_ref().map(|p| p.id.as_str())
+    }
+
+    /// Creates, persists, and opens a new project.
+    pub fn create_project(&mut self, name: &str) -> Result<ProjectSummary, CoreError> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err(CoreError::InvalidArgument(
+                "project name must not be empty".to_string(),
+            ));
+        }
+
+        let (now_secs, now_millis) = self.next_timestamps();
+        let manifest = ProjectManifest {
+            schema_version: PROJECT_SCHEMA_VERSION,
+            id: uuid::Uuid::new_v4().to_string(),
+            name: trimmed.to_string(),
+            created_unix_secs: now_secs,
+            last_edited_unix_secs: now_secs,
+            last_edited_unix_millis: now_millis,
+            cover_photo_id: None,
+            last_viewed_photo_id: None,
+            active_tab_id: None,
+            photos: Vec::new(),
+            open_tabs: Vec::new(),
+        };
+
+        let summary = manifest.summary();
+        self.store.save_manifest(&manifest)?;
+        self.upsert_index_entry(summary.clone(), now_millis)?;
+        self.active_project = Some(manifest);
+
+        self.revisions.projects += 1;
+        self.revisions.catalog += 1;
+        self.revisions.tabs += 1;
+        self.revisions.active_photo += 1;
+
+        Ok(summary)
+    }
+
+    /// Opens an existing project from disk, verifying source file availability and restoring tabs.
+    pub fn open_project(&mut self, project_id: &str) -> Result<ProjectSummary, CoreError> {
+        let mut manifest = self.store.load_manifest(project_id)?;
+        let mut repaired = false;
+
+        // Refresh missing-file status without modifying any source files.
+        for photo in &mut manifest.photos {
+            let missing = !Path::new(&photo.source_path).is_file();
+            if photo.is_missing != missing {
+                photo.is_missing = missing;
+                repaired = true;
+            }
+        }
+
+        // Reconcile open tabs against catalog entries and sanitize view state.
+        let photo_lookup: HashMap<&str, (&str, bool)> = manifest
+            .photos
+            .iter()
+            .map(|p| (p.id.as_str(), (p.file_name.as_str(), p.is_flagged)))
+            .collect();
+
+        let prev_tab_len = manifest.open_tabs.len();
+        manifest
+            .open_tabs
+            .retain(|tab| photo_lookup.contains_key(tab.photo_id.as_str()));
+        if manifest.open_tabs.len() != prev_tab_len {
+            repaired = true;
+        }
+
+        for tab in &mut manifest.open_tabs {
+            if let Some(&(file_name, is_flagged)) = photo_lookup.get(tab.photo_id.as_str()) {
+                if tab.title != file_name {
+                    tab.title = file_name.to_string();
+                    repaired = true;
+                }
+                if tab.is_flagged != is_flagged {
+                    tab.is_flagged = is_flagged;
+                    repaired = true;
+                }
+            }
+            let sanitized = tab.view_state.clone().sanitized();
+            if tab.view_state != sanitized {
+                tab.view_state = sanitized;
+                repaired = true;
+            }
+        }
+
+        // Ensure active_tab_id refers to an existing open tab.
+        if let Some(ref active_id) = manifest.active_tab_id {
+            if !manifest.open_tabs.iter().any(|t| &t.id == active_id) {
+                manifest.active_tab_id = manifest.open_tabs.first().map(|t| t.id.clone());
+                repaired = true;
+            }
+        } else if let Some(first) = manifest.open_tabs.first() {
+            manifest.active_tab_id = Some(first.id.clone());
+            repaired = true;
+        }
+
+        // Ensure last_viewed_photo_id refers to an existing photo.
+        if let Some(ref viewed_id) = manifest.last_viewed_photo_id {
+            if !photo_lookup.contains_key(viewed_id.as_str()) {
+                manifest.last_viewed_photo_id = manifest
+                    .active_tab_id
+                    .as_deref()
+                    .and_then(|tid| manifest.open_tabs.iter().find(|t| t.id == tid))
+                    .map(|t| t.photo_id.clone());
+                repaired = true;
+            }
+        }
+
+        // Ensure cover_photo_id refers to an existing photo.
+        if let Some(ref cover_id) = manifest.cover_photo_id {
+            if !photo_lookup.contains_key(cover_id.as_str()) {
+                manifest.cover_photo_id = manifest.photos.first().map(|p| p.id.clone());
+                repaired = true;
+            }
+        } else if let Some(first) = manifest.photos.first() {
+            manifest.cover_photo_id = Some(first.id.clone());
+            repaired = true;
+        }
+
+        let summary = manifest.summary();
+        let millis = manifest.last_edited_unix_millis;
+        if repaired {
+            self.store.save_manifest(&manifest)?;
+        }
+        self.upsert_index_entry(summary.clone(), millis)?;
+        self.active_project = Some(manifest);
+
+        self.revisions.catalog += 1;
+        self.revisions.tabs += 1;
+        self.revisions.active_photo += 1;
+
+        Ok(summary)
+    }
+
+    /// Closes the currently active project without deleting it from disk.
+    pub fn close_project(&mut self) {
+        if self.active_project.take().is_some() {
+            self.revisions.catalog += 1;
+            self.revisions.tabs += 1;
+            self.revisions.active_photo += 1;
+        }
+    }
+
+    /// Renames a project on disk and updates the recent-projects index.
+    pub fn rename_project(
+        &mut self,
+        project_id: &str,
+        new_name: &str,
+    ) -> Result<ProjectSummary, CoreError> {
+        let trimmed = new_name.trim();
+        if trimmed.is_empty() {
+            return Err(CoreError::InvalidArgument(
+                "project name must not be empty".to_string(),
+            ));
+        }
+
+        let (now_secs, now_millis) = self.next_timestamps();
+
+        let is_active = self
+            .active_project
+            .as_ref()
+            .is_some_and(|p| p.id == project_id);
+
+        let summary = if is_active {
+            let manifest = self.active_project.as_mut().expect("checked above");
+            manifest.name = trimmed.to_string();
+            manifest.last_edited_unix_secs = now_secs;
+            manifest.last_edited_unix_millis = now_millis;
+            self.store.save_manifest(manifest)?;
+            manifest.summary()
+        } else {
+            let mut manifest = self.store.load_manifest(project_id)?;
+            manifest.name = trimmed.to_string();
+            manifest.last_edited_unix_secs = now_secs;
+            manifest.last_edited_unix_millis = now_millis;
+            self.store.save_manifest(&manifest)?;
+            manifest.summary()
+        };
+
+        self.upsert_index_entry(summary.clone(), now_millis)?;
+        self.revisions.projects += 1;
+
+        Ok(summary)
+    }
+
+    /// Deletes a project's metadata and managed files from disk.
+    /// External referenced source photos are never modified or deleted.
+    pub fn delete_project(&mut self, project_id: &str) -> Result<(), CoreError> {
+        let manifest_path = self.store.manifest_path(project_id)?;
+        let exists_in_index = self
+            .project_index
+            .iter()
+            .any(|e| e.summary.id == project_id);
+        let exists_on_disk = manifest_path.is_file();
+
+        if !exists_in_index && !exists_on_disk {
+            return Err(CoreError::NotFound(format!(
+                "project not found: {project_id}"
+            )));
+        }
+
+        self.store.delete_project_dir(project_id)?;
+        self.project_index.retain(|e| e.summary.id != project_id);
+        self.rebuild_summaries();
+        self.store.save_index(&self.project_index)?;
+
+        self.revisions.projects += 1;
+
+        if self
+            .active_project
+            .as_ref()
+            .is_some_and(|p| p.id == project_id)
+        {
+            self.active_project = None;
+            self.revisions.catalog += 1;
+            self.revisions.tabs += 1;
+            self.revisions.active_photo += 1;
+        }
+
+        Ok(())
+    }
+
+    // -------------------------------------------------------------------------
+    // Photo catalog & import
+    // -------------------------------------------------------------------------
+
+    /// Registers imported RAW/JPEG photos into the active project.
+    ///
+    /// In [`ImportMode::ReferenceInPlace`], originals are inspected read-only and never copied or altered.
+    /// In [`ImportMode::CopyToProject`], originals are copied into the project's managed `sources/` folder
+    /// without altering the original files.
+    pub fn import_photos<P: AsRef<Path>>(
+        &mut self,
+        paths: &[P],
+        mode: ImportMode,
+    ) -> Result<ImportReport, CoreError> {
+        let project_id = self
+            .active_project
+            .as_ref()
+            .ok_or(CoreError::NoActiveProject)?
+            .id
+            .clone();
+
+        let mut existing_paths: HashSet<String> = self
+            .active_project
+            .as_ref()
+            .expect("active project checked")
+            .photos
+            .iter()
+            .map(|p| p.source_path.clone())
+            .collect();
+
+        let (now_secs, now_millis) = self.next_timestamps();
+        let mut report = ImportReport::default();
+
+        for raw_path in paths {
+            let input_path = raw_path.as_ref();
+            let raw_display = input_path.to_string_lossy().into_owned();
+
+            if !input_path.exists() {
+                report.failed.push(ImportFailure {
+                    path: raw_display,
+                    reason: "file does not exist".to_string(),
+                });
+                continue;
+            }
+            if !input_path.is_file() {
+                report.failed.push(ImportFailure {
+                    path: raw_display,
+                    reason: "path is not a regular file".to_string(),
+                });
+                continue;
+            }
+
+            if classify_photo_format(input_path).is_none() {
+                report.skipped_unsupported.push(raw_display);
+                continue;
+            }
+
+            let canonical = std::fs::canonicalize(input_path)
+                .unwrap_or_else(|_| input_path.to_path_buf());
+            let canonical_str = canonical.to_string_lossy().into_owned();
+
+            if mode == ImportMode::ReferenceInPlace && existing_paths.contains(&canonical_str) {
+                report.skipped_duplicates.push(raw_display);
+                continue;
+            }
+
+            let inspected = match inspect_photo_file(&canonical) {
+                Ok(Some(info)) => info,
+                Ok(None) => {
+                    report.skipped_unsupported.push(raw_display);
+                    continue;
+                }
+                Err(err) => {
+                    report.failed.push(ImportFailure {
+                        path: raw_display,
+                        reason: err.to_string(),
+                    });
+                    continue;
+                }
+            };
+
+            let file_name = canonical
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("photo")
+                .to_string();
+
+            let photo_id = uuid::Uuid::new_v4().to_string();
+
+            let (source_path, is_managed_copy) = match mode {
+                ImportMode::ReferenceInPlace => {
+                    existing_paths.insert(canonical_str.clone());
+                    (canonical_str, false)
+                }
+                ImportMode::CopyToProject => {
+                    match self
+                        .store
+                        .copy_into_managed_sources(&project_id, &photo_id, &canonical, &file_name)
+                    {
+                        Ok(copied_path) => {
+                            let copied_canon =
+                                std::fs::canonicalize(&copied_path).unwrap_or(copied_path);
+                            (copied_canon.to_string_lossy().into_owned(), true)
+                        }
+                        Err(err) => {
+                            report.failed.push(ImportFailure {
+                                path: raw_display,
+                                reason: err.to_string(),
+                            });
+                            continue;
+                        }
+                    }
+                }
+            };
+
+            let item = PhotoItem {
+                id: photo_id,
+                file_name,
+                source_path,
+                is_managed_copy,
+                format: inspected.format,
+                width: inspected.width,
+                height: inspected.height,
+                exif_orientation: inspected.exif_orientation,
+                file_size_bytes: inspected.file_size_bytes,
+                content_hash: inspected.content_hash,
+                captured_unix_secs: inspected.captured_unix_secs,
+                imported_unix_secs: now_secs,
+                is_flagged: false,
+                is_missing: false,
+                has_edits: false,
+                metadata: IptcMetadata::default(),
+            };
+
+            report.imported.push(item);
+        }
+
+        if !report.imported.is_empty() {
+            let (summary, millis) = {
+                let manifest = self
+                    .active_project
+                    .as_mut()
+                    .expect("active project checked");
+                if manifest.cover_photo_id.is_none() {
+                    manifest.cover_photo_id = Some(report.imported[0].id.clone());
+                }
+                manifest.photos.extend(report.imported.iter().cloned());
+                manifest.last_edited_unix_secs = now_secs;
+                manifest.last_edited_unix_millis = now_millis;
+                self.store.save_manifest(manifest)?;
+                (manifest.summary(), manifest.last_edited_unix_millis)
+            };
+
+            self.upsert_index_entry(summary, millis)?;
+            self.revisions.catalog += 1;
+            self.revisions.projects += 1;
+        }
+
+        Ok(report)
+    }
+
+    /// Returns all photos in the active project, or an empty slice if no project is open.
+    pub fn photos(&self) -> &[PhotoItem] {
+        self.active_project
+            .as_ref()
+            .map(|p| p.photos.as_slice())
+            .unwrap_or(&[])
+    }
+
+    /// Queries photos in the active project filtered by `All` vs `Selects`.
+    pub fn list_photos(&self, filter: PhotoFilter) -> Vec<PhotoItem> {
+        let Some(manifest) = self.active_project.as_ref() else {
+            return Vec::new();
+        };
+        match filter {
+            PhotoFilter::All => manifest.photos.clone(),
+            PhotoFilter::Selects => manifest
+                .photos
+                .iter()
+                .filter(|p| p.is_flagged)
+                .cloned()
+                .collect(),
+        }
+    }
+
+    pub fn get_photo(&self, photo_id: &str) -> Option<&PhotoItem> {
+        self.active_project
+            .as_ref()?
+            .photos
+            .iter()
+            .find(|p| p.id == photo_id)
+    }
+
+    pub fn catalog_counts(&self) -> CatalogCounts {
+        let Some(manifest) = self.active_project.as_ref() else {
+            return CatalogCounts::default();
+        };
+        let mut selects = 0u32;
+        let mut missing = 0u32;
+        for photo in &manifest.photos {
+            if photo.is_flagged {
+                selects += 1;
+            }
+            if photo.is_missing {
+                missing += 1;
+            }
+        }
+        CatalogCounts {
+            total: manifest.photos.len() as u32,
+            selects,
+            missing,
+        }
+    }
+
+    /// Re-checks filesystem availability of all photos in the active project without modifying originals.
+    /// Returns the number of currently missing photos.
+    pub fn refresh_missing_status(&mut self) -> Result<u32, CoreError> {
+        let manifest = self
+            .active_project
+            .as_mut()
+            .ok_or(CoreError::NoActiveProject)?;
+
+        let mut changed = false;
+        let mut missing_count = 0u32;
+        for photo in &mut manifest.photos {
+            let is_missing = !Path::new(&photo.source_path).is_file();
+            if is_missing {
+                missing_count += 1;
+            }
+            if photo.is_missing != is_missing {
+                photo.is_missing = is_missing;
+                changed = true;
+            }
+        }
+
+        if changed {
+            self.store.save_manifest(manifest)?;
+            self.revisions.catalog += 1;
+        }
+
+        Ok(missing_count)
+    }
+
+    /// Removes photos from the active project catalog.
+    /// Never modifies or deletes external original files; only deletes project-managed copies if present.
+    pub fn remove_photos(&mut self, photo_ids: &[String]) -> Result<u32, CoreError> {
+        if photo_ids.is_empty() {
+            return Ok(0);
+        }
+
+        let remove_set: HashSet<&str> = photo_ids.iter().map(String::as_str).collect();
+        let (now_secs, now_millis) = self.next_timestamps();
+
+        let (removed_count, tabs_changed, active_photo_changed, summary_and_millis) = {
+            let manifest = self
+                .active_project
+                .as_mut()
+                .ok_or(CoreError::NoActiveProject)?;
+
+            let mut managed_to_delete: Vec<PathBuf> = Vec::new();
+            let prev_len = manifest.photos.len();
+            manifest.photos.retain(|p| {
+                if remove_set.contains(p.id.as_str()) {
+                    if p.is_managed_copy {
+                        managed_to_delete.push(PathBuf::from(&p.source_path));
+                    }
+                    false
+                } else {
+                    true
+                }
+            });
+
+            let removed_count = (prev_len - manifest.photos.len()) as u32;
+            if removed_count == 0 {
+                return Ok(0);
+            }
+
+            for managed_path in managed_to_delete {
+                let _ = std::fs::remove_file(managed_path);
+            }
+
+            let prev_tabs_len = manifest.open_tabs.len();
+            let prev_active_tab = manifest.active_tab_id.clone();
+            let prev_viewed = manifest.last_viewed_photo_id.clone();
+
+            manifest
+                .open_tabs
+                .retain(|t| !remove_set.contains(t.photo_id.as_str()));
+            let tabs_changed = manifest.open_tabs.len() != prev_tabs_len;
+
+            if let Some(ref active_tid) = manifest.active_tab_id {
+                if !manifest.open_tabs.iter().any(|t| &t.id == active_tid) {
+                    manifest.active_tab_id = manifest.open_tabs.first().map(|t| t.id.clone());
+                }
+            }
+
+            if let Some(ref viewed_id) = manifest.last_viewed_photo_id {
+                if remove_set.contains(viewed_id.as_str()) {
+                    manifest.last_viewed_photo_id = manifest
+                        .active_tab_id
+                        .as_deref()
+                        .and_then(|tid| manifest.open_tabs.iter().find(|t| t.id == tid))
+                        .map(|t| t.photo_id.clone());
+                }
+            }
+
+            if let Some(ref cover_id) = manifest.cover_photo_id {
+                if remove_set.contains(cover_id.as_str()) {
+                    manifest.cover_photo_id = manifest.photos.first().map(|p| p.id.clone());
+                }
+            }
+
+            let active_photo_changed =
+                manifest.active_tab_id != prev_active_tab || manifest.last_viewed_photo_id != prev_viewed;
+
+            manifest.last_edited_unix_secs = now_secs;
+            manifest.last_edited_unix_millis = now_millis;
+            self.store.save_manifest(manifest)?;
+
+            (
+                removed_count,
+                tabs_changed,
+                active_photo_changed,
+                (manifest.summary(), manifest.last_edited_unix_millis),
+            )
+        };
+
+        self.upsert_index_entry(summary_and_millis.0, summary_and_millis.1)?;
+        self.revisions.catalog += 1;
+        self.revisions.projects += 1;
+        if tabs_changed {
+            self.revisions.tabs += 1;
+        }
+        if active_photo_changed {
+            self.revisions.active_photo += 1;
+        }
+
+        Ok(removed_count)
+    }
+
+    // -------------------------------------------------------------------------
+    // Review & Selects
+    // -------------------------------------------------------------------------
+
+    /// Toggles `is_flagged` on a single photo and returns the new flagged state.
+    pub fn toggle_flag(&mut self, photo_id: &str) -> Result<bool, CoreError> {
+        let updated = self.toggle_flags(&[photo_id.to_string()])?;
+        Ok(updated[0].is_flagged)
+    }
+
+    /// Toggles `is_flagged` on one or more photos atomically.
+    pub fn toggle_flags(&mut self, photo_ids: &[String]) -> Result<Vec<PhotoItem>, CoreError> {
+        if photo_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        // Deduplicate while preserving caller order so toggling the same ID twice in one call
+        // doesn't accidentally cancel itself out.
+        let mut unique_ids: Vec<&str> = Vec::with_capacity(photo_ids.len());
+        let mut seen = HashSet::with_capacity(photo_ids.len());
+        for id in photo_ids {
+            if seen.insert(id.as_str()) {
+                unique_ids.push(id.as_str());
+            }
+        }
+
+        let (now_secs, now_millis) = self.next_timestamps();
+
+        let (updated_items, tabs_touched, active_touched, summary, millis) = {
+            let manifest = self
+                .active_project
+                .as_mut()
+                .ok_or(CoreError::NoActiveProject)?;
+
+            // Validate every photo ID before mutating anything.
+            for &id in &unique_ids {
+                if !manifest.photos.iter().any(|p| p.id == id) {
+                    return Err(CoreError::NotFound(format!("photo not found: {id}")));
+                }
+            }
+
+            let mut updated_flags: HashMap<String, bool> = HashMap::with_capacity(unique_ids.len());
+            let mut updated_items: Vec<PhotoItem> = Vec::with_capacity(unique_ids.len());
+
+            for photo in &mut manifest.photos {
+                if seen.contains(photo.id.as_str()) {
+                    photo.is_flagged = !photo.is_flagged;
+                    updated_flags.insert(photo.id.clone(), photo.is_flagged);
+                    updated_items.push(photo.clone());
+                }
+            }
+
+            let mut tabs_touched = false;
+            for tab in &mut manifest.open_tabs {
+                if let Some(&flagged) = updated_flags.get(&tab.photo_id) {
+                    tab.is_flagged = flagged;
+                    tabs_touched = true;
+                }
+            }
+
+            let active_photo_id = active_photo_id_in_manifest(manifest);
+            let active_touched = active_photo_id
+                .as_deref()
+                .is_some_and(|id| updated_flags.contains_key(id));
+
+            manifest.last_edited_unix_secs = now_secs;
+            manifest.last_edited_unix_millis = now_millis;
+            self.store.save_manifest(manifest)?;
+
+            (
+                updated_items,
+                tabs_touched,
+                active_touched,
+                manifest.summary(),
+                manifest.last_edited_unix_millis,
+            )
+        };
+
+        self.upsert_index_entry(summary, millis)?;
+        self.revisions.catalog += 1;
+        self.revisions.projects += 1;
+        if tabs_touched {
+            self.revisions.tabs += 1;
+        }
+        if active_touched {
+            self.revisions.active_photo += 1;
+        }
+
+        Ok(updated_items)
+    }
+
+    /// Sets `is_flagged` explicitly on one or more photos atomically.
+    /// Returns the number of photos whose flag state actually changed.
+    pub fn set_flagged(&mut self, photo_ids: &[String], is_flagged: bool) -> Result<u32, CoreError> {
+        if photo_ids.is_empty() {
+            return Ok(0);
+        }
+
+        let target_set: HashSet<&str> = photo_ids.iter().map(String::as_str).collect();
+        let (now_secs, now_millis) = self.next_timestamps();
+
+        let (changed_count, tabs_touched, active_touched, summary_and_millis) = {
+            let manifest = self
+                .active_project
+                .as_mut()
+                .ok_or(CoreError::NoActiveProject)?;
+
+            for &id in &target_set {
+                if !manifest.photos.iter().any(|p| p.id == id) {
+                    return Err(CoreError::NotFound(format!("photo not found: {id}")));
+                }
+            }
+
+            let mut changed_ids: HashSet<String> = HashSet::new();
+            for photo in &mut manifest.photos {
+                if target_set.contains(photo.id.as_str()) && photo.is_flagged != is_flagged {
+                    photo.is_flagged = is_flagged;
+                    changed_ids.insert(photo.id.clone());
+                }
+            }
+
+            if changed_ids.is_empty() {
+                return Ok(0);
+            }
+
+            let mut tabs_touched = false;
+            for tab in &mut manifest.open_tabs {
+                if changed_ids.contains(&tab.photo_id) {
+                    tab.is_flagged = is_flagged;
+                    tabs_touched = true;
+                }
+            }
+
+            let active_photo_id = active_photo_id_in_manifest(manifest);
+            let active_touched = active_photo_id
+                .as_deref()
+                .is_some_and(|id| changed_ids.contains(id));
+
+            manifest.last_edited_unix_secs = now_secs;
+            manifest.last_edited_unix_millis = now_millis;
+            self.store.save_manifest(manifest)?;
+
+            (
+                changed_ids.len() as u32,
+                tabs_touched,
+                active_touched,
+                (manifest.summary(), manifest.last_edited_unix_millis),
+            )
+        };
+
+        self.upsert_index_entry(summary_and_millis.0, summary_and_millis.1)?;
+        self.revisions.catalog += 1;
+        self.revisions.projects += 1;
+        if tabs_touched {
+            self.revisions.tabs += 1;
+        }
+        if active_touched {
+            self.revisions.active_photo += 1;
+        }
+
+        Ok(changed_count)
+    }
+
+    /// Returns the last-viewed photo ID shared seamlessly between Review and Edit.
+    pub fn last_viewed_photo_id(&self) -> Option<&str> {
+        self.active_project
+            .as_ref()?
+            .last_viewed_photo_id
+            .as_deref()
+    }
+
+    /// Sets the last-viewed photo ID in the active project.
+    pub fn set_last_viewed_photo(&mut self, photo_id: Option<&str>) -> Result<(), CoreError> {
+        let manifest = self
+            .active_project
+            .as_mut()
+            .ok_or(CoreError::NoActiveProject)?;
+
+        if let Some(id) = photo_id {
+            if !manifest.photos.iter().any(|p| p.id == id) {
+                return Err(CoreError::NotFound(format!("photo not found: {id}")));
+            }
+        }
+
+        let next = photo_id.map(ToString::to_string);
+        if manifest.last_viewed_photo_id == next {
+            return Ok(());
+        }
+
+        manifest.last_viewed_photo_id = next;
+        self.store.save_manifest(manifest)?;
+        self.revisions.active_photo += 1;
+
+        Ok(())
+    }
+
+    // -------------------------------------------------------------------------
+    // Multi-photo tab management
+    // -------------------------------------------------------------------------
+
+    pub fn list_tabs(&self) -> &[TabItem] {
+        self.active_project
+            .as_ref()
+            .map(|p| p.open_tabs.as_slice())
+            .unwrap_or(&[])
+    }
+
+    pub fn active_tab_id(&self) -> Option<&str> {
+        self.active_project.as_ref()?.active_tab_id.as_deref()
+    }
+
+    pub fn active_tab(&self) -> Option<&TabItem> {
+        let manifest = self.active_project.as_ref()?;
+        let active_id = manifest.active_tab_id.as_deref()?;
+        manifest.open_tabs.iter().find(|t| t.id == active_id)
+    }
+
+    /// Opens a tab for `photo_id` (or activates the existing tab if already open),
+    /// updating `active_tab_id` and `last_viewed_photo_id`.
+    pub fn open_tab(&mut self, photo_id: &str) -> Result<TabItem, CoreError> {
+        let (now_secs, now_millis) = self.next_timestamps();
+
+        let (tab, summary, millis) = {
+            let manifest = self
+                .active_project
+                .as_mut()
+                .ok_or(CoreError::NoActiveProject)?;
+
+            let photo = manifest
+                .photos
+                .iter()
+                .find(|p| p.id == photo_id)
+                .ok_or_else(|| CoreError::NotFound(format!("photo not found: {photo_id}")))?
+                .clone();
+
+            let tab = if let Some(existing) = manifest
+                .open_tabs
+                .iter_mut()
+                .find(|t| t.photo_id == photo_id)
+            {
+                existing.title = photo.file_name.clone();
+                existing.is_flagged = photo.is_flagged;
+                let cloned = existing.clone();
+                manifest.active_tab_id = Some(cloned.id.clone());
+                manifest.last_viewed_photo_id = Some(photo.id.clone());
+                cloned
+            } else {
+                let new_tab = TabItem {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    photo_id: photo.id.clone(),
+                    title: photo.file_name.clone(),
+                    is_flagged: photo.is_flagged,
+                    is_dirty: photo.has_edits,
+                    view_state: TabViewState::default(),
+                };
+                manifest.active_tab_id = Some(new_tab.id.clone());
+                manifest.last_viewed_photo_id = Some(photo.id.clone());
+                manifest.open_tabs.push(new_tab.clone());
+                new_tab
+            };
+
+            manifest.last_edited_unix_secs = now_secs;
+            manifest.last_edited_unix_millis = now_millis;
+            self.store.save_manifest(manifest)?;
+            (tab, manifest.summary(), manifest.last_edited_unix_millis)
+        };
+
+        self.upsert_index_entry(summary, millis)?;
+        self.revisions.tabs += 1;
+        self.revisions.active_photo += 1;
+        self.revisions.projects += 1;
+
+        Ok(tab)
+    }
+
+    /// Activates an already-open tab by `tab_id` and syncs `last_viewed_photo_id`.
+    pub fn activate_tab(&mut self, tab_id: &str) -> Result<TabItem, CoreError> {
+        let manifest = self
+            .active_project
+            .as_mut()
+            .ok_or(CoreError::NoActiveProject)?;
+
+        let tab = manifest
+            .open_tabs
+            .iter()
+            .find(|t| t.id == tab_id)
+            .ok_or_else(|| CoreError::NotFound(format!("tab not found: {tab_id}")))?
+            .clone();
+
+        manifest.active_tab_id = Some(tab.id.clone());
+        manifest.last_viewed_photo_id = Some(tab.photo_id.clone());
+        self.store.save_manifest(manifest)?;
+
+        self.revisions.tabs += 1;
+        self.revisions.active_photo += 1;
+
+        Ok(tab)
+    }
+
+    /// Moves `tab_id` to `to_index` in the open tab strip.
+    pub fn reorder_tab(&mut self, tab_id: &str, to_index: usize) -> Result<(), CoreError> {
+        let manifest = self
+            .active_project
+            .as_mut()
+            .ok_or(CoreError::NoActiveProject)?;
+
+        let from_index = manifest
+            .open_tabs
+            .iter()
+            .position(|t| t.id == tab_id)
+            .ok_or_else(|| CoreError::NotFound(format!("tab not found: {tab_id}")))?;
+
+        if to_index >= manifest.open_tabs.len() {
+            return Err(CoreError::InvalidArgument(format!(
+                "tab index {to_index} out of bounds for {} open tabs",
+                manifest.open_tabs.len()
+            )));
+        }
+
+        if from_index == to_index {
+            return Ok(());
+        }
+
+        let tab = manifest.open_tabs.remove(from_index);
+        manifest.open_tabs.insert(to_index, tab);
+        self.store.save_manifest(manifest)?;
+        self.revisions.tabs += 1;
+
+        Ok(())
+    }
+
+    /// Closes `tab_id` and returns the newly active tab ID (if any remains open).
+    pub fn close_tab(&mut self, tab_id: &str) -> Result<Option<String>, CoreError> {
+        let manifest = self
+            .active_project
+            .as_mut()
+            .ok_or(CoreError::NoActiveProject)?;
+
+        let idx = manifest
+            .open_tabs
+            .iter()
+            .position(|t| t.id == tab_id)
+            .ok_or_else(|| CoreError::NotFound(format!("tab not found: {tab_id}")))?;
+
+        manifest.open_tabs.remove(idx);
+
+        let mut active_changed = false;
+        if manifest.active_tab_id.as_deref() == Some(tab_id) {
+            active_changed = true;
+            if manifest.open_tabs.is_empty() {
+                manifest.active_tab_id = None;
+            } else {
+                let next_idx = idx.min(manifest.open_tabs.len() - 1);
+                let next_tab = &manifest.open_tabs[next_idx];
+                manifest.active_tab_id = Some(next_tab.id.clone());
+                manifest.last_viewed_photo_id = Some(next_tab.photo_id.clone());
+            }
+        }
+
+        let next_active = manifest.active_tab_id.clone();
+        self.store.save_manifest(manifest)?;
+
+        self.revisions.tabs += 1;
+        if active_changed {
+            self.revisions.active_photo += 1;
+        }
+
+        Ok(next_active)
+    }
+
+    /// Closes all open tabs in the active project while preserving `last_viewed_photo_id`.
+    pub fn close_all_tabs(&mut self) -> Result<(), CoreError> {
+        let manifest = self
+            .active_project
+            .as_mut()
+            .ok_or(CoreError::NoActiveProject)?;
+
+        if manifest.open_tabs.is_empty() && manifest.active_tab_id.is_none() {
+            return Ok(());
+        }
+
+        let had_active = manifest.active_tab_id.is_some();
+        manifest.open_tabs.clear();
+        manifest.active_tab_id = None;
+        self.store.save_manifest(manifest)?;
+
+        self.revisions.tabs += 1;
+        if had_active {
+            self.revisions.active_photo += 1;
+        }
+
+        Ok(())
+    }
+
+    /// Updates per-tab lightweight view metadata (active tool, zoom/pan, selected layer).
+    pub fn update_tab_view_state(
+        &mut self,
+        tab_id: &str,
+        view_state: TabViewState,
+    ) -> Result<TabItem, CoreError> {
+        let manifest = self
+            .active_project
+            .as_mut()
+            .ok_or(CoreError::NoActiveProject)?;
+
+        let sanitized = view_state.sanitized();
+        let is_active = manifest.active_tab_id.as_deref() == Some(tab_id);
+
+        let tab = manifest
+            .open_tabs
+            .iter_mut()
+            .find(|t| t.id == tab_id)
+            .ok_or_else(|| CoreError::NotFound(format!("tab not found: {tab_id}")))?;
+
+        tab.view_state = sanitized;
+        let updated = tab.clone();
+        self.store.save_manifest(manifest)?;
+
+        self.revisions.tabs += 1;
+        if is_active {
+            self.revisions.active_photo += 1;
+        }
+
+        Ok(updated)
+    }
+
+    /// Updates a tab's dirty indicator (used when edits are modified/saved).
+    pub fn set_tab_dirty(&mut self, tab_id: &str, is_dirty: bool) -> Result<TabItem, CoreError> {
+        let manifest = self
+            .active_project
+            .as_mut()
+            .ok_or(CoreError::NoActiveProject)?;
+
+        let tab = manifest
+            .open_tabs
+            .iter_mut()
+            .find(|t| t.id == tab_id)
+            .ok_or_else(|| CoreError::NotFound(format!("tab not found: {tab_id}")))?;
+
+        let changed = tab.is_dirty != is_dirty;
+        tab.is_dirty = is_dirty;
+        let updated = tab.clone();
+
+        if changed {
+            self.store.save_manifest(manifest)?;
+            self.revisions.tabs += 1;
+        }
+
+        Ok(updated)
+    }
+
+    // -------------------------------------------------------------------------
+    // Internal helpers
+    // -------------------------------------------------------------------------
+
+    fn next_timestamps(&mut self) -> (i64, i64) {
+        let wall_millis = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        let millis = wall_millis.max(self.last_timestamp_millis + 1);
+        self.last_timestamp_millis = millis;
+        (millis / 1000, millis)
+    }
+
+    fn upsert_index_entry(
+        &mut self,
+        summary: ProjectSummary,
+        last_edited_unix_millis: i64,
+    ) -> Result<(), CoreError> {
+        if let Some(existing) = self
+            .project_index
+            .iter_mut()
+            .find(|e| e.summary.id == summary.id)
+        {
+            existing.summary = summary;
+            existing.last_edited_unix_millis = last_edited_unix_millis;
+        } else {
+            self.project_index.push(ProjectIndexEntry {
+                summary,
+                last_edited_unix_millis,
+            });
+        }
+        sort_index_entries(&mut self.project_index);
+        self.rebuild_summaries();
+        self.store.save_index(&self.project_index)
+    }
+
+    fn rebuild_summaries(&mut self) {
+        self.project_summaries = self
+            .project_index
+            .iter()
+            .map(|e| e.summary.clone())
+            .collect();
+    }
+}
+
+fn active_photo_id_in_manifest(manifest: &ProjectManifest) -> Option<String> {
+    if let Some(active_tid) = manifest.active_tab_id.as_deref() {
+        if let Some(tab) = manifest.open_tabs.iter().find(|t| t.id == active_tid) {
+            return Some(tab.photo_id.clone());
+        }
+    }
+    manifest.last_viewed_photo_id.clone()
 }
 
 /// Built-in newsroom JPEG export presets available out of the box.
@@ -121,19 +1199,442 @@ pub fn default_newsroom_presets() -> Vec<ExportPreset> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::metadata::tests::build_test_jpeg;
+    use crate::model::{EditTool, PhotoFormat};
+
+    fn temp_test_dir(prefix: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("{prefix}-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("create temp test dir");
+        dir
+    }
+
+    /// Minimal valid little-endian TIFF/DNG header with ImageWidth, ImageLength, Orientation, DateTime.
+    fn build_test_dng(width: u32, height: u32, orientation: u16, datetime: &str) -> Vec<u8> {
+        let mut tiff = Vec::new();
+        tiff.extend_from_slice(b"II");
+        tiff.extend_from_slice(&42u16.to_le_bytes());
+        tiff.extend_from_slice(&8u32.to_le_bytes());
+
+        let entries: u16 = 4;
+        tiff.extend_from_slice(&entries.to_le_bytes());
+
+        // ImageWidth (0x0100), LONG (4)
+        tiff.extend_from_slice(&0x0100u16.to_le_bytes());
+        tiff.extend_from_slice(&4u16.to_le_bytes());
+        tiff.extend_from_slice(&1u32.to_le_bytes());
+        tiff.extend_from_slice(&width.to_le_bytes());
+
+        // ImageLength (0x0101), LONG (4)
+        tiff.extend_from_slice(&0x0101u16.to_le_bytes());
+        tiff.extend_from_slice(&4u16.to_le_bytes());
+        tiff.extend_from_slice(&1u32.to_le_bytes());
+        tiff.extend_from_slice(&height.to_le_bytes());
+
+        // Orientation (0x0112), SHORT (3)
+        tiff.extend_from_slice(&0x0112u16.to_le_bytes());
+        tiff.extend_from_slice(&3u16.to_le_bytes());
+        tiff.extend_from_slice(&1u32.to_le_bytes());
+        tiff.extend_from_slice(&orientation.to_le_bytes());
+        tiff.extend_from_slice(&0u16.to_le_bytes());
+
+        // DateTime (0x0132), ASCII (2)
+        let mut dt_bytes = datetime.as_bytes().to_vec();
+        dt_bytes.push(0);
+        let dt_offset = 8u32 + 2 + (entries as u32) * 12 + 4;
+        tiff.extend_from_slice(&0x0132u16.to_le_bytes());
+        tiff.extend_from_slice(&2u16.to_le_bytes());
+        tiff.extend_from_slice(&(dt_bytes.len() as u32).to_le_bytes());
+        tiff.extend_from_slice(&dt_offset.to_le_bytes());
+
+        // Next IFD = 0
+        tiff.extend_from_slice(&0u32.to_le_bytes());
+        tiff.extend_from_slice(&dt_bytes);
+        tiff
+    }
 
     #[test]
     fn initializes_with_default_newsroom_presets() {
-        let dir = std::env::temp_dir().join(format!("photo-core-test-{}", uuid::Uuid::new_v4()));
+        let dir = temp_test_dir("photo-core-init");
         let controller = AppController::new(&dir).expect("controller should initialize");
 
         let summary = controller.workspace_summary();
         assert_eq!(summary.core_version, core_version());
         assert_eq!(summary.schema_version, PROJECT_SCHEMA_VERSION);
         assert_eq!(summary.project_count, 0);
+        assert_eq!(summary.active_project_id, None);
         assert_eq!(summary.open_tab_count, 0);
         assert_eq!(controller.export_presets().len(), 3);
         assert!(controller.export_presets().iter().all(|p| p.embed_iptc));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn project_crud_recent_ordering_and_persistence() {
+        let dir = temp_test_dir("photo-core-crud");
+        let mut ctrl = AppController::new(&dir).unwrap();
+
+        let p1 = ctrl.create_project("City Hall Briefing").unwrap();
+        let p2 = ctrl.create_project("Harbor Fire").unwrap();
+        assert_eq!(ctrl.list_projects().len(), 2);
+        // Most recently edited comes first.
+        assert_eq!(ctrl.list_projects()[0].id, p2.id);
+        assert_eq!(ctrl.list_projects()[1].id, p1.id);
+
+        // Renaming p1 updates its last_edited timestamp and promotes it to the top.
+        let p1_renamed = ctrl.rename_project(&p1.id, "City Hall Press Conference").unwrap();
+        assert_eq!(p1_renamed.name, "City Hall Press Conference");
+        assert_eq!(ctrl.list_projects()[0].id, p1.id);
+        assert_eq!(ctrl.list_projects()[0].name, "City Hall Press Conference");
+
+        // Reload in a fresh AppController instance and verify full persistence.
+        let mut reloaded = AppController::new(&dir).unwrap();
+        assert_eq!(reloaded.list_projects().len(), 2);
+        assert_eq!(reloaded.list_projects()[0].id, p1.id);
+        assert_eq!(reloaded.list_projects()[0].name, "City Hall Press Conference");
+
+        // Delete active project clears active state and removes directory.
+        reloaded.open_project(&p2.id).unwrap();
+        assert_eq!(reloaded.active_project_id(), Some(p2.id.as_str()));
+        reloaded.delete_project(&p2.id).unwrap();
+        assert_eq!(reloaded.active_project_id(), None);
+        assert_eq!(reloaded.list_projects().len(), 1);
+        assert!(!dir.join("projects").join(&p2.id).exists());
+
+        // Blank project names are rejected.
+        assert!(matches!(
+            reloaded.create_project("   "),
+            Err(CoreError::InvalidArgument(_))
+        ));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn import_tracks_formats_exif_missing_files_and_never_modifies_originals() {
+        let dir = temp_test_dir("photo-core-import");
+        let data_dir = dir.join("app-data");
+        let card_dir = dir.join("sd-card");
+        std::fs::create_dir_all(&card_dir).unwrap();
+
+        let jpg_path = card_dir.join("ENG_0001.JPG");
+        let dng_path = card_dir.join("ENG_0002.DNG");
+        let txt_path = card_dir.join("README.txt");
+
+        let jpg_bytes = build_test_jpeg(6000, 4000, 6, Some("2026:08:15 09:45:12"));
+        let dng_bytes = build_test_dng(8192, 5464, 1, "2026:08:15 09:46:00");
+        std::fs::write(&jpg_path, &jpg_bytes).unwrap();
+        std::fs::write(&dng_path, &dng_bytes).unwrap();
+        std::fs::write(&txt_path, b"not a photo").unwrap();
+
+        let jpg_mtime_before = std::fs::metadata(&jpg_path).unwrap().modified().unwrap();
+        let dng_mtime_before = std::fs::metadata(&dng_path).unwrap().modified().unwrap();
+
+        let mut ctrl = AppController::new(&data_dir).unwrap();
+        let project = ctrl.create_project("Field Import").unwrap();
+
+        let report = ctrl
+            .import_photos(
+                &[
+                    jpg_path.clone(),
+                    dng_path.clone(),
+                    txt_path.clone(),
+                    card_dir.join("NON_EXISTENT.JPG"),
+                ],
+                ImportMode::ReferenceInPlace,
+            )
+            .unwrap();
+
+        assert_eq!(report.imported.len(), 2);
+        assert_eq!(report.skipped_unsupported.len(), 1);
+        assert_eq!(report.failed.len(), 1);
+        assert!(report.skipped_duplicates.is_empty());
+
+        let jpg_item = &report.imported[0];
+        assert_eq!(jpg_item.format, PhotoFormat::Jpeg);
+        assert!(!jpg_item.is_managed_copy);
+        assert_eq!(jpg_item.width, 4000); // swapped due to orientation 6
+        assert_eq!(jpg_item.height, 6000);
+        assert_eq!(jpg_item.exif_orientation, 6);
+        assert_eq!(jpg_item.file_size_bytes, jpg_bytes.len() as u64);
+        assert_eq!(jpg_item.content_hash.len(), 64);
+        assert!(!jpg_item.is_missing);
+
+        let dng_item = &report.imported[1];
+        assert_eq!(dng_item.format, PhotoFormat::Raw);
+        assert_eq!(dng_item.width, 8192);
+        assert_eq!(dng_item.height, 5464);
+        assert_eq!(dng_item.file_size_bytes, dng_bytes.len() as u64);
+
+        // Re-importing the same files in ReferenceInPlace skips duplicates.
+        let dup_report = ctrl
+            .import_photos(std::slice::from_ref(&jpg_path), ImportMode::ReferenceInPlace)
+            .unwrap();
+        assert!(dup_report.imported.is_empty());
+        assert_eq!(dup_report.skipped_duplicates.len(), 1);
+
+        // Cover photo defaults to the first imported photo.
+        assert_eq!(
+            ctrl.active_project().unwrap().cover_photo_id.as_deref(),
+            Some(jpg_item.id.as_str())
+        );
+
+        // Verify original files are completely untouched (exact bytes + mtime).
+        assert_eq!(std::fs::read(&jpg_path).unwrap(), jpg_bytes);
+        assert_eq!(std::fs::read(&dng_path).unwrap(), dng_bytes);
+        assert_eq!(
+            std::fs::metadata(&jpg_path).unwrap().modified().unwrap(),
+            jpg_mtime_before
+        );
+        assert_eq!(
+            std::fs::metadata(&dng_path).unwrap().modified().unwrap(),
+            dng_mtime_before
+        );
+
+        // Remove original JPEG from external card and verify missing-file tracking.
+        std::fs::remove_file(&jpg_path).unwrap();
+        let missing_count = ctrl.refresh_missing_status().unwrap();
+        assert_eq!(missing_count, 1);
+        assert!(ctrl.get_photo(&jpg_item.id).unwrap().is_missing);
+        assert!(!ctrl.get_photo(&dng_item.id).unwrap().is_missing);
+
+        // Reopen in fresh controller — missing status stays accurate.
+        let mut reopened = AppController::new(&data_dir).unwrap();
+        reopened.open_project(&project.id).unwrap();
+        assert_eq!(reopened.catalog_counts().missing, 1);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn managed_copy_import_isolates_source_without_altering_original() {
+        let dir = temp_test_dir("photo-core-managed");
+        let data_dir = dir.join("app-data");
+        let src_dir = dir.join("external");
+        std::fs::create_dir_all(&src_dir).unwrap();
+
+        let original_path = src_dir.join("LOGO_SHOT.jpg");
+        let bytes = build_test_jpeg(1920, 1080, 1, None);
+        std::fs::write(&original_path, &bytes).unwrap();
+
+        let mut ctrl = AppController::new(&data_dir).unwrap();
+        ctrl.create_project("Portable Shoot").unwrap();
+        let report = ctrl
+            .import_photos(std::slice::from_ref(&original_path), ImportMode::CopyToProject)
+            .unwrap();
+        assert_eq!(report.imported.len(), 1);
+        let imported = &report.imported[0];
+        assert!(imported.is_managed_copy);
+        assert_ne!(Path::new(&imported.source_path), original_path.as_path());
+        assert!(Path::new(&imported.source_path).is_file());
+
+        // Original remains untouched even if we delete the project later.
+        let proj_id = ctrl.active_project_id().unwrap().to_string();
+        ctrl.delete_project(&proj_id).unwrap();
+        assert_eq!(std::fs::read(&original_path).unwrap(), bytes);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn exit_criteria_500_photos_selects_10_tabs_roundtrip_and_zero_source_mutations() {
+        let dir = temp_test_dir("photo-core-500-roundtrip");
+        let data_dir = dir.join("workspace");
+        let fixtures_dir = dir.join("fixtures");
+        std::fs::create_dir_all(&fixtures_dir).unwrap();
+
+        // Generate 500 fixture photos (mix of JPEG and RAW DNG) and record their hashes/bytes.
+        let base_jpeg = build_test_jpeg(3000, 2000, 1, Some("2026:11:01 10:00:00"));
+        let base_dng = build_test_dng(4000, 3000, 1, "2026:11:01 10:05:00");
+
+        let mut fixture_paths = Vec::with_capacity(500);
+        let mut expected_bytes = Vec::with_capacity(500);
+        for i in 0..500usize {
+            let (file_name, mut payload) = if i % 5 == 0 {
+                (format!("SHOT_{i:04}.DNG"), base_dng.clone())
+            } else {
+                (format!("SHOT_{i:04}.JPG"), base_jpeg.clone())
+            };
+            // Append unique trailing tag so every fixture has distinct bytes and SHA-256.
+            payload.extend_from_slice(&(i as u32).to_le_bytes());
+            let path = fixtures_dir.join(file_name);
+            std::fs::write(&path, &payload).unwrap();
+            fixture_paths.push(path);
+            expected_bytes.push(payload);
+        }
+
+        let mut ctrl = AppController::new(&data_dir).unwrap();
+        let rev0 = ctrl.revisions();
+        let project = ctrl.create_project("Election Night Coverage").unwrap();
+        let rev1 = ctrl.revisions();
+        assert!(rev1.projects > rev0.projects);
+
+        let import_report = ctrl
+            .import_photos(&fixture_paths, ImportMode::ReferenceInPlace)
+            .unwrap();
+        assert_eq!(import_report.imported.len(), 500);
+        assert!(import_report.failed.is_empty());
+        assert!(import_report.skipped_duplicates.is_empty());
+        assert!(import_report.skipped_unsupported.is_empty());
+
+        let rev2 = ctrl.revisions();
+        assert!(rev2.catalog > rev1.catalog);
+        assert!(rev2.projects > rev1.projects);
+
+        // Flag 75 selects (every 7th photo + single toggles).
+        let batch_select_ids: Vec<String> = import_report
+            .imported
+            .iter()
+            .enumerate()
+            .filter(|(idx, _)| idx % 7 == 0)
+            .map(|(_, p)| p.id.clone())
+            .collect();
+        let changed = ctrl.set_flagged(&batch_select_ids, true).unwrap();
+        assert_eq!(changed as usize, batch_select_ids.len());
+
+        // Toggle one more photo on and one back off.
+        let extra_photo_id = import_report.imported[1].id.clone();
+        assert!(ctrl.toggle_flag(&extra_photo_id).unwrap());
+        assert!(!ctrl.toggle_flag(&extra_photo_id).unwrap());
+
+        assert_eq!(ctrl.list_photos(PhotoFilter::All).len(), 500);
+        assert_eq!(
+            ctrl.list_photos(PhotoFilter::Selects).len(),
+            batch_select_ids.len()
+        );
+        assert_eq!(
+            ctrl.active_project().unwrap().select_count as usize,
+            batch_select_ids.len()
+        );
+
+        // Open 10 tabs, customize view state & dirty flags, reorder, and close 2 tabs.
+        let mut opened_tabs = Vec::new();
+        for idx in 0..10usize {
+            let pid = &import_report.imported[idx * 10].id;
+            let tab = ctrl.open_tab(pid).unwrap();
+            opened_tabs.push(tab);
+        }
+        assert_eq!(ctrl.list_tabs().len(), 10);
+
+        // Opening an already-open photo activates existing tab instead of duplicating.
+        let dup_tab = ctrl.open_tab(&import_report.imported[0].id).unwrap();
+        assert_eq!(dup_tab.id, opened_tabs[0].id);
+        assert_eq!(ctrl.list_tabs().len(), 10);
+        assert_eq!(ctrl.active_tab_id(), Some(opened_tabs[0].id.as_str()));
+
+        // Update view metadata and dirty flag on tabs.
+        let custom_view = TabViewState {
+            active_tool: EditTool::Blur,
+            zoom_scale: 2.5,
+            pan_x: -0.25,
+            pan_y: 0.4,
+            selected_layer_id: Some("blur-layer-1".to_string()),
+        };
+        ctrl.update_tab_view_state(&opened_tabs[3].id, custom_view.clone())
+            .unwrap();
+        ctrl.set_tab_dirty(&opened_tabs[3].id, true).unwrap();
+
+        // Reorder tab[9] to index 1 and tab[0] to index 5.
+        ctrl.reorder_tab(&opened_tabs[9].id, 1).unwrap();
+        ctrl.reorder_tab(&opened_tabs[0].id, 5).unwrap();
+
+        // Activate tab[3], then close tab[2] (inactive) and tab[3] (active).
+        ctrl.activate_tab(&opened_tabs[3].id).unwrap();
+        assert_eq!(
+            ctrl.last_viewed_photo_id(),
+            Some(opened_tabs[3].photo_id.as_str())
+        );
+
+        ctrl.close_tab(&opened_tabs[2].id).unwrap();
+        assert_eq!(ctrl.list_tabs().len(), 9);
+        assert_eq!(ctrl.active_tab_id(), Some(opened_tabs[3].id.as_str()));
+
+        // Keep tab[3] open with its custom state; instead close tab[7] and tab[8].
+        ctrl.close_tab(&opened_tabs[7].id).unwrap();
+        assert_eq!(ctrl.list_tabs().len(), 8);
+
+        let expected_tabs = ctrl.list_tabs().to_vec();
+        let expected_active_tab_id = ctrl.active_tab_id().map(ToString::to_string);
+        let expected_last_viewed = ctrl.last_viewed_photo_id().map(ToString::to_string);
+        let expected_all_photos = ctrl.list_photos(PhotoFilter::All);
+        let expected_selects = ctrl.list_photos(PhotoFilter::Selects);
+        let expected_summary = ctrl.active_project().unwrap();
+
+        // Reopen in a brand-new controller from disk and verify 100% round-trip fidelity.
+        let mut reopened = AppController::new(&data_dir).unwrap();
+        let reopened_summary = reopened.open_project(&project.id).unwrap();
+        assert_eq!(reopened_summary, expected_summary);
+        assert_eq!(reopened.list_photos(PhotoFilter::All), expected_all_photos);
+        assert_eq!(reopened.list_photos(PhotoFilter::Selects), expected_selects);
+        assert_eq!(reopened.list_tabs(), expected_tabs.as_slice());
+        assert_eq!(
+            reopened.active_tab_id().map(ToString::to_string),
+            expected_active_tab_id
+        );
+        assert_eq!(
+            reopened.last_viewed_photo_id().map(ToString::to_string),
+            expected_last_viewed
+        );
+
+        let restored_tab3 = reopened
+            .list_tabs()
+            .iter()
+            .find(|t| t.id == opened_tabs[3].id)
+            .expect("tab 3 should survive round-trip");
+        assert!(restored_tab3.is_dirty);
+        assert_eq!(restored_tab3.view_state, custom_view);
+
+        // Verify zero original source files were modified across all 500 fixtures.
+        for (path, expected) in fixture_paths.iter().zip(expected_bytes.iter()) {
+            assert_eq!(
+                &std::fs::read(path).unwrap(),
+                expected,
+                "original source file was altered: {}",
+                path.display()
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn closing_active_tab_selects_neighbor_and_preserves_last_viewed_when_empty() {
+        let dir = temp_test_dir("photo-core-tab-close");
+        let data_dir = dir.join("data");
+        let src_dir = dir.join("src");
+        std::fs::create_dir_all(&src_dir).unwrap();
+
+        let p1 = src_dir.join("A.jpg");
+        let p2 = src_dir.join("B.jpg");
+        std::fs::write(&p1, build_test_jpeg(800, 600, 1, None)).unwrap();
+        std::fs::write(&p2, build_test_jpeg(800, 600, 1, None)).unwrap();
+
+        let mut ctrl = AppController::new(&data_dir).unwrap();
+        ctrl.create_project("Tab Close Test").unwrap();
+        let report = ctrl
+            .import_photos(&[p1, p2], ImportMode::ReferenceInPlace)
+            .unwrap();
+
+        let t1 = ctrl.open_tab(&report.imported[0].id).unwrap();
+        let t2 = ctrl.open_tab(&report.imported[1].id).unwrap();
+        assert_eq!(ctrl.active_tab_id(), Some(t2.id.as_str()));
+
+        // Close active last tab -> falls back to t1.
+        let next = ctrl.close_tab(&t2.id).unwrap();
+        assert_eq!(next.as_deref(), Some(t1.id.as_str()));
+        assert_eq!(
+            ctrl.last_viewed_photo_id(),
+            Some(t1.photo_id.as_str())
+        );
+
+        // Close last remaining tab -> active_tab_id is None, last_viewed_photo_id stays on t1.photo_id.
+        let next = ctrl.close_tab(&t1.id).unwrap();
+        assert_eq!(next, None);
+        assert_eq!(ctrl.active_tab_id(), None);
+        assert_eq!(
+            ctrl.last_viewed_photo_id(),
+            Some(t1.photo_id.as_str())
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

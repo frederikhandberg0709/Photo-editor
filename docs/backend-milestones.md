@@ -22,7 +22,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 | # | Milestone | Status | Summary |
 | --- | --- | --- | --- |
 | 0 | Workspace & FFI Scaffold | ✅ | `photo-core`, `photo-ffi` (UniFFI), Apple/Android FFI scripts, runnable platform shells |
-| 1 | Project Store, Catalog, Review & Tabs | ⬜ | Project CRUD, photo import indexing, All/Selects filtering, multi-photo tab state |
+| 1 | Project Store, Catalog, Review & Tabs | ✅ | Project CRUD, photo import indexing, All/Selects filtering, multi-photo tab state |
 | 2 | Non-Destructive Edit Graph, Layer Stack & Undo | ⬜ | Source adjustments, Crop/Straighten, Blur regions, Placed images, layer reorder/visibility, transactional undo/redo |
 | 3 | RAW & JPEG Decoding, Proxy & Thumbnail Pipeline | ⬜ | Fast EXIF orientation, JPEG + RAW decoding, disk/memory thumbnail & preview proxy cache |
 | 4 | Authoritative Rendering & Blur/Overlay Compositing | ⬜ | Deterministic light/color math, crop/straighten resampling, rounded blur regions with configurable radius/intensity, PNG logo alpha compositing |
@@ -49,7 +49,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 
 ---
 
-### Milestone 1 — Project Store, Catalog, Review & Multi-Photo Tabs
+### Milestone 1 — Project Store, Catalog, Review & Multi-Photo Tabs (✅ Done)
 
 **Deliverables**
 - **Project persistence:** Create, open, rename, list recent projects (cover photo reference, photo count, select count, last edited timestamp), and delete projects stored cleanly on disk (SQLite or atomic JSON manifest + project directory).

@@ -1,0 +1,25 @@
+[package]
+name = "photo-ffi"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "photo_ffi"
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen-cli"]
+
+[features]
+default = []
+bindgen-cli = ["uniffi/cli"]
+
+[dependencies]
+photo-core = { path = "../photo-core" }
+thiserror = "2"
+uniffi = "0.33"
+
+[dev-dependencies]
+uuid = { version = "1", features = ["v4"] }

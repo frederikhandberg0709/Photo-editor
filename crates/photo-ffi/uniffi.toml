@@ -1,0 +1,8 @@
+[bindings.swift]
+module_name = "PhotoFFI"
+ffi_module_name = "PhotoFFIInternal"
+ffi_module_filename = "photo_ffiFFI"
+
+[bindings.kotlin]
+package_name = "org.photoeditor.ffi"
+cdylib_name = "photo_ffi"

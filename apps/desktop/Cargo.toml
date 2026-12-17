@@ -1,0 +1,21 @@
+[package]
+name = "photo-desktop"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "photo_desktop"
+path = "src/lib.rs"
+
+[[bin]]
+name = "photo-desktop"
+path = "src/main.rs"
+
+[dependencies]
+photo-core = { path = "../../crates/photo-core" }
+cxx = "1"
+cxx-qt = "0.10"
+cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
+
+[build-dependencies]
+cxx-qt-build = { version = "0.10", features = ["link_qt_object_files"] }

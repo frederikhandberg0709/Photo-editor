@@ -1,0 +1,502 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B00000090000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000006 /* Assets.xcassets */; };
+		B00000090000000000000002 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000007 /* AppDelegate.swift */; };
+		B00000090000000000000003 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000008 /* SceneDelegate.swift */; };
+		B00000090000000000000004 /* PhotoStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000009 /* PhotoStore.swift */; };
+		B00000090000000000000005 /* RootViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000000A /* RootViewController.swift */; };
+		B00000090000000000000006 /* PhotoFFI.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000000B /* PhotoFFI.swift */; };
+		B00000090000000000000007 /* PhotoStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000000C /* PhotoStoreTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		B00000030000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B00000010000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B00000020000000000000001;
+			remoteInfo = PhotoEditor;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		B00000080000000000000001 /* PhotoEditor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PhotoEditor.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B00000080000000000000002 /* PhotoEditorTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PhotoEditorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B00000080000000000000003 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		B00000080000000000000004 /* Local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text; path = Local.xcconfig.example; sourceTree = "<group>"; };
+		B00000080000000000000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B00000080000000000000006 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B00000080000000000000007 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		B00000080000000000000008 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		B00000080000000000000009 /* PhotoStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoStore.swift; sourceTree = "<group>"; };
+		B0000008000000000000000A /* RootViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootViewController.swift; sourceTree = "<group>"; };
+		B0000008000000000000000B /* PhotoFFI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoFFI.swift; sourceTree = "<group>"; };
+		B0000008000000000000000C /* PhotoStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoStoreTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		B00000060000000000000003 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B00000060000000000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		B00000070000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				B00000070000000000000002 /* Config */,
+				B00000070000000000000003 /* Resources */,
+				B00000070000000000000004 /* Sources */,
+				B00000070000000000000009 /* Tests */,
+				B0000007000000000000000A /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B00000070000000000000002 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				B00000080000000000000003 /* Base.xcconfig */,
+				B00000080000000000000004 /* Local.xcconfig.example */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		B00000070000000000000003 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				B00000080000000000000005 /* Info.plist */,
+				B00000080000000000000006 /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		B00000070000000000000004 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				B00000070000000000000005 /* App */,
+				B00000070000000000000006 /* Store */,
+				B00000070000000000000007 /* UI */,
+				B00000070000000000000008 /* Generated */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		B00000070000000000000005 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				B00000080000000000000007 /* AppDelegate.swift */,
+				B00000080000000000000008 /* SceneDelegate.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		B00000070000000000000006 /* Store */ = {
+			isa = PBXGroup;
+			children = (
+				B00000080000000000000009 /* PhotoStore.swift */,
+			);
+			path = Store;
+			sourceTree = "<group>";
+		};
+		B00000070000000000000007 /* UI */ = {
+			isa = PBXGroup;
+			children = (
+				B0000008000000000000000A /* RootViewController.swift */,
+			);
+			path = UI;
+			sourceTree = "<group>";
+		};
+		B00000070000000000000008 /* Generated */ = {
+			isa = PBXGroup;
+			children = (
+				B0000008000000000000000B /* PhotoFFI.swift */,
+			);
+			path = Generated;
+			sourceTree = "<group>";
+		};
+		B00000070000000000000009 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				B0000008000000000000000C /* PhotoStoreTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		B0000007000000000000000A /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B00000080000000000000001 /* PhotoEditor.app */,
+				B00000080000000000000002 /* PhotoEditorTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		B00000020000000000000001 /* PhotoEditor */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B00000040000000000000002 /* Build configuration list for PBXNativeTarget "PhotoEditor" */;
+			buildPhases = (
+				B00000060000000000000001 /* Build Rust FFI */,
+				B00000060000000000000002 /* Sources */,
+				B00000060000000000000003 /* Frameworks */,
+				B00000060000000000000004 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PhotoEditor;
+			productName = PhotoEditor;
+			productReference = B00000080000000000000001 /* PhotoEditor.app */;
+			productType = "com.apple.product-type.application";
+		};
+		B00000020000000000000002 /* PhotoEditorTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B00000040000000000000003 /* Build configuration list for PBXNativeTarget "PhotoEditorTests" */;
+			buildPhases = (
+				B00000060000000000000005 /* Sources */,
+				B00000060000000000000006 /* Frameworks */,
+				B00000060000000000000007 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B00000030000000000000002 /* PBXTargetDependency */,
+			);
+			name = PhotoEditorTests;
+			productName = PhotoEditorTests;
+			productReference = B00000080000000000000002 /* PhotoEditorTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B00000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					B00000020000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					B00000020000000000000002 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = B00000020000000000000001;
+					};
+				};
+			};
+			buildConfigurationList = B00000040000000000000001 /* Build configuration list for PBXProject "PhotoEditor" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = B00000070000000000000001;
+			productRefGroup = B0000007000000000000000A /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B00000020000000000000001 /* PhotoEditor */,
+				B00000020000000000000002 /* PhotoEditorTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B00000060000000000000004 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B00000090000000000000001 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B00000060000000000000007 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		B00000060000000000000001 /* Build Rust FFI */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			dependencyFile = "$(DERIVED_FILE_DIR)/photo-ffi.d";
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/../../Cargo.toml",
+				"$(SRCROOT)/../../Cargo.lock",
+				"$(SRCROOT)/../../scripts/build-ffi-apple.sh",
+			);
+			name = "Build Rust FFI";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/photo-ffi.stamp",
+				"$(FFI_SLICE_DIR)/libphoto_ffi.a",
+				"$(FFI_SLICE_DIR)/Headers/photo_ffiFFI.h",
+				"$(FFI_SLICE_DIR)/Headers/module.modulemap",
+				"$(PROJECT_DIR)/Sources/Generated/PhotoFFI.swift",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "set -euo pipefail\n\nexport PATH=\"$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\n\nif ! command -v cargo >/dev/null 2>&1; then\n    echo \"error: cargo not found in PATH ($PATH). Install Rust from https://rustup.rs and add aarch64-apple-ios and aarch64-apple-ios-sim targets.\" >&2\n    exit 1\nfi\n\nREPO_ROOT=\"$(cd \"$SRCROOT/../..\" && pwd)\"\n\nFLAGS=()\ncase \"${PLATFORM_NAME:-iphonesimulator}\" in\n    iphoneos)\n        FLAGS+=(\"--device-only\")\n        ;;\n    iphonesimulator)\n        FLAGS+=(\"--sim-only\")\n        ;;\n    *)\n        echo \"error: Unsupported PLATFORM_NAME '${PLATFORM_NAME:-}'.\" >&2\n        exit 1\n        ;;\nesac\n\nif [ \"${CONFIGURATION:-Debug}\" = \"Release\" ]; then\n    FLAGS+=(\"--release\")\nfi\n\n# Clear Xcode SDK/platform env vars so host cargo builds target macOS cleanly.\nenv -u SDKROOT \\\n    -u PLATFORM_NAME \\\n    -u ARCHS \\\n    -u MACOSX_DEPLOYMENT_TARGET \\\n    -u IPHONEOS_DEPLOYMENT_TARGET \\\n    -u TVOS_DEPLOYMENT_TARGET \\\n    -u WATCHOS_DEPLOYMENT_TARGET \\\n    -u XROS_DEPLOYMENT_TARGET \\\n    -u LLVM_TARGET_TRIPLE_OS_VERSION \\\n    -u LD_RUNPATH_SEARCH_PATHS \\\n    -u ZERO_LINK \\\n    \"$REPO_ROOT/scripts/build-ffi-apple.sh\" \"${FLAGS[@]}\"\n\n# Emit a Makefile dependency file listing every Rust source and manifest file so\n# Xcode skips this phase when Rust is unchanged and rebuilds when any .rs file changes.\nDEP_FILE=\"${DERIVED_FILE_DIR}/photo-ffi.d\"\nSTAMP_FILE=\"${SCRIPT_OUTPUT_FILE_0}\"\nmkdir -p \"${DERIVED_FILE_DIR}\"\n{\n    printf '%s:' \"${STAMP_FILE// /\\\\ }\"\n    while IFS= read -r dep; do\n        printf ' \\\\\\n  %s' \"${dep// /\\\\ }\"\n    done < <(\n        find \"$REPO_ROOT/crates/photo-core\" \"$REPO_ROOT/crates/photo-ffi\" \\\n            -type f \\( -name '*.rs' -o -name 'Cargo.toml' -o -name 'uniffi.toml' \\) \\\n            | LC_ALL=C sort\n    )\n    printf '\\n'\n} > \"$DEP_FILE\"\ntouch \"$STAMP_FILE\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B00000060000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B00000090000000000000006 /* PhotoFFI.swift in Sources */,
+				B00000090000000000000002 /* AppDelegate.swift in Sources */,
+				B00000090000000000000003 /* SceneDelegate.swift in Sources */,
+				B00000090000000000000004 /* PhotoStore.swift in Sources */,
+				B00000090000000000000005 /* RootViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B00000060000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B00000090000000000000007 /* PhotoStoreTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B00000030000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B00000020000000000000001 /* PhotoEditor */;
+			targetProxy = B00000030000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		B00000050000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B00000080000000000000003 /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				"FFI_SLICE_DIR[sdk=iphoneos*]" = "$(PROJECT_DIR)/Frameworks/PhotoFFI.xcframework/ios-arm64";
+				"FFI_SLICE_DIR[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/Frameworks/PhotoFFI.xcframework/ios-arm64-simulator";
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B00000050000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B00000080000000000000003 /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				"FFI_SLICE_DIR[sdk=iphoneos*]" = "$(PROJECT_DIR)/Frameworks/PhotoFFI.xcframework/ios-arm64";
+				"FFI_SLICE_DIR[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/Frameworks/PhotoFFI.xcframework/ios-arm64-simulator";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		B00000050000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 4LDNDTSSC7;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(FFI_SLICE_DIR)/Headers",
+				);
+				INFOPLIST_FILE = Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(FFI_SLICE_DIR)",
+				);
+				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lphoto_ffi",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = world.forwardfuture.photoeditor;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_INCLUDE_PATHS = "$(inherited) $(FFI_SLICE_DIR)/Headers";
+			};
+			name = Debug;
+		};
+		B00000050000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 4LDNDTSSC7;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(FFI_SLICE_DIR)/Headers",
+				);
+				INFOPLIST_FILE = Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(FFI_SLICE_DIR)",
+				);
+				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lphoto_ffi",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = world.forwardfuture.photoeditor;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_INCLUDE_PATHS = "$(inherited) $(FFI_SLICE_DIR)/Headers";
+			};
+			name = Release;
+		};
+		B00000050000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(FFI_SLICE_DIR)/Headers",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.photoeditor.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_INCLUDE_PATHS = "$(inherited) $(FFI_SLICE_DIR)/Headers";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PhotoEditor.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/PhotoEditor";
+			};
+			name = Debug;
+		};
+		B00000050000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(FFI_SLICE_DIR)/Headers",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.photoeditor.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_INCLUDE_PATHS = "$(inherited) $(FFI_SLICE_DIR)/Headers";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PhotoEditor.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/PhotoEditor";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		B00000040000000000000001 /* Build configuration list for PBXProject "PhotoEditor" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B00000050000000000000001 /* Debug */,
+				B00000050000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		B00000040000000000000002 /* Build configuration list for PBXNativeTarget "PhotoEditor" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B00000050000000000000003 /* Debug */,
+				B00000050000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		B00000040000000000000003 /* Build configuration list for PBXNativeTarget "PhotoEditorTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B00000050000000000000005 /* Debug */,
+				B00000050000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = B00000010000000000000001 /* Project object */;
+}

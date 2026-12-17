@@ -1,0 +1,10 @@
+// Copy this file to apps/ios/Config/Local.xcconfig (gitignored) to run
+// Photo-editor on a physical iPhone or iPad with a free Apple Personal Team.
+//
+// 1. Pick a unique reverse-DNS bundle identifier (Apple requires uniqueness
+//    even for free Personal Teams).
+// 2. Set DEVELOPMENT_TEAM to your 10-character Apple Team ID (find it in
+//    Xcode -> Settings -> Accounts or by selecting your Personal Team once).
+
+// PRODUCT_BUNDLE_IDENTIFIER = com.yourname.photoeditor
+// DEVELOPMENT_TEAM = YOURTEAMID

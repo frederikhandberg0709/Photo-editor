@@ -1,0 +1,199 @@
+# iOS & iPadOS App Milestones
+
+Photo-editor for iPhone and iPad is a universal, **pure-UIKit** app in `apps/ios`. It calls the shared Rust core through the UniFFI facade in `crates/photo-ffi` (Swift module `PhotoFFI`, built by `scripts/build-ffi-apple.sh`).
+
+Read [about.md](about.md), [DESIGN.md](DESIGN.md) (Liquid Glass UI & ENG layout), [architecture.md](architecture.md), and [backend-milestones.md](backend-milestones.md) before starting work.
+
+---
+
+## Ground Rules
+
+- **UIKit only (no SwiftUI).** UIKit gives deterministic 120 Hz ProMotion scroll/zoom/gesture handling, direct `CALayer` / `MTKView` / `UIScrollView` control, and zero layout thrashing while editing high-resolution RAW/JPEG photos.
+- **No business logic in Swift.** Project state, edit parameters, layer ordering, undo/redo stacks, tab state, IPTC serialization, project packaging, and final JPEG export live in `photo-core`. Swift owns gestures, Metal/Core Image real-time viewport rendering, security-scoped file access, Liquid Glass presentation, and native Apple Neural Engine inference.
+- **Native Apple Neural Engine (ANE) for AI Detection.** Face and license-plate detection run 100% on-device using Apple's **Vision** framework (`VNDetectFaceRectanglesRequest`) and a Core ML license-plate model configured with `.all` compute units (prioritizing the Neural Engine), feeding normalized bounding boxes into `photo-core`.
+- **Liquid Glass UI.** Floating chrome, tab bars, tool capsules, and collapsible inspectors follow [DESIGN.md](DESIGN.md) using UIKit Liquid Glass (`UIGlassEffect` / `UIGlassContainerEffect` on iOS 26+, with crisp `UIBlurEffect` material fallback on earlier OS versions) over a strictly neutral, color-accurate canvas.
+- **Universal from day one.** Every screen works on both iPad (regular, Split View, Slide Over, Stage Manager) and iPhone (compact) from one shared codebase.
+- **Zero spend.** Default builds work with Xcode's free Personal Team via gitignored `apps/ios/Config/Local.xcconfig`.
+- **Minimum OS:** iOS / iPadOS 17.0 (with runtime `#available(iOS 26.0, *)` Liquid Glass adoption), matching `IPHONEOS_DEPLOYMENT_TARGET` in `scripts/build-ffi-apple.sh`.
+
+---
+
+## Status at a Glance
+
+Legend: ✅ implemented · 🟡 in progress · ⬜ not started
+
+| # | Milestone | Status | Summary |
+| --- | --- | --- | --- |
+| 1 | Project Scaffold & FFI Pipeline | ✅ | Universal UIKit Xcode project, automatic Rust FFI build phase, `PhotoStore`, Liquid Glass-ready shell, `PhotoEditorTests` |
+| 2 | Projects & Import (Device, SD Cards & External Drives) | ⬜ | Projects grid, New/Open/Rename/Share, security-scoped bookmarks, USB-C SD card & drive import with multi-select |
+| 3 | Review, 100% Focus Check & Selects | ⬜ | High-FPS thumbnail grid, All/Selects Liquid Glass filter, full-screen 100% zoom inspection, Flag/Unflag, scroll restoration |
+| 4 | Edit Shell, Multi-Photo Tabs & Metal/CI Viewport | ⬜ | Multi-photo tab strip (iPad) / tab pill + overview (iPhone), filmstrip, 120 Hz Metal/Core Image non-destructive preview, Undo/Redo, Before/After |
+| 5 | Crop, Straighten & Light/Color Controls | ⬜ | Interactive crop frame & straighten dial, collapsible Liquid Glass Light & Color inspector matching Rust export math |
+| 6 | General Layer Stack, Blur Regions & Placed Images | ⬜ | Canvas draw/move/resize/rotate handles, Blur region border radius & intensity, transparent PNG logo import & opacity, Layers panel |
+| 7 | Apple Neural Engine AI Detection (Faces & License Plates) | ⬜ | On-device Vision + Core ML ANE detector, canvas bounding indicators, multi-select detections, batch blur with radius & intensity |
+| 8 | IPTC Captions, Newsroom Export & Cross-Platform Handoff | ⬜ | Caption/Byline/Credit editor, newsroom JPEG presets, single/batch export, `.photoproject` AirDrop/Files sharing |
+| 9 | iPadOS Pro Ergonomics, Accessibility & Hardware Validation | ⬜ | Hardware keyboard shortcuts, pointer hover, Apple Pencil precision, multi-window, VoiceOver, Dynamic Type, Reduce Transparency, physical device sign-off |
+
+---
+
+## Milestone Details
+
+### Milestone 1 — Project Scaffold & FFI Pipeline (✅ Done)
+
+**Deliverables**
+- `apps/ios/PhotoEditor.xcodeproj` (universal iPhone + iPad UIKit app target + `PhotoEditorTests` unit test target + shared scheme).
+- `Base.xcconfig` + `Local.xcconfig.example` (gitignored `Local.xcconfig` for Personal Team overrides).
+- Xcode Run Script phase executing `scripts/build-ffi-apple.sh` for the active SDK (`--sim-only` / `--device-only`, `--release` for Release) with Makefile `.d` dependency tracking so Xcode skips rebuilding Rust when unchanged.
+- `AppDelegate` + `SceneDelegate` (multi-scene capable), `PhotoStore` owning `PhotoController` with dedicated background FFI queue, and minimal Liquid Glass-styled UIKit root controller proving live Rust FFI connectivity.
+
+**Exit Criteria**
+- Clean checkout builds for iOS Simulator via `xcodebuild` and passes `PhotoEditorTests`.
+- App launches on iPhone and iPad simulators displaying the live `photo-core` version from Rust.
+
+---
+
+### Milestone 2 — Projects & Import (Device, Memory Cards & External Drives)
+
+**Dependency:** Backend Milestone 1 & 3.
+
+**Deliverables**
+- **Projects screen:** `UICollectionView` compositional layout showing recent projects (16:10 cover thumbnail, project name, photo/select count, last edited time), top **New Project** & **Open Project** Liquid Glass buttons, and `UIContextMenuInteraction` / `⋯` menu for **Rename**, **Share Project**, and **Delete**.
+- **Security-scoped storage access:** `BookmarkManager` persisting security-scoped bookmarks for external folders, memory cards, and Files locations, automatically wrapping FFI access in `startAccessingSecurityScopedResource` / `stopAccessingSecurityScopedResource`.
+- **Import screen:**
+  - Source picker supporting **Photos Library** (`PHPickerViewController`), **Files / Memory Cards / External USB-C Drives** (`UIDocumentPickerViewController` folder/file modes).
+  - Multi-select thumbnail grid with `RAW` / `JPG` badges, swipe-to-multi-select gesture, focused high-res preview pane on iPad (and long-press peek on iPhone), and floating Liquid Glass **Import Selected (N)** button with background import progress.
+
+**Exit Criteria**
+- Importing a mix of RAW (DNG/CR3/NEF/ARW) and JPEG files from a USB-C SD card reader or Files folder succeeds without modifying source files, and projects persist cleanly across relaunches.
+
+---
+
+### Milestone 3 — Review, 100% Focus Check & Selects
+
+**Dependency:** Backend Milestone 1 & 3.
+
+**Deliverables**
+- **Review thumbnail grid:** `UICollectionView` with prefetching (`UICollectionViewDataSourcePrefetching`) requesting thumbnails from `photo-core`'s priority queue.
+- **Filter bar:** Floating Liquid Glass segmented control (**All Photos** | **Selects**) with live counts.
+- **Full-screen focus loupe:** Paging full-screen photo viewer (`UIPageViewController` / horizontal paging `UICollectionView`) with nested `UIScrollView` zoom:
+  - Double-tap toggles instantaneously between Fit-to-Screen and true **100% (1:1 pixel)** focus inspection centered on the tap point.
+  - Floating Liquid Glass action pill for **Flag / Unflag** and **Edit** (opens/focuses the photo in an Edit tab).
+  - Swipe down to dismiss back to the exact grid scroll position and selection.
+
+**Exit Criteria**
+- Scrolling a 500-photo shoot stays smooth at display refresh rate on physical hardware without memory spikes.
+- Returning from full-screen inspection or switching between Review and Edit preserves the exact selected photo and grid position.
+
+---
+
+### Milestone 4 — Edit Workspace, Multi-Photo Tabs & Metal/Core Image Viewport
+
+**Dependency:** Backend Milestone 1, 2 & 4.
+
+**Deliverables**
+- **Multi-photo Tab system:**
+  - **iPad:** Floating Liquid Glass horizontal tab strip along the top of the Edit workspace (`thumbnail + filename + flagged dot + close button + add tab`), drag-to-reorder tabs, and Tab Overview button.
+  - **iPhone:** Compact Liquid Glass tab pill with horizontal swipe-to-switch adjacent tabs and tap-to-open **Tab Overview** card grid.
+  - Switching tabs restores per-tab zoom/pan, active tool, and selected layer instantaneously.
+- **120 Hz Metal / Core Image viewport (`PhotoCanvasView`):**
+  - `MTKView` backed by a shared `CIContext` (`MTLDevice`) rendering the active photo proxy + live non-destructive adjustments and overlays directly on the GPU.
+  - Smooth pinch-to-zoom, pan, double-tap 100% zoom, and press-and-hold (or toolbar toggle) **Before / After** instant comparison.
+- **Filmstrip rail:** Collapsible bottom thumbnail strip synced with Review's active filter for one-tap jumping between shots.
+- **Top chrome:** Liquid Glass toolbar housing **Undo**, **Redo**, **Flag**, **Before/After**, **Inspector toggle**, and **Export**.
+
+**Exit Criteria**
+- Opening 8+ photos in tabs and switching rapidly between them causes zero UI hitching and preserves per-tab zoom and edits.
+- GPU preview stays locked at 60–120 fps during pinch/zoom and rapid Before/After toggling.
+
+---
+
+### Milestone 5 — Crop, Straighten & Light/Color Controls
+
+**Dependency:** Backend Milestone 2 & 4.
+
+**Deliverables**
+- **Adaptive inspector container:** Collapsible floating Liquid Glass panel on iPad (dockable left/right or collapsed to maximize canvas) and sleek detent-based Liquid Glass bottom sheet on iPhone.
+- **Crop & Straighten tool:**
+  - Interactive rule-of-thirds crop overlay with corner/edge handles, aspect ratio presets (Free, Original, 3:2, 4:3, 16:9, 1:1), 90° rotate, and tactile tick-wheel **Straighten** dial (`-45°..=+45°`) with haptic detent at `0.0°`.
+  - Auto-zooms/clamps smoothly so straightening never shows empty corners.
+- **Light & Color tool:**
+  - Precision sliders with tabular EV/numeric readouts and double-tap-to-reset for **Exposure**, **Contrast**, **Highlights**, **Shadows**, **White Balance (Temp & Tint)**, plus **Reset Adjustments**.
+  - Continuous slider drags use `photo-core` gesture transactions so one drag = one Undo step.
+- **Render parity test:** Automated XCTest comparing GPU `CIImage` preview output against `photo-core`'s reference CPU render within strict tolerance.
+
+**Exit Criteria**
+- Live slider scrubbing renders at full frame rate with zero lag, commits as a single undo entry on release, and visually matches the Rust exported JPEG.
+
+---
+
+### Milestone 6 — General Layer Stack, Blur Regions & Placed Images
+
+**Dependency:** Backend Milestone 2 & 4.
+
+**Deliverables**
+- **Blur Region tool:**
+  - Draw new blur regions directly on the photo canvas by dragging.
+  - Select any blur region by tapping it on the canvas or in the Layers panel; drag to move, drag corner/edge handles to resize, adjust **Border Radius** (rectangle → rounded rect → pill/oval) and **Blur Intensity** live on the GPU.
+- **Placed Image tool (Logos & Overlays):**
+  - Import transparent PNG (or JPEG) overlays from Files or Photos into the project's asset store.
+  - Direct canvas manipulation: move, pinch/handle resize (aspect ratio locked by default, optional unlock), two-finger or handle rotate, and **Opacity** slider.
+- **Layers panel:**
+  - Unified layer stack showing placed images and blur regions above the fixed **Source Photo** layer.
+  - Supports tap-to-select, rename, drag-to-reorder z-order, eye visibility toggle, duplicate, and swipe-to-delete.
+
+**Exit Criteria**
+- Multiple overlapping blur regions and transparent PNG logos manipulate smoothly on canvas, reorder accurately in the Layers panel, undo/redo cleanly, and export identically via `photo-core`.
+
+---
+
+### Milestone 7 — Apple Neural Engine AI Detection (Faces & License Plates)
+
+**Dependency:** Backend Milestone 7.
+
+**Deliverables**
+- **On-device ANE detection engine (`AppleNeuralDetector`):**
+  - Face detection via Apple **Vision** (`VNDetectFaceRectanglesRequest`, latest revision) running on the Apple Neural Engine.
+  - License-plate detection via a bundled lightweight **Core ML** object-detection model (`.mlmodelc` compiled at build time, `MLModelConfiguration.computeUnits = .all` targeting the Neural Engine) with Vision `VNCoreMLRequest`.
+  - Runs asynchronously off the main thread on the oriented proxy image, returning normalized bounding boxes, class labels, and confidence scores to `photo-core`.
+- **Canvas detection overlay & multi-select:**
+  - Displays crisp minimal indicators around every detected face and license plate (distinct from committed blur layers).
+  - Tap detections individually to toggle multi-select, or use quick Liquid Glass chips: **Select All Faces**, **Select All Plates**, **Clear**.
+  - Floating Liquid Glass manipulation bar while objects are selected: live preview of **Border Radius** and **Blur Intensity**, and **Apply Blur (N)** to commit editable blur layers into the stack.
+
+**Exit Criteria**
+- Detection completes in `< 150 ms` on Apple Silicon iPad/iPhone without blocking canvas pan/zoom.
+- Multi-selecting 4 faces and 2 license plates, tuning border radius & intensity, and applying creates 6 editable blur layers in one undoable action and persists cleanly in the project.
+
+---
+
+### Milestone 8 — IPTC Captions, Newsroom Export & Project Sharing
+
+**Dependency:** Backend Milestone 5 & 6.
+
+**Deliverables**
+- **Caption & Credits panel:** Clean keyboard-friendly form for **Caption**, **Byline**, and **Credit**, quick newsroom templates / recent bylines, and optional "Apply Byline & Credit to All Selects".
+- **Export screen:**
+  - Shows queued photos (current photo or Selects) and total count at top.
+  - Newsroom JPEG preset picker + editable dimensions & quality controls + destination picker (Files, Photos Library, Share Sheet).
+  - Explicit **IPTC Metadata** status badge (warning if any queued photo is missing a caption).
+  - Primary button labeled **Export 1 Photo** or **Export N Photos** with cancellable progress indicator backed by `photo-core`'s export engine.
+- **Cross-platform Project Sharing:**
+  - **Share Project** packages the `.photoproject` bundle via `photo-core` and presents `UIActivityViewController` (AirDrop to Mac, Files, external drive).
+  - Opening a `.photoproject` bundle from Files or AirDrop registers a custom UTType (`org.photoeditor.project`) and imports cleanly into the Projects list with selects, tabs, layer stacks, logos, and captions intact.
+
+**Exit Criteria**
+- Exported JPEGs contain valid UTF-8 IPTC captions/bylines/credits readable by macOS Preview, Photo Mechanic, and ExifTool.
+- A project started on iPad transfers via AirDrop to Desktop and opens with identical selects, crop, adjustments, blur layers, placed logos, and captions.
+
+---
+
+### Milestone 9 — iPadOS Pro Ergonomics, Accessibility & Hardware Validation
+
+**Deliverables**
+- **iPadOS productivity:** Hardware keyboard shortcuts (`F` Flag, `Z` 100% zoom, `\` Before/After, `⌘Z`/`⇧⌘Z` Undo/Redo, `⌘W` Close Tab, `⌘1..9` Switch Tab, `⌘E` Export), trackpad pointer hover effects (`UIPointerInteraction`), Apple Pencil precision drawing for blur regions, Stage Manager / Split View responsive resizing, and multi-window scene support.
+- **Liquid Glass & Accessibility audit:** Verify VoiceOver announcements, Dynamic Type scaling, Reduce Motion, Reduce Transparency, and Increase Contrast across iPhone & iPad in Dark and Light modes.
+- **Physical device validation:** End-to-end field-workflow pass on physical iPhone and iPad hardware (USB-C SD card import → 200-photo review & 100% focus culling → multi-tab editing → ANE face/plate detection & blur → IPTC captioning → batch JPEG export → AirDrop project handoff).
+
+**Exit Criteria**
+- Zero memory warnings or crashes during a 200-photo RAW+JPEG field test on physical iPad/iPhone.
+- All automated `PhotoEditorTests` and `cargo test --workspace` suites pass cleanly.

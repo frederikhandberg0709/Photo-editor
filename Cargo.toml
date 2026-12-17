@@ -1,0 +1,8 @@
+[workspace]
+members = ["crates/photo-core", "crates/photo-ffi", "apps/desktop"]
+default-members = ["crates/photo-core", "crates/photo-ffi"]
+resolver = "2"
+
+# Keep third-party image/RAW codecs and pixel processing fast even in dev builds.
+[profile.dev.package."*"]
+opt-level = 2

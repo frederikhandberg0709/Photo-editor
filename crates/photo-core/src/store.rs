@@ -57,6 +57,10 @@ impl ProjectStore {
         Ok(self.project_dir(project_id)?.join("sources"))
     }
 
+    pub fn assets_dir(&self, project_id: &str) -> Result<PathBuf, CoreError> {
+        Ok(self.project_dir(project_id)?.join("assets"))
+    }
+
     fn index_path(&self) -> PathBuf {
         self.data_dir.join("projects_index.json")
     }
@@ -191,6 +195,30 @@ impl ProjectStore {
         let dest = sources_dir.join(format!("{photo_id}_{safe_name}"));
         std::fs::copy(source_path, &dest)?;
         Ok(dest)
+    }
+
+    /// Copies a placed overlay asset (e.g. transparent PNG logo) into `<project_dir>/assets/`
+    /// deduplicated by content hash, returning the relative asset path (`assets/<file>`).
+    /// Never modifies the original file.
+    pub fn copy_into_project_assets(
+        &self,
+        project_id: &str,
+        source_path: &Path,
+        content_hash_prefix: &str,
+    ) -> Result<String, CoreError> {
+        let assets_dir = self.assets_dir(project_id)?;
+        std::fs::create_dir_all(&assets_dir)?;
+        let orig_name = source_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("overlay.png");
+        let safe_name = sanitize_file_name(orig_name);
+        let file_name = format!("{content_hash_prefix}_{safe_name}");
+        let dest = assets_dir.join(&file_name);
+        if !dest.is_file() {
+            std::fs::copy(source_path, &dest)?;
+        }
+        Ok(format!("assets/{file_name}"))
     }
 }
 

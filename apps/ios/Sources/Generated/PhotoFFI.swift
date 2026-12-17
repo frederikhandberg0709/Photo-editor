@@ -567,6 +567,22 @@ fileprivate struct FfiConverterFloat: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterDouble: FfiConverterPrimitive {
+    typealias FfiType = Double
+    typealias SwiftType = Double
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Double {
+        return try lift(readDouble(&buf))
+    }
+
+    public static func write(_ value: Double, into buf: inout [UInt8]) {
+        writeDouble(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterBool : FfiConverter {
     typealias FfiType = Int8
     typealias SwiftType = Bool
@@ -702,6 +718,11 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func commitGesture(photoId: String) throws  -> Bool
     
+    /**
+     * Computes safe-bounds crop & straighten geometry for a catalog photo.
+     */
+    func computeSafeCropBounds(photoId: String, geometry: CropAndStraightenDto) throws  -> SafeCropTransformDto
+    
     func createProject(name: String) throws  -> ProjectSummaryDto
     
     /**
@@ -740,6 +761,12 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func importPhotos(paths: [String], mode: ImportModeDto) throws  -> ImportReportDto
     
+    /**
+     * Validates and copies a placed-image asset (e.g. transparent PNG logo) into the active
+     * project's `assets/` folder without altering the original file.
+     */
+    func importProjectAsset(sourcePath: String) throws  -> String
+    
     func lastViewedPhotoId() throws  -> String?
     
     func listPhotos(filter: PhotoFilterDto) throws  -> [PhotoItemDto]
@@ -773,6 +800,18 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     func renameLayer(photoId: String, layerId: String, newName: String) throws  -> LayerDto
     
     func renameProject(projectId: String, newName: String) throws  -> ProjectSummaryDto
+    
+    /**
+     * Authoritatively renders a catalog photo using its persisted edit graph without holding
+     * the controller mutex during decoding or pixel compositing.
+     */
+    func renderPhoto(photoId: String, options: RenderOptionsDto) throws  -> RenderedImageDto
+    
+    /**
+     * Authoritatively renders a catalog photo using an explicit edit graph without holding
+     * the controller mutex during decoding or pixel compositing.
+     */
+    func renderPhotoWithGraph(photoId: String, editGraph: PhotoEditGraphDto, options: RenderOptionsDto) throws  -> RenderedImageDto
     
     func reorderLayer(photoId: String, layerId: String, toOverlayIndex: UInt32) throws  -> PhotoEditGraphDto
     
@@ -1095,6 +1134,20 @@ open func commitGesture(photoId: String)throws  -> Bool  {
 })
 }
     
+    /**
+     * Computes safe-bounds crop & straighten geometry for a catalog photo.
+     */
+open func computeSafeCropBounds(photoId: String, geometry: CropAndStraightenDto)throws  -> SafeCropTransformDto  {
+    return try  FfiConverterTypeSafeCropTransformDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_compute_safe_crop_bounds(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterTypeCropAndStraightenDto_lower(geometry),uniffiCallStatus
+    )
+})
+}
+    
 open func createProject(name: String)throws  -> ProjectSummaryDto  {
     return try  FfiConverterTypeProjectSummaryDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -1270,6 +1323,20 @@ open func importPhotos(paths: [String], mode: ImportModeDto)throws  -> ImportRep
 })
 }
     
+    /**
+     * Validates and copies a placed-image asset (e.g. transparent PNG logo) into the active
+     * project's `assets/` folder without altering the original file.
+     */
+open func importProjectAsset(sourcePath: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_import_project_asset(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),uniffiCallStatus
+    )
+})
+}
+    
 open func lastViewedPhotoId()throws  -> String?  {
     return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -1417,6 +1484,37 @@ open func renameProject(projectId: String, newName: String)throws  -> ProjectSum
             self.uniffiCloneHandle(),
         FfiConverterString.lower(projectId),
         FfiConverterString.lower(newName),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Authoritatively renders a catalog photo using its persisted edit graph without holding
+     * the controller mutex during decoding or pixel compositing.
+     */
+open func renderPhoto(photoId: String, options: RenderOptionsDto)throws  -> RenderedImageDto  {
+    return try  FfiConverterTypeRenderedImageDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_render_photo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterTypeRenderOptionsDto_lower(options),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Authoritatively renders a catalog photo using an explicit edit graph without holding
+     * the controller mutex during decoding or pixel compositing.
+     */
+open func renderPhotoWithGraph(photoId: String, editGraph: PhotoEditGraphDto, options: RenderOptionsDto)throws  -> RenderedImageDto  {
+    return try  FfiConverterTypeRenderedImageDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_render_photo_with_graph(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterTypePhotoEditGraphDto_lower(editGraph),
+        FfiConverterTypeRenderOptionsDto_lower(options),uniffiCallStatus
     )
 })
 }
@@ -2702,6 +2800,72 @@ public func FfiConverterTypeHistoryStateDto_lift(_ buf: RustBuffer) throws -> Hi
 }
 
 
+public struct ImageParityMetricsDto: Equatable, Hashable {
+    public var psnrDb: Double
+    public var meanDeltaE: Double
+    public var maxDeltaE: Double
+    public var maxChannelDiff: UInt8
+    public var exactMatch: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(psnrDb: Double, meanDeltaE: Double, maxDeltaE: Double, maxChannelDiff: UInt8, exactMatch: Bool) {
+        self.psnrDb = psnrDb
+        self.meanDeltaE = meanDeltaE
+        self.maxDeltaE = maxDeltaE
+        self.maxChannelDiff = maxChannelDiff
+        self.exactMatch = exactMatch
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ImageParityMetricsDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeImageParityMetricsDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ImageParityMetricsDto {
+        return
+            try ImageParityMetricsDto(
+                psnrDb: FfiConverterDouble.read(from: &buf), 
+                meanDeltaE: FfiConverterDouble.read(from: &buf), 
+                maxDeltaE: FfiConverterDouble.read(from: &buf), 
+                maxChannelDiff: FfiConverterUInt8.read(from: &buf), 
+                exactMatch: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ImageParityMetricsDto, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.psnrDb, into: &buf)
+        FfiConverterDouble.write(value.meanDeltaE, into: &buf)
+        FfiConverterDouble.write(value.maxDeltaE, into: &buf)
+        FfiConverterUInt8.write(value.maxChannelDiff, into: &buf)
+        FfiConverterBool.write(value.exactMatch, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeImageParityMetricsDto_lift(_ buf: RustBuffer) throws -> ImageParityMetricsDto {
+    return try FfiConverterTypeImageParityMetricsDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeImageParityMetricsDto_lower(_ value: ImageParityMetricsDto) -> RustBuffer {
+    return FfiConverterTypeImageParityMetricsDto.lower(value)
+}
+
+
 public struct ImportFailureDto: Equatable, Hashable {
     public var path: String
     public var reason: String
@@ -3425,6 +3589,240 @@ public func FfiConverterTypeProjectSummaryDto_lift(_ buf: RustBuffer) throws -> 
 #endif
 @Sendable public func FfiConverterTypeProjectSummaryDto_lower(_ value: ProjectSummaryDto) -> RustBuffer {
     return FfiConverterTypeProjectSummaryDto.lower(value)
+}
+
+
+public struct RenderOptionsDto: Equatable, Hashable {
+    public var pixelFormat: PixelFormatDto
+    public var maxLongEdge: UInt32?
+    public var resampleFilter: ResampleFilterDto
+    public var applyEdits: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(pixelFormat: PixelFormatDto, maxLongEdge: UInt32?, resampleFilter: ResampleFilterDto, applyEdits: Bool) {
+        self.pixelFormat = pixelFormat
+        self.maxLongEdge = maxLongEdge
+        self.resampleFilter = resampleFilter
+        self.applyEdits = applyEdits
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RenderOptionsDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRenderOptionsDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RenderOptionsDto {
+        return
+            try RenderOptionsDto(
+                pixelFormat: FfiConverterTypePixelFormatDto.read(from: &buf), 
+                maxLongEdge: FfiConverterOptionUInt32.read(from: &buf), 
+                resampleFilter: FfiConverterTypeResampleFilterDto.read(from: &buf), 
+                applyEdits: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RenderOptionsDto, into buf: inout [UInt8]) {
+        FfiConverterTypePixelFormatDto.write(value.pixelFormat, into: &buf)
+        FfiConverterOptionUInt32.write(value.maxLongEdge, into: &buf)
+        FfiConverterTypeResampleFilterDto.write(value.resampleFilter, into: &buf)
+        FfiConverterBool.write(value.applyEdits, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRenderOptionsDto_lift(_ buf: RustBuffer) throws -> RenderOptionsDto {
+    return try FfiConverterTypeRenderOptionsDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRenderOptionsDto_lower(_ value: RenderOptionsDto) -> RustBuffer {
+    return FfiConverterTypeRenderOptionsDto.lower(value)
+}
+
+
+public struct RenderedImageDto: Equatable, Hashable {
+    public var width: UInt32
+    public var height: UInt32
+    public var pixelFormat: PixelFormatDto
+    public var pixels: Data
+    public var iccProfile: Data?
+    public var appliedOverlayCount: UInt32
+    public var checksumSha256: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(width: UInt32, height: UInt32, pixelFormat: PixelFormatDto, pixels: Data, iccProfile: Data?, appliedOverlayCount: UInt32, checksumSha256: String) {
+        self.width = width
+        self.height = height
+        self.pixelFormat = pixelFormat
+        self.pixels = pixels
+        self.iccProfile = iccProfile
+        self.appliedOverlayCount = appliedOverlayCount
+        self.checksumSha256 = checksumSha256
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RenderedImageDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRenderedImageDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RenderedImageDto {
+        return
+            try RenderedImageDto(
+                width: FfiConverterUInt32.read(from: &buf), 
+                height: FfiConverterUInt32.read(from: &buf), 
+                pixelFormat: FfiConverterTypePixelFormatDto.read(from: &buf), 
+                pixels: FfiConverterData.read(from: &buf), 
+                iccProfile: FfiConverterOptionData.read(from: &buf), 
+                appliedOverlayCount: FfiConverterUInt32.read(from: &buf), 
+                checksumSha256: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RenderedImageDto, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.width, into: &buf)
+        FfiConverterUInt32.write(value.height, into: &buf)
+        FfiConverterTypePixelFormatDto.write(value.pixelFormat, into: &buf)
+        FfiConverterData.write(value.pixels, into: &buf)
+        FfiConverterOptionData.write(value.iccProfile, into: &buf)
+        FfiConverterUInt32.write(value.appliedOverlayCount, into: &buf)
+        FfiConverterString.write(value.checksumSha256, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRenderedImageDto_lift(_ buf: RustBuffer) throws -> RenderedImageDto {
+    return try FfiConverterTypeRenderedImageDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRenderedImageDto_lower(_ value: RenderedImageDto) -> RustBuffer {
+    return FfiConverterTypeRenderedImageDto.lower(value)
+}
+
+
+public struct SafeCropTransformDto: Equatable, Hashable {
+    public var sourceWidth: UInt32
+    public var sourceHeight: UInt32
+    public var quarterTurnedWidth: UInt32
+    public var quarterTurnedHeight: UInt32
+    public var outputWidth: UInt32
+    public var outputHeight: UInt32
+    public var centerX: Float
+    public var centerY: Float
+    public var cropWidth: Float
+    public var cropHeight: Float
+    public var inscribedScale: Float
+    public var straightenDeg: Float
+    public var quarterTurns: UInt8
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(sourceWidth: UInt32, sourceHeight: UInt32, quarterTurnedWidth: UInt32, quarterTurnedHeight: UInt32, outputWidth: UInt32, outputHeight: UInt32, centerX: Float, centerY: Float, cropWidth: Float, cropHeight: Float, inscribedScale: Float, straightenDeg: Float, quarterTurns: UInt8) {
+        self.sourceWidth = sourceWidth
+        self.sourceHeight = sourceHeight
+        self.quarterTurnedWidth = quarterTurnedWidth
+        self.quarterTurnedHeight = quarterTurnedHeight
+        self.outputWidth = outputWidth
+        self.outputHeight = outputHeight
+        self.centerX = centerX
+        self.centerY = centerY
+        self.cropWidth = cropWidth
+        self.cropHeight = cropHeight
+        self.inscribedScale = inscribedScale
+        self.straightenDeg = straightenDeg
+        self.quarterTurns = quarterTurns
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SafeCropTransformDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSafeCropTransformDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SafeCropTransformDto {
+        return
+            try SafeCropTransformDto(
+                sourceWidth: FfiConverterUInt32.read(from: &buf), 
+                sourceHeight: FfiConverterUInt32.read(from: &buf), 
+                quarterTurnedWidth: FfiConverterUInt32.read(from: &buf), 
+                quarterTurnedHeight: FfiConverterUInt32.read(from: &buf), 
+                outputWidth: FfiConverterUInt32.read(from: &buf), 
+                outputHeight: FfiConverterUInt32.read(from: &buf), 
+                centerX: FfiConverterFloat.read(from: &buf), 
+                centerY: FfiConverterFloat.read(from: &buf), 
+                cropWidth: FfiConverterFloat.read(from: &buf), 
+                cropHeight: FfiConverterFloat.read(from: &buf), 
+                inscribedScale: FfiConverterFloat.read(from: &buf), 
+                straightenDeg: FfiConverterFloat.read(from: &buf), 
+                quarterTurns: FfiConverterUInt8.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SafeCropTransformDto, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.sourceWidth, into: &buf)
+        FfiConverterUInt32.write(value.sourceHeight, into: &buf)
+        FfiConverterUInt32.write(value.quarterTurnedWidth, into: &buf)
+        FfiConverterUInt32.write(value.quarterTurnedHeight, into: &buf)
+        FfiConverterUInt32.write(value.outputWidth, into: &buf)
+        FfiConverterUInt32.write(value.outputHeight, into: &buf)
+        FfiConverterFloat.write(value.centerX, into: &buf)
+        FfiConverterFloat.write(value.centerY, into: &buf)
+        FfiConverterFloat.write(value.cropWidth, into: &buf)
+        FfiConverterFloat.write(value.cropHeight, into: &buf)
+        FfiConverterFloat.write(value.inscribedScale, into: &buf)
+        FfiConverterFloat.write(value.straightenDeg, into: &buf)
+        FfiConverterUInt8.write(value.quarterTurns, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSafeCropTransformDto_lift(_ buf: RustBuffer) throws -> SafeCropTransformDto {
+    return try FfiConverterTypeSafeCropTransformDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSafeCropTransformDto_lower(_ value: SafeCropTransformDto) -> RustBuffer {
+    return FfiConverterTypeSafeCropTransformDto.lower(value)
 }
 
 
@@ -4756,6 +5154,79 @@ public func FfiConverterTypePixelFormatDto_lift(_ buf: RustBuffer) throws -> Pix
 
 
 
+public enum ResampleFilterDto: Equatable, Hashable {
+    
+    case lanczos3
+    case catmullRom
+    case bilinear
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ResampleFilterDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeResampleFilterDto: FfiConverterRustBuffer {
+    typealias SwiftType = ResampleFilterDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ResampleFilterDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .lanczos3
+        
+        case 2: return .catmullRom
+        
+        case 3: return .bilinear
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ResampleFilterDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .lanczos3:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .catmullRom:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .bilinear:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResampleFilterDto_lift(_ buf: RustBuffer) throws -> ResampleFilterDto {
+    return try FfiConverterTypeResampleFilterDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeResampleFilterDto_lower(_ value: ResampleFilterDto) -> RustBuffer {
+    return FfiConverterTypeResampleFilterDto.lower(value)
+}
+
+
+
+
 public enum ResizeAnchorDto: Equatable, Hashable {
     
     case center
@@ -5382,6 +5853,36 @@ fileprivate struct FfiConverterSequenceTypeTabItemDto: FfiConverterRustBuffer {
     }
 }
 /**
+ * Compares two identically-sized rendered buffers (e.g. Metal/Core Image live preview vs.
+ * `photo-core` authoritative CPU render) and returns PSNR (dB) and CIE76 Lab ΔE metrics.
+ */
+public func compareImageBuffers(width: UInt32, height: UInt32, pixelFormat: PixelFormatDto, pixelsA: Data, pixelsB: Data)throws  -> ImageParityMetricsDto  {
+    return try  FfiConverterTypeImageParityMetricsDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_func_compare_image_buffers(
+        FfiConverterUInt32.lower(width),
+        FfiConverterUInt32.lower(height),
+        FfiConverterTypePixelFormatDto_lower(pixelFormat),
+        FfiConverterData.lower(pixelsA),
+        FfiConverterData.lower(pixelsB),uniffiCallStatus
+    )
+})
+}
+/**
+ * Computes exact safe-bounds crop & straighten geometry so hardware preview viewports match
+ * `photo-core`'s authoritative crop framing with zero empty black triangles.
+ */
+public func computeSafeCropTransform(sourceWidth: UInt32, sourceHeight: UInt32, geometry: CropAndStraightenDto) -> SafeCropTransformDto  {
+    return try!  FfiConverterTypeSafeCropTransformDto_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_func_compute_safe_crop_transform(
+        FfiConverterUInt32.lower(sourceWidth),
+        FfiConverterUInt32.lower(sourceHeight),
+        FfiConverterTypeCropAndStraightenDto_lower(geometry),uniffiCallStatus
+    )
+})
+}
+/**
  * Returns the semantic version of the shared Rust `photo-core` engine.
  */
 public func photoCoreVersion() -> String  {
@@ -5406,6 +5907,12 @@ private let initializationResult: InitializationResult = {
     let scaffolding_contract_version = ffi_photo_ffi_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
+    }
+    if (uniffi_photo_ffi_checksum_func_compare_image_buffers() != 31461) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_func_compute_safe_crop_transform() != 6543) {
+        return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_func_photo_core_version() != 47852) {
         return InitializationResult.apiChecksumMismatch
@@ -5473,6 +5980,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_commit_gesture() != 9219) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_compute_safe_crop_bounds() != 60206) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_create_project() != 11389) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5521,6 +6031,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_import_photos() != 40200) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_import_project_asset() != 49668) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_last_viewed_photo_id() != 49987) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5561,6 +6074,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_rename_project() != 51606) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_render_photo() != 33238) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_render_photo_with_graph() != 36008) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_reorder_layer() != 30160) {

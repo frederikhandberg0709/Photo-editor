@@ -16,8 +16,12 @@ use crate::metadata::{classify_photo_format, inspect_photo_file};
 use crate::model::{
     AspectRatioLock, BlurRegionLayer, CatalogCounts, CropAndStraighten, ExportPreset,
     ImportFailure, ImportMode, ImportReport, IptcMetadata, Layer, LightAndColor, PhotoAdjustments,
-    PhotoFilter, PhotoItem, PlacedImageLayer, ProjectManifest, ProjectSummary, TabItem,
-    TabViewState, WorkspaceSummary,
+    PhotoFilter, PhotoFormat, PhotoItem, PlacedImageLayer, ProjectManifest, ProjectSummary,
+    TabItem, TabViewState, WorkspaceSummary,
+};
+use crate::render::{
+    compute_safe_crop_transform, render_decoded_image, render_linear_image, sha256_hex,
+    FileOverlayAssetProvider, OverlayImage, RenderOptions, RenderedImage, SafeCropTransform,
 };
 use crate::store::{sort_index_entries, ProjectIndexEntry, ProjectStore};
 use crate::worker::{
@@ -1986,6 +1990,128 @@ impl AppController {
         self.worker.stats()
     }
 
+    // -------------------------------------------------------------------------
+    // Authoritative Rendering & Layer Compositing (Milestone 4)
+    // -------------------------------------------------------------------------
+
+    /// Returns the on-disk directory of the currently open project, if persisted to disk.
+    pub fn active_project_dir(&self) -> Result<Option<PathBuf>, CoreError> {
+        let manifest = self
+            .active_project
+            .as_ref()
+            .ok_or(CoreError::NoActiveProject)?;
+        if self.store.data_dir().as_os_str().is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(self.store.project_dir(&manifest.id)?))
+    }
+
+    /// Validates and copies a placed-image asset (e.g. transparent PNG logo) into the active
+    /// project's `assets/` directory (deduplicated by content hash) without altering the original.
+    /// Returns the portable relative asset path (`assets/<hash>_<name>`).
+    pub fn import_project_asset(
+        &mut self,
+        source_path: impl AsRef<Path>,
+    ) -> Result<String, CoreError> {
+        let project_id = self
+            .active_project
+            .as_ref()
+            .ok_or(CoreError::NoActiveProject)?
+            .id
+            .clone();
+        let path = source_path.as_ref();
+        if !path.is_file() {
+            return Err(CoreError::NotFound(format!(
+                "overlay asset file not found: {}",
+                path.display()
+            )));
+        }
+        let bytes = std::fs::read(path)?;
+        // Verify the overlay asset decodes cleanly (PNG/JPEG/TIFF).
+        let _ = OverlayImage::from_encoded_bytes(&bytes)?;
+        let hash_prefix = &sha256_hex(&bytes)[..16];
+        self.store
+            .copy_into_project_assets(&project_id, path, hash_prefix)
+    }
+
+    /// Computes exact safe-bounds crop & straighten geometry for a catalog photo so frontends
+    /// match `photo-core`'s authoritative crop framing with zero black triangles.
+    pub fn compute_safe_crop_bounds(
+        &self,
+        photo_id: &str,
+        geometry: CropAndStraighten,
+    ) -> Result<SafeCropTransform, CoreError> {
+        let manifest = self
+            .active_project
+            .as_ref()
+            .ok_or(CoreError::NoActiveProject)?;
+        let photo = manifest
+            .photos
+            .iter()
+            .find(|p| p.id == photo_id)
+            .ok_or_else(|| CoreError::NotFound(format!("photo not found: {photo_id}")))?;
+        let (w, h) = if photo.width > 0 && photo.height > 0 {
+            (photo.width, photo.height)
+        } else {
+            let decoded = DefaultImageDecoder::new().decode_file(
+                Path::new(&photo.source_path),
+                &DecodeOptions::full_quality(PixelFormat::Rgb8),
+            )?;
+            (decoded.original_width, decoded.original_height)
+        };
+        Ok(compute_safe_crop_transform(w, h, geometry))
+    }
+
+    /// Resolves `(source_path, format, edit_graph, project_dir)` for a catalog photo so callers
+    /// (such as `photo-ffi`) can run heavy rendering without holding controller locks.
+    pub fn resolve_render_inputs(
+        &self,
+        photo_id: &str,
+    ) -> Result<(PathBuf, PhotoFormat, PhotoEditGraph, Option<PathBuf>), CoreError> {
+        let manifest = self
+            .active_project
+            .as_ref()
+            .ok_or(CoreError::NoActiveProject)?;
+        let photo = manifest
+            .photos
+            .iter()
+            .find(|p| p.id == photo_id)
+            .ok_or_else(|| CoreError::NotFound(format!("photo not found: {photo_id}")))?;
+        let graph = manifest
+            .photo_edits
+            .get(photo_id)
+            .cloned()
+            .unwrap_or_else(PhotoEditGraph::new);
+        let project_dir = if self.store.data_dir().as_os_str().is_empty() {
+            None
+        } else {
+            Some(self.store.project_dir(&manifest.id)?)
+        };
+        Ok((PathBuf::from(&photo.source_path), photo.format, graph, project_dir))
+    }
+
+    /// Authoritatively renders a catalog photo using its persisted non-destructive edit graph.
+    pub fn render_photo(
+        &self,
+        photo_id: &str,
+        options: &RenderOptions,
+    ) -> Result<RenderedImage, CoreError> {
+        let (source_path, format, graph, project_dir) = self.resolve_render_inputs(photo_id)?;
+        render_source_photo_file(&source_path, format, &graph, project_dir, options)
+    }
+
+    /// Authoritatively renders a catalog photo using an explicit `PhotoEditGraph` (e.g. Before/After
+    /// comparison or live preview).
+    pub fn render_photo_with_graph(
+        &self,
+        photo_id: &str,
+        edit_graph: &PhotoEditGraph,
+        options: &RenderOptions,
+    ) -> Result<RenderedImage, CoreError> {
+        let (source_path, format, _, project_dir) = self.resolve_render_inputs(photo_id)?;
+        render_source_photo_file(&source_path, format, edit_graph, project_dir, options)
+    }
+
     fn upsert_index_entry(
         &mut self,
         summary: ProjectSummary,
@@ -2016,6 +2142,34 @@ impl AppController {
             .map(|e| e.summary.clone())
             .collect();
     }
+}
+
+/// Authoritatively decodes `source_path` and renders it through `edit_graph`.
+///
+/// Designed to run completely outside `AppController` locks (e.g. from `photo-ffi` or export
+/// worker threads). For camera RAW files, prefers linear floating-point demosaicing when
+/// `apply_edits` is enabled so HDR highlight recovery preserves full linear headroom.
+pub fn render_source_photo_file(
+    source_path: &Path,
+    format: PhotoFormat,
+    edit_graph: &PhotoEditGraph,
+    project_dir: Option<PathBuf>,
+    options: &RenderOptions,
+) -> Result<RenderedImage, CoreError> {
+    let provider = FileOverlayAssetProvider::new(project_dir);
+    let decoder = DefaultImageDecoder::new();
+
+    if format == PhotoFormat::Raw && options.apply_edits {
+        if let Ok(linear) = decoder.decode_linear_raw_file(source_path) {
+            return render_linear_image(&linear, edit_graph, options, Some(&provider));
+        }
+    }
+
+    let decoded = decoder.decode_file(
+        source_path,
+        &DecodeOptions::full_quality(options.pixel_format),
+    )?;
+    render_decoded_image(&decoded, edit_graph, options, Some(&provider))
 }
 
 fn ensure_photo_exists(manifest: &ProjectManifest, photo_id: &str) -> Result<(), CoreError> {

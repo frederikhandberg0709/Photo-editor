@@ -2,13 +2,16 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use photo_core::{
+    compare_image_buffers as core_compare_image_buffers,
+    compute_safe_crop_transform as core_compute_safe_crop_transform, render_source_photo_file,
     AppController, AspectRatioLock, BeforeAfterSnapshot, BlurRegionLayer, CacheConfig, CacheStats,
     CachedImageInfo, CatalogCounts, ControllerRevisions, CoreError, CropAndStraighten, DecodeEvent,
     DecodeJobStatus, DecodeMode, DecodeOptions, DecodePriority, DecodeQueueStats, DecodedImage,
     DefaultImageDecoder, EditTool, ExportPreset, GestureUpdate, HistoryState, ImageDecoder,
-    ImageTier, ImportFailure, ImportMode, ImportReport, IptcMetadata, Layer, LayerKind,
-    LightAndColor, NormalizedRect, PhotoAdjustments, PhotoEditGraph, PhotoFilter, PhotoFormat,
-    PhotoItem, PixelFormat, PlacedImageLayer, ProjectSummary, ResizeAnchor, TabItem, TabViewState,
+    ImageParityMetrics, ImageTier, ImportFailure, ImportMode, ImportReport, IptcMetadata, Layer,
+    LayerKind, LightAndColor, NormalizedRect, PhotoAdjustments, PhotoEditGraph, PhotoFilter,
+    PhotoFormat, PhotoItem, PixelFormat, PlacedImageLayer, ProjectSummary, RenderOptions,
+    RenderedImage, ResampleFilter, ResizeAnchor, SafeCropTransform, TabItem, TabViewState,
     WorkspaceSummary,
 };
 
@@ -664,6 +667,16 @@ impl From<LayerKind> for LayerKindDto {
     }
 }
 
+impl From<LayerKindDto> for LayerKind {
+    fn from(value: LayerKindDto) -> Self {
+        match value {
+            LayerKindDto::SourcePhoto { adjustments } => Self::SourcePhoto(adjustments.into()),
+            LayerKindDto::BlurRegion { blur } => Self::BlurRegion(blur.into()),
+            LayerKindDto::PlacedImage { placed } => Self::PlacedImage(placed.into()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct LayerDto {
     pub id: String,
@@ -674,6 +687,17 @@ pub struct LayerDto {
 
 impl From<Layer> for LayerDto {
     fn from(value: Layer) -> Self {
+        Self {
+            id: value.id,
+            name: value.name,
+            visible: value.visible,
+            kind: value.kind.into(),
+        }
+    }
+}
+
+impl From<LayerDto> for Layer {
+    fn from(value: LayerDto) -> Self {
         Self {
             id: value.id,
             name: value.name,
@@ -695,6 +719,16 @@ impl From<PhotoEditGraph> for PhotoEditGraphDto {
             schema_version: value.schema_version,
             layers: value.layers.into_iter().map(Into::into).collect(),
         }
+    }
+}
+
+impl From<PhotoEditGraphDto> for PhotoEditGraph {
+    fn from(value: PhotoEditGraphDto) -> Self {
+        Self {
+            schema_version: value.schema_version,
+            layers: value.layers.into_iter().map(Into::into).collect(),
+        }
+        .sanitized()
     }
 }
 
@@ -1129,6 +1163,171 @@ impl From<DecodeQueueStats> for DecodeQueueStatsDto {
             worker_threads: value.worker_threads,
         }
     }
+}
+
+// -----------------------------------------------------------------------------
+// Authoritative Rendering & Layer Compositing DTOs (Milestone 4)
+// -----------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ResampleFilterDto {
+    Lanczos3,
+    CatmullRom,
+    Bilinear,
+}
+
+impl From<ResampleFilterDto> for ResampleFilter {
+    fn from(value: ResampleFilterDto) -> Self {
+        match value {
+            ResampleFilterDto::Lanczos3 => Self::Lanczos3,
+            ResampleFilterDto::CatmullRom => Self::CatmullRom,
+            ResampleFilterDto::Bilinear => Self::Bilinear,
+        }
+    }
+}
+
+impl From<ResampleFilter> for ResampleFilterDto {
+    fn from(value: ResampleFilter) -> Self {
+        match value {
+            ResampleFilter::Lanczos3 => Self::Lanczos3,
+            ResampleFilter::CatmullRom => Self::CatmullRom,
+            ResampleFilter::Bilinear => Self::Bilinear,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct RenderOptionsDto {
+    pub pixel_format: PixelFormatDto,
+    pub max_long_edge: Option<u32>,
+    pub resample_filter: ResampleFilterDto,
+    pub apply_edits: bool,
+}
+
+impl From<RenderOptionsDto> for RenderOptions {
+    fn from(value: RenderOptionsDto) -> Self {
+        Self {
+            pixel_format: value.pixel_format.into(),
+            max_long_edge: value.max_long_edge,
+            resample_filter: value.resample_filter.into(),
+            apply_edits: value.apply_edits,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RenderedImageDto {
+    pub width: u32,
+    pub height: u32,
+    pub pixel_format: PixelFormatDto,
+    pub pixels: Vec<u8>,
+    pub icc_profile: Option<Vec<u8>>,
+    pub applied_overlay_count: u32,
+    pub checksum_sha256: String,
+}
+
+impl From<RenderedImage> for RenderedImageDto {
+    fn from(value: RenderedImage) -> Self {
+        let checksum_sha256 = value.sha256_hex();
+        Self {
+            width: value.width,
+            height: value.height,
+            pixel_format: value.pixel_format.into(),
+            pixels: value.pixels,
+            icc_profile: value.icc_profile,
+            applied_overlay_count: value.applied_overlay_count,
+            checksum_sha256,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct SafeCropTransformDto {
+    pub source_width: u32,
+    pub source_height: u32,
+    pub quarter_turned_width: u32,
+    pub quarter_turned_height: u32,
+    pub output_width: u32,
+    pub output_height: u32,
+    pub center_x: f32,
+    pub center_y: f32,
+    pub crop_width: f32,
+    pub crop_height: f32,
+    pub inscribed_scale: f32,
+    pub straighten_deg: f32,
+    pub quarter_turns: u8,
+}
+
+impl From<SafeCropTransform> for SafeCropTransformDto {
+    fn from(value: SafeCropTransform) -> Self {
+        Self {
+            source_width: value.source_width,
+            source_height: value.source_height,
+            quarter_turned_width: value.quarter_turned_width,
+            quarter_turned_height: value.quarter_turned_height,
+            output_width: value.output_width,
+            output_height: value.output_height,
+            center_x: value.center_x,
+            center_y: value.center_y,
+            crop_width: value.crop_width,
+            crop_height: value.crop_height,
+            inscribed_scale: value.inscribed_scale,
+            straighten_deg: value.straighten_deg,
+            quarter_turns: value.quarter_turns,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct ImageParityMetricsDto {
+    pub psnr_db: f64,
+    pub mean_delta_e: f64,
+    pub max_delta_e: f64,
+    pub max_channel_diff: u8,
+    pub exact_match: bool,
+}
+
+impl From<ImageParityMetrics> for ImageParityMetricsDto {
+    fn from(value: ImageParityMetrics) -> Self {
+        Self {
+            psnr_db: value.psnr_db,
+            mean_delta_e: value.mean_delta_e,
+            max_delta_e: value.max_delta_e,
+            max_channel_diff: value.max_channel_diff,
+            exact_match: value.exact_match,
+        }
+    }
+}
+
+/// Computes exact safe-bounds crop & straighten geometry so hardware preview viewports match
+/// `photo-core`'s authoritative crop framing with zero empty black triangles.
+#[uniffi::export]
+pub fn compute_safe_crop_transform(
+    source_width: u32,
+    source_height: u32,
+    geometry: CropAndStraightenDto,
+) -> SafeCropTransformDto {
+    core_compute_safe_crop_transform(source_width, source_height, geometry.into()).into()
+}
+
+/// Compares two identically-sized rendered buffers (e.g. Metal/Core Image live preview vs.
+/// `photo-core` authoritative CPU render) and returns PSNR (dB) and CIE76 Lab ΔE metrics.
+#[uniffi::export]
+pub fn compare_image_buffers(
+    width: u32,
+    height: u32,
+    pixel_format: PixelFormatDto,
+    pixels_a: Vec<u8>,
+    pixels_b: Vec<u8>,
+) -> Result<ImageParityMetricsDto, PhotoFfiError> {
+    Ok(core_compare_image_buffers(
+        width,
+        height,
+        pixel_format.into(),
+        &pixels_a,
+        &pixels_b,
+    )?
+    .into())
 }
 
 /// Thread-safe UniFFI facade over `photo_core::AppController`.
@@ -1812,6 +2011,73 @@ impl PhotoController {
         let worker = self.lock()?.decode_worker();
         Ok(worker.stats().into())
     }
+
+    // -------------------------------------------------------------------------
+    // Authoritative Rendering & Layer Compositing (Milestone 4)
+    // -------------------------------------------------------------------------
+
+    /// Validates and copies a placed-image asset (e.g. transparent PNG logo) into the active
+    /// project's `assets/` folder without altering the original file.
+    pub fn import_project_asset(&self, source_path: String) -> Result<String, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.import_project_asset(&source_path)?)
+    }
+
+    /// Computes safe-bounds crop & straighten geometry for a catalog photo.
+    pub fn compute_safe_crop_bounds(
+        &self,
+        photo_id: String,
+        geometry: CropAndStraightenDto,
+    ) -> Result<SafeCropTransformDto, PhotoFfiError> {
+        let guard = self.lock()?;
+        Ok(guard
+            .compute_safe_crop_bounds(&photo_id, geometry.into())?
+            .into())
+    }
+
+    /// Authoritatively renders a catalog photo using its persisted edit graph without holding
+    /// the controller mutex during decoding or pixel compositing.
+    pub fn render_photo(
+        &self,
+        photo_id: String,
+        options: RenderOptionsDto,
+    ) -> Result<RenderedImageDto, PhotoFfiError> {
+        let (source_path, format, graph, project_dir) = {
+            let guard = self.lock()?;
+            guard.resolve_render_inputs(&photo_id)?
+        };
+        let rendered = render_source_photo_file(
+            &source_path,
+            format,
+            &graph,
+            project_dir,
+            &options.into(),
+        )?;
+        Ok(rendered.into())
+    }
+
+    /// Authoritatively renders a catalog photo using an explicit edit graph without holding
+    /// the controller mutex during decoding or pixel compositing.
+    pub fn render_photo_with_graph(
+        &self,
+        photo_id: String,
+        edit_graph: PhotoEditGraphDto,
+        options: RenderOptionsDto,
+    ) -> Result<RenderedImageDto, PhotoFfiError> {
+        let (source_path, format, _, project_dir) = {
+            let guard = self.lock()?;
+            guard.resolve_render_inputs(&photo_id)?
+        };
+        let core_graph: PhotoEditGraph = edit_graph.into();
+        let rendered = render_source_photo_file(
+            &source_path,
+            format,
+            &core_graph,
+            project_dir,
+            &options.into(),
+        )?;
+        Ok(rendered.into())
+    }
 }
 
 impl PhotoController {
@@ -2152,5 +2418,227 @@ mod tests {
         assert_eq!(qstats.queued, 0);
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn ffi_milestone4_authoritative_render_crop_blur_logo_and_parity() {
+        let root = std::env::temp_dir().join(format!("photo-ffi-m4-{}", uuid::Uuid::new_v4()));
+        let data_dir = root.join("data");
+        let src_dir = root.join("src");
+        std::fs::create_dir_all(&src_dir).unwrap();
+
+        // Create a 240x160 checkerboard + color-ramp JPEG fixture.
+        let (w, h) = (240u32, 160u32);
+        let mut pixels = vec![0u8; (w * h * 3) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                let idx = ((y * w + x) * 3) as usize;
+                let check = if ((x / 8) + (y / 8)) % 2 == 0 { 220 } else { 40 };
+                pixels[idx] = check;
+                pixels[idx + 1] = ((x * 255) / w) as u8;
+                pixels[idx + 2] = ((y * 255) / h) as u8;
+            }
+        }
+        let encoded_jpg = DecodedImage {
+            width: w,
+            height: h,
+            pixel_format: PixelFormat::Rgb8,
+            pixels,
+            original_width: w,
+            original_height: h,
+            exif_orientation: 1,
+            icc_profile: None,
+            used_embedded_preview: false,
+        }
+        .encode_jpeg(92)
+        .unwrap();
+        let photo_path = src_dir.join("ENG_M4.JPG");
+        std::fs::write(&photo_path, &encoded_jpg).unwrap();
+
+        // Create a real transparent PNG logo (minimal 1x1 or 4x4 via photo_core's image encoder?
+        // Actually we can write a valid tiny RGBA PNG using raw PNG chunks — or build an uncompressed
+        // 2x2 RGBA PNG with opaque red top row and transparent bottom row!).
+        let png_bytes = build_minimal_rgba_png_2x2();
+        let logo_path = src_dir.join("station_logo.png");
+        std::fs::write(&logo_path, &png_bytes).unwrap();
+
+        let ctrl = PhotoController::new(data_dir.to_string_lossy().into_owned()).unwrap();
+        ctrl.create_project("FFI M4 Render".to_string()).unwrap();
+        let report = ctrl
+            .import_photos(
+                vec![photo_path.to_string_lossy().into_owned()],
+                ImportModeDto::ReferenceInPlace,
+            )
+            .unwrap();
+        let photo_id = report.imported[0].id.clone();
+
+        // Import transparent PNG logo into project assets without modifying original.
+        let asset_rel = ctrl
+            .import_project_asset(logo_path.to_string_lossy().into_owned())
+            .unwrap();
+        assert!(asset_rel.starts_with("assets/"));
+        assert_eq!(std::fs::read(&logo_path).unwrap(), png_bytes);
+
+        // Apply Light & Color, Crop & Straighten, Blur Region, and Placed Logo over FFI.
+        ctrl.update_light_and_color(
+            photo_id.clone(),
+            LightAndColorDto {
+                exposure_ev: 0.4,
+                contrast: 0.25,
+                highlights: -0.3,
+                shadows: 0.35,
+                temperature: 0.2,
+                tint: -0.1,
+            },
+        )
+        .unwrap();
+        let geom = CropAndStraightenDto {
+            crop: NormalizedRectDto {
+                x: 0.05,
+                y: 0.05,
+                width: 0.9,
+                height: 0.9,
+            },
+            straighten_deg: 6.0,
+            quarter_turns: 0,
+            aspect_ratio_lock: None,
+        };
+        ctrl.update_crop_and_straighten(photo_id.clone(), geom)
+            .unwrap();
+        ctrl.add_blur_region(
+            photo_id.clone(),
+            Some("Face".to_string()),
+            BlurRegionLayerDto {
+                bounds: NormalizedRectDto {
+                    x: 0.2,
+                    y: 0.2,
+                    width: 0.3,
+                    height: 0.3,
+                },
+                border_radius: 1.0,
+                intensity: 0.75,
+                rotation_deg: 10.0,
+                source_detection_id: None,
+            },
+        )
+        .unwrap();
+        ctrl.add_placed_image(
+            photo_id.clone(),
+            Some("Logo".to_string()),
+            PlacedImageLayerDto {
+                asset_path: asset_rel,
+                bounds: NormalizedRectDto {
+                    x: 0.7,
+                    y: 0.75,
+                    width: 0.2,
+                    height: 0.15,
+                },
+                rotation_deg: 0.0,
+                opacity: 0.9,
+                aspect_locked: true,
+            },
+        )
+        .unwrap();
+
+        let safe = ctrl
+            .compute_safe_crop_bounds(photo_id.clone(), geom)
+            .unwrap();
+        let safe_standalone = compute_safe_crop_transform(w, h, geom);
+        assert_eq!(safe, safe_standalone);
+
+        let opts = RenderOptionsDto {
+            pixel_format: PixelFormatDto::Rgba8,
+            max_long_edge: None,
+            resample_filter: ResampleFilterDto::Lanczos3,
+            apply_edits: true,
+        };
+        let render1 = ctrl.render_photo(photo_id.clone(), opts).unwrap();
+        let render2 = ctrl.render_photo(photo_id.clone(), opts).unwrap();
+        assert_eq!((render1.width, render1.height), (safe.output_width, safe.output_height));
+        assert_eq!(render1.applied_overlay_count, 2);
+        assert_eq!(render1.checksum_sha256, render2.checksum_sha256);
+
+        let parity = compare_image_buffers(
+            render1.width,
+            render1.height,
+            PixelFormatDto::Rgba8,
+            render1.pixels.clone(),
+            render2.pixels,
+        )
+        .unwrap();
+        assert!(parity.exact_match);
+        assert!(parity.psnr_db.is_infinite());
+        assert_eq!(parity.mean_delta_e, 0.0);
+
+        // Rendering with apply_edits=false yields the unedited source dimensions.
+        let before = ctrl
+            .render_photo(
+                photo_id,
+                RenderOptionsDto {
+                    pixel_format: PixelFormatDto::Rgb8,
+                    max_long_edge: None,
+                    resample_filter: ResampleFilterDto::Lanczos3,
+                    apply_edits: false,
+                },
+            )
+            .unwrap();
+        assert_eq!((before.width, before.height), (w, h));
+        assert_eq!(before.applied_overlay_count, 0);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn build_minimal_rgba_png_2x2() -> Vec<u8> {
+        // Minimal valid 2x2 8-bit RGBA PNG (uncompressed zlib stored block):
+        // Row 0: opaque red, opaque green; Row 1: semi-transparent blue, fully transparent.
+        fn crc32(data: &[u8]) -> u32 {
+            let mut crc = 0xFFFF_FFFFu32;
+            for &b in data {
+                crc ^= b as u32;
+                for _ in 0..8 {
+                    let mask = (crc & 1).wrapping_neg();
+                    crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+                }
+            }
+            !crc
+        }
+        fn adler32(data: &[u8]) -> u32 {
+            let (mut a, mut b) = (1u32, 0u32);
+            for &byte in data {
+                a = (a + byte as u32) % 65521;
+                b = (b + a) % 65521;
+            }
+            (b << 16) | a
+        }
+        fn push_chunk(out: &mut Vec<u8>, tag: &[u8; 4], payload: &[u8]) {
+            out.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+            out.extend_from_slice(tag);
+            out.extend_from_slice(payload);
+            let mut crc_in = Vec::with_capacity(4 + payload.len());
+            crc_in.extend_from_slice(tag);
+            crc_in.extend_from_slice(payload);
+            out.extend_from_slice(&crc32(&crc_in).to_be_bytes());
+        }
+
+        let mut png = vec![137, 80, 78, 71, 13, 10, 26, 10];
+        let mut ihdr = Vec::new();
+        ihdr.extend_from_slice(&2u32.to_be_bytes()); // width
+        ihdr.extend_from_slice(&2u32.to_be_bytes()); // height
+        ihdr.extend_from_slice(&[8, 6, 0, 0, 0]); // 8-bit RGBA
+        push_chunk(&mut png, b"IHDR", &ihdr);
+
+        let raw_scanlines: [u8; 18] = [
+            0, 255, 0, 0, 255, 0, 255, 0, 255, // row 0 (filter=0)
+            0, 0, 0, 255, 128, 0, 0, 0, 0, // row 1 (filter=0)
+        ];
+        let mut zlib = vec![0x78, 0x01, 0x01]; // zlib header + final stored block
+        let len = raw_scanlines.len() as u16;
+        zlib.extend_from_slice(&len.to_le_bytes());
+        zlib.extend_from_slice(&(!len).to_le_bytes());
+        zlib.extend_from_slice(&raw_scanlines);
+        zlib.extend_from_slice(&adler32(&raw_scanlines).to_be_bytes());
+        push_chunk(&mut png, b"IDAT", &zlib);
+        push_chunk(&mut png, b"IEND", &[]);
+        png
     }
 }

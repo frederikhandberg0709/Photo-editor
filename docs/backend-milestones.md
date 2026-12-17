@@ -25,7 +25,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 | 1 | Project Store, Catalog, Review & Tabs | ✅ | Project CRUD, photo import indexing, All/Selects filtering, multi-photo tab state |
 | 2 | Non-Destructive Edit Graph, Layer Stack & Undo | ✅ | Source adjustments, Crop/Straighten, Blur regions, Placed images, layer reorder/visibility, transactional undo/redo |
 | 3 | RAW & JPEG Decoding, Proxy & Thumbnail Pipeline | ✅ | Fast EXIF orientation, JPEG + RAW decoding, disk/memory thumbnail & preview proxy cache |
-| 4 | Authoritative Rendering & Blur/Overlay Compositing | ⬜ | Deterministic light/color math, crop/straighten resampling, rounded blur regions with configurable radius/intensity, PNG logo alpha compositing |
+| 4 | Authoritative Rendering & Blur/Overlay Compositing | ✅ | Deterministic light/color math, crop/straighten resampling, rounded blur regions with configurable radius/intensity, PNG logo alpha compositing |
 | 5 | IPTC Metadata & Newsroom JPEG Export | ⬜ | Caption, byline, credit editing; IPTC/XMP embedding in exported JPEGs; newsroom presets; single & batch export with progress/cancellation |
 | 6 | Cross-Platform Project Sharing & Portable Bundles | ⬜ | Self-contained `.photoproject` package export/import carrying source photos, placed assets, layer stacks, selects, and captions |
 | 7 | AI Detection Contract & Batch Blur Workflows | ⬜ | Normalized detection model (faces, license plates), caching per photo, multi-select -> blur layer generation with shared radius/intensity |
@@ -102,7 +102,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 
 ---
 
-### Milestone 4 — Authoritative Rendering & Layer Compositing Engine
+### Milestone 4 — Authoritative Rendering & Layer Compositing Engine (✅ Done)
 
 **Deliverables**
 - **Canonical Light & Color pipeline:** Deterministic floating-point tone & color math for Exposure (EV stops), Contrast, Highlights recovery, Shadows lift, and White Balance (Temperature + Tint) with documented formulas so Apple Metal/Core Image live shaders match the Rust export output.

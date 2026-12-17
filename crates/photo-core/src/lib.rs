@@ -5,6 +5,7 @@ pub mod edit;
 pub mod error;
 pub mod metadata;
 pub mod model;
+pub mod render;
 pub mod store;
 pub mod worker;
 
@@ -14,7 +15,9 @@ pub use cache::{
     DEFAULT_PROXY_JPEG_QUALITY, DEFAULT_PROXY_LONG_EDGE_PX, DEFAULT_THUMBNAIL_JPEG_QUALITY,
     DEFAULT_THUMBNAIL_LONG_EDGE_PX,
 };
-pub use controller::{default_newsroom_presets, AppController, ControllerRevisions};
+pub use controller::{
+    default_newsroom_presets, render_source_photo_file, AppController, ControllerRevisions,
+};
 pub use decoder::{
     DecodeMode, DecodeOptions, DecodedImage, DecodedLinearImage, DefaultImageDecoder, ImageDecoder,
     PixelFormat,
@@ -35,6 +38,17 @@ pub use model::{
     IptcMetadata, Layer, LayerKind, LightAndColor, NormalizedRect, PhotoAdjustments, PhotoFilter,
     PhotoFormat, PhotoItem, PlacedImageLayer, ProjectManifest, ProjectSummary, TabItem,
     TabViewState, WorkspaceSummary,
+};
+pub use render::{
+    apply_blur_region, apply_light_and_color_buffer, apply_light_and_color_linear,
+    apply_light_and_color_linear_buffer, apply_light_and_color_srgb, apply_quarter_turns,
+    blur_region_mask_alpha, blur_sigma_for_intensity, compare_image_buffers,
+    composite_placed_image, compute_safe_crop_transform, compute_wb_gains, linear_to_srgb,
+    render_decoded_image, render_decoded_image_cancellable, render_linear_image,
+    resample_crop_and_straighten, rounded_rect_sdf, safe_crop_bounds, sha256_hex, srgb_to_linear,
+    FileOverlayAssetProvider, ImageParityMetrics, LightColorUniforms, MemoryOverlayAssetProvider,
+    OverlayAssetProvider, OverlayImage, RenderOptions, RenderedImage, ResampleFilter,
+    SafeCropTransform,
 };
 pub use worker::{
     DecodeEvent, DecodeJobStatus, DecodePriority, DecodeQueueStats, DecodeRequest, DecodeWorker,

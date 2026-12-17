@@ -733,6 +733,10 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_photo_ffi_checksum_func_compare_image_buffers(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_func_compute_safe_crop_transform(
+    ): Int
     external fun uniffi_photo_ffi_checksum_func_photo_core_version(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_activate_tab(
@@ -777,6 +781,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_commit_gesture(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_compute_safe_crop_bounds(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_create_project(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_decode_photo(
@@ -809,6 +815,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_import_photos(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_import_project_asset(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_last_viewed_photo_id(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_list_photos(
@@ -836,6 +844,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_photo_ffi_checksum_method_photocontroller_rename_layer(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_rename_project(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_render_photo(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_render_photo_with_graph(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_reorder_layer(
     ): Int
@@ -964,6 +976,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_commit_gesture(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
+    external fun uniffi_photo_ffi_fn_method_photocontroller_compute_safe_crop_bounds(`ptr`: Long,`photoId`: RustBuffer.ByValue,`geometry`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_create_project(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_decode_photo(`ptr`: Long,`photoId`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`pixelFormat`: RustBuffer.ByValue,`maxLongEdge`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -996,6 +1010,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_import_photos(`ptr`: Long,`paths`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_import_project_asset(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_last_viewed_photo_id(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_list_photos(`ptr`: Long,`filter`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1023,6 +1039,10 @@ internal object UniffiLib {
     external fun uniffi_photo_ffi_fn_method_photocontroller_rename_layer(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,`newName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_rename_project(`ptr`: Long,`projectId`: RustBuffer.ByValue,`newName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_render_photo(`ptr`: Long,`photoId`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_render_photo_with_graph(`ptr`: Long,`photoId`: RustBuffer.ByValue,`editGraph`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_reorder_layer(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,`toOverlayIndex`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1079,6 +1099,10 @@ internal object UniffiLib {
     external fun uniffi_photo_ffi_fn_method_photocontroller_wait_for_decode_job(`ptr`: Long,`jobId`: Long,`timeoutMs`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_workspace_summary(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_func_compare_image_buffers(`width`: Int,`height`: Int,`pixelFormat`: RustBuffer.ByValue,`pixelsA`: RustBuffer.ByValue,`pixelsB`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_func_compute_safe_crop_transform(`sourceWidth`: Int,`sourceHeight`: Int,`geometry`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_func_photo_core_version(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1201,6 +1225,12 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_photo_ffi_checksum_func_compare_image_buffers() and 0xFFFF) != 31461) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_func_compute_safe_crop_transform() and 0xFFFF) != 6543) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_func_photo_core_version() and 0xFFFF) != 47852) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1267,6 +1297,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_commit_gesture() and 0xFFFF) != 9219) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_compute_safe_crop_bounds() and 0xFFFF) != 60206) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_create_project() and 0xFFFF) != 11389) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1315,6 +1348,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_import_photos() and 0xFFFF) != 40200) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_import_project_asset() and 0xFFFF) != 49668) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_last_viewed_photo_id() and 0xFFFF) != 49987) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1355,6 +1391,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_rename_project() and 0xFFFF) != 51606) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_render_photo() and 0xFFFF) != 33238) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_render_photo_with_graph() and 0xFFFF) != 36008) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_reorder_layer() and 0xFFFF) != 30160) {
@@ -1723,6 +1765,29 @@ public object FfiConverterFloat: FfiConverter<Float, Float> {
 /**
  * @suppress
  */
+public object FfiConverterDouble: FfiConverter<Double, Double> {
+    override fun lift(value: Double): Double {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Double {
+        return buf.getDouble()
+    }
+
+    override fun lower(value: Double): Double {
+        return value
+    }
+
+    override fun allocationSize(value: Double) = 8UL
+
+    override fun write(value: Double, buf: ByteBuffer) {
+        buf.putDouble(value)
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
     override fun lift(value: Byte): Boolean {
         return value.toInt() != 0
@@ -1962,6 +2027,11 @@ public interface PhotoControllerInterface {
     
     fun `commitGesture`(`photoId`: kotlin.String): kotlin.Boolean
     
+    /**
+     * Computes safe-bounds crop & straighten geometry for a catalog photo.
+     */
+    fun `computeSafeCropBounds`(`photoId`: kotlin.String, `geometry`: CropAndStraightenDto): SafeCropTransformDto
+    
     fun `createProject`(`name`: kotlin.String): ProjectSummaryDto
     
     /**
@@ -2000,6 +2070,12 @@ public interface PhotoControllerInterface {
     
     fun `importPhotos`(`paths`: List<kotlin.String>, `mode`: ImportModeDto): ImportReportDto
     
+    /**
+     * Validates and copies a placed-image asset (e.g. transparent PNG logo) into the active
+     * project's `assets/` folder without altering the original file.
+     */
+    fun `importProjectAsset`(`sourcePath`: kotlin.String): kotlin.String
+    
     fun `lastViewedPhotoId`(): kotlin.String?
     
     fun `listPhotos`(`filter`: PhotoFilterDto): List<PhotoItemDto>
@@ -2033,6 +2109,18 @@ public interface PhotoControllerInterface {
     fun `renameLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String, `newName`: kotlin.String): LayerDto
     
     fun `renameProject`(`projectId`: kotlin.String, `newName`: kotlin.String): ProjectSummaryDto
+    
+    /**
+     * Authoritatively renders a catalog photo using its persisted edit graph without holding
+     * the controller mutex during decoding or pixel compositing.
+     */
+    fun `renderPhoto`(`photoId`: kotlin.String, `options`: RenderOptionsDto): RenderedImageDto
+    
+    /**
+     * Authoritatively renders a catalog photo using an explicit edit graph without holding
+     * the controller mutex during decoding or pixel compositing.
+     */
+    fun `renderPhotoWithGraph`(`photoId`: kotlin.String, `editGraph`: PhotoEditGraphDto, `options`: RenderOptionsDto): RenderedImageDto
     
     fun `reorderLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String, `toOverlayIndex`: kotlin.UInt): PhotoEditGraphDto
     
@@ -2516,6 +2604,25 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    /**
+     * Computes safe-bounds crop & straighten geometry for a catalog photo.
+     */
+    @Throws(PhotoFfiException::class)override fun `computeSafeCropBounds`(`photoId`: kotlin.String, `geometry`: CropAndStraightenDto): SafeCropTransformDto {
+            return FfiConverterTypeSafeCropTransformDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_compute_safe_crop_bounds(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterTypeCropAndStraightenDto.lower(`geometry`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `createProject`(`name`: kotlin.String): ProjectSummaryDto {
             return FfiConverterTypeProjectSummaryDto.lift(
     callWithHandle {
@@ -2771,6 +2878,25 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    /**
+     * Validates and copies a placed-image asset (e.g. transparent PNG logo) into the active
+     * project's `assets/` folder without altering the original file.
+     */
+    @Throws(PhotoFfiException::class)override fun `importProjectAsset`(`sourcePath`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_import_project_asset(
+        it,
+        
+        FfiConverterString.lower(`sourcePath`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `lastViewedPhotoId`(): kotlin.String? {
             return FfiConverterOptionalString.lift(
     callWithHandle {
@@ -2985,6 +3111,47 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         
         FfiConverterString.lower(`projectId`),
         FfiConverterString.lower(`newName`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Authoritatively renders a catalog photo using its persisted edit graph without holding
+     * the controller mutex during decoding or pixel compositing.
+     */
+    @Throws(PhotoFfiException::class)override fun `renderPhoto`(`photoId`: kotlin.String, `options`: RenderOptionsDto): RenderedImageDto {
+            return FfiConverterTypeRenderedImageDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_render_photo(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterTypeRenderOptionsDto.lower(`options`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Authoritatively renders a catalog photo using an explicit edit graph without holding
+     * the controller mutex during decoding or pixel compositing.
+     */
+    @Throws(PhotoFfiException::class)override fun `renderPhotoWithGraph`(`photoId`: kotlin.String, `editGraph`: PhotoEditGraphDto, `options`: RenderOptionsDto): RenderedImageDto {
+            return FfiConverterTypeRenderedImageDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_render_photo_with_graph(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterTypePhotoEditGraphDto.lower(`editGraph`),
+        FfiConverterTypeRenderOptionsDto.lower(`options`),_status)
 }
     }
     )
@@ -4253,6 +4420,59 @@ public object FfiConverterTypeHistoryStateDto: FfiConverterRustBuffer<HistorySta
 
 
 
+data class ImageParityMetricsDto (
+    var `psnrDb`: kotlin.Double
+    , 
+    var `meanDeltaE`: kotlin.Double
+    , 
+    var `maxDeltaE`: kotlin.Double
+    , 
+    var `maxChannelDiff`: kotlin.UByte
+    , 
+    var `exactMatch`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeImageParityMetricsDto: FfiConverterRustBuffer<ImageParityMetricsDto> {
+    override fun read(buf: ByteBuffer): ImageParityMetricsDto {
+        return ImageParityMetricsDto(
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterUByte.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ImageParityMetricsDto) = (
+            FfiConverterDouble.allocationSize(value.`psnrDb`) +
+            FfiConverterDouble.allocationSize(value.`meanDeltaE`) +
+            FfiConverterDouble.allocationSize(value.`maxDeltaE`) +
+            FfiConverterUByte.allocationSize(value.`maxChannelDiff`) +
+            FfiConverterBoolean.allocationSize(value.`exactMatch`)
+    )
+
+    override fun write(value: ImageParityMetricsDto, buf: ByteBuffer) {
+            FfiConverterDouble.write(value.`psnrDb`, buf)
+            FfiConverterDouble.write(value.`meanDeltaE`, buf)
+            FfiConverterDouble.write(value.`maxDeltaE`, buf)
+            FfiConverterUByte.write(value.`maxChannelDiff`, buf)
+            FfiConverterBoolean.write(value.`exactMatch`, buf)
+    }
+}
+
+
+
 data class ImportFailureDto (
     var `path`: kotlin.String
     , 
@@ -4831,6 +5051,210 @@ public object FfiConverterTypeProjectSummaryDto: FfiConverterRustBuffer<ProjectS
             FfiConverterLong.write(value.`createdUnixSecs`, buf)
             FfiConverterLong.write(value.`lastEditedUnixSecs`, buf)
             FfiConverterOptionalString.write(value.`coverPhotoId`, buf)
+    }
+}
+
+
+
+data class RenderOptionsDto (
+    var `pixelFormat`: PixelFormatDto
+    , 
+    var `maxLongEdge`: kotlin.UInt?
+    , 
+    var `resampleFilter`: ResampleFilterDto
+    , 
+    var `applyEdits`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRenderOptionsDto: FfiConverterRustBuffer<RenderOptionsDto> {
+    override fun read(buf: ByteBuffer): RenderOptionsDto {
+        return RenderOptionsDto(
+            FfiConverterTypePixelFormatDto.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterTypeResampleFilterDto.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RenderOptionsDto) = (
+            FfiConverterTypePixelFormatDto.allocationSize(value.`pixelFormat`) +
+            FfiConverterOptionalUInt.allocationSize(value.`maxLongEdge`) +
+            FfiConverterTypeResampleFilterDto.allocationSize(value.`resampleFilter`) +
+            FfiConverterBoolean.allocationSize(value.`applyEdits`)
+    )
+
+    override fun write(value: RenderOptionsDto, buf: ByteBuffer) {
+            FfiConverterTypePixelFormatDto.write(value.`pixelFormat`, buf)
+            FfiConverterOptionalUInt.write(value.`maxLongEdge`, buf)
+            FfiConverterTypeResampleFilterDto.write(value.`resampleFilter`, buf)
+            FfiConverterBoolean.write(value.`applyEdits`, buf)
+    }
+}
+
+
+
+data class RenderedImageDto (
+    var `width`: kotlin.UInt
+    , 
+    var `height`: kotlin.UInt
+    , 
+    var `pixelFormat`: PixelFormatDto
+    , 
+    var `pixels`: kotlin.ByteArray
+    , 
+    var `iccProfile`: kotlin.ByteArray?
+    , 
+    var `appliedOverlayCount`: kotlin.UInt
+    , 
+    var `checksumSha256`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRenderedImageDto: FfiConverterRustBuffer<RenderedImageDto> {
+    override fun read(buf: ByteBuffer): RenderedImageDto {
+        return RenderedImageDto(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterTypePixelFormatDto.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RenderedImageDto) = (
+            FfiConverterUInt.allocationSize(value.`width`) +
+            FfiConverterUInt.allocationSize(value.`height`) +
+            FfiConverterTypePixelFormatDto.allocationSize(value.`pixelFormat`) +
+            FfiConverterByteArray.allocationSize(value.`pixels`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`iccProfile`) +
+            FfiConverterUInt.allocationSize(value.`appliedOverlayCount`) +
+            FfiConverterString.allocationSize(value.`checksumSha256`)
+    )
+
+    override fun write(value: RenderedImageDto, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`width`, buf)
+            FfiConverterUInt.write(value.`height`, buf)
+            FfiConverterTypePixelFormatDto.write(value.`pixelFormat`, buf)
+            FfiConverterByteArray.write(value.`pixels`, buf)
+            FfiConverterOptionalByteArray.write(value.`iccProfile`, buf)
+            FfiConverterUInt.write(value.`appliedOverlayCount`, buf)
+            FfiConverterString.write(value.`checksumSha256`, buf)
+    }
+}
+
+
+
+data class SafeCropTransformDto (
+    var `sourceWidth`: kotlin.UInt
+    , 
+    var `sourceHeight`: kotlin.UInt
+    , 
+    var `quarterTurnedWidth`: kotlin.UInt
+    , 
+    var `quarterTurnedHeight`: kotlin.UInt
+    , 
+    var `outputWidth`: kotlin.UInt
+    , 
+    var `outputHeight`: kotlin.UInt
+    , 
+    var `centerX`: kotlin.Float
+    , 
+    var `centerY`: kotlin.Float
+    , 
+    var `cropWidth`: kotlin.Float
+    , 
+    var `cropHeight`: kotlin.Float
+    , 
+    var `inscribedScale`: kotlin.Float
+    , 
+    var `straightenDeg`: kotlin.Float
+    , 
+    var `quarterTurns`: kotlin.UByte
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSafeCropTransformDto: FfiConverterRustBuffer<SafeCropTransformDto> {
+    override fun read(buf: ByteBuffer): SafeCropTransformDto {
+        return SafeCropTransformDto(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterUByte.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SafeCropTransformDto) = (
+            FfiConverterUInt.allocationSize(value.`sourceWidth`) +
+            FfiConverterUInt.allocationSize(value.`sourceHeight`) +
+            FfiConverterUInt.allocationSize(value.`quarterTurnedWidth`) +
+            FfiConverterUInt.allocationSize(value.`quarterTurnedHeight`) +
+            FfiConverterUInt.allocationSize(value.`outputWidth`) +
+            FfiConverterUInt.allocationSize(value.`outputHeight`) +
+            FfiConverterFloat.allocationSize(value.`centerX`) +
+            FfiConverterFloat.allocationSize(value.`centerY`) +
+            FfiConverterFloat.allocationSize(value.`cropWidth`) +
+            FfiConverterFloat.allocationSize(value.`cropHeight`) +
+            FfiConverterFloat.allocationSize(value.`inscribedScale`) +
+            FfiConverterFloat.allocationSize(value.`straightenDeg`) +
+            FfiConverterUByte.allocationSize(value.`quarterTurns`)
+    )
+
+    override fun write(value: SafeCropTransformDto, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`sourceWidth`, buf)
+            FfiConverterUInt.write(value.`sourceHeight`, buf)
+            FfiConverterUInt.write(value.`quarterTurnedWidth`, buf)
+            FfiConverterUInt.write(value.`quarterTurnedHeight`, buf)
+            FfiConverterUInt.write(value.`outputWidth`, buf)
+            FfiConverterUInt.write(value.`outputHeight`, buf)
+            FfiConverterFloat.write(value.`centerX`, buf)
+            FfiConverterFloat.write(value.`centerY`, buf)
+            FfiConverterFloat.write(value.`cropWidth`, buf)
+            FfiConverterFloat.write(value.`cropHeight`, buf)
+            FfiConverterFloat.write(value.`inscribedScale`, buf)
+            FfiConverterFloat.write(value.`straightenDeg`, buf)
+            FfiConverterUByte.write(value.`quarterTurns`, buf)
     }
 }
 
@@ -6103,6 +6527,41 @@ public object FfiConverterTypePixelFormatDto: FfiConverterRustBuffer<PixelFormat
 
 
 
+enum class ResampleFilterDto {
+    
+    LANCZOS3,
+    CATMULL_ROM,
+    BILINEAR;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeResampleFilterDto: FfiConverterRustBuffer<ResampleFilterDto> {
+    override fun read(buf: ByteBuffer) = try {
+        ResampleFilterDto.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ResampleFilterDto) = 4UL
+
+    override fun write(value: ResampleFilterDto, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 enum class ResizeAnchorDto {
     
     CENTER,
@@ -6776,6 +7235,43 @@ public object FfiConverterSequenceTypeTabItemDto: FfiConverterRustBuffer<List<Ta
         }
     }
 }
+        /**
+         * Compares two identically-sized rendered buffers (e.g. Metal/Core Image live preview vs.
+         * `photo-core` authoritative CPU render) and returns PSNR (dB) and CIE76 Lab ΔE metrics.
+         */
+    @Throws(PhotoFfiException::class) fun `compareImageBuffers`(`width`: kotlin.UInt, `height`: kotlin.UInt, `pixelFormat`: PixelFormatDto, `pixelsA`: kotlin.ByteArray, `pixelsB`: kotlin.ByteArray): ImageParityMetricsDto {
+            return FfiConverterTypeImageParityMetricsDto.lift(
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_func_compare_image_buffers(
+    
+        
+        FfiConverterUInt.lower(`width`),
+        FfiConverterUInt.lower(`height`),
+        FfiConverterTypePixelFormatDto.lower(`pixelFormat`),
+        FfiConverterByteArray.lower(`pixelsA`),
+        FfiConverterByteArray.lower(`pixelsB`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Computes exact safe-bounds crop & straighten geometry so hardware preview viewports match
+         * `photo-core`'s authoritative crop framing with zero empty black triangles.
+         */ fun `computeSafeCropTransform`(`sourceWidth`: kotlin.UInt, `sourceHeight`: kotlin.UInt, `geometry`: CropAndStraightenDto): SafeCropTransformDto {
+            return FfiConverterTypeSafeCropTransformDto.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_func_compute_safe_crop_transform(
+    
+        
+        FfiConverterUInt.lower(`sourceWidth`),
+        FfiConverterUInt.lower(`sourceHeight`),
+        FfiConverterTypeCropAndStraightenDto.lower(`geometry`),_status)
+}
+    )
+    }
+    
+
         /**
          * Returns the semantic version of the shared Rust `photo-core` engine.
          */ fun `photoCoreVersion`(): kotlin.String {

@@ -299,7 +299,7 @@ final class CropToolTests: XCTestCase {
         let sheet = try XCTUnwrap(workspace.presentedViewController as? EditToolSheetViewController)
         XCTAssertEqual(sheet.sheetPresentationController?.detents.count, 2)
         XCTAssertEqual(sheet.sheetPresentationController?.largestUndimmedDetentIdentifier, .medium, "Canvas stays live behind the sheet")
-        XCTAssertEqual(sheet.panel.pages, [.light, .crop])
+        XCTAssertEqual(sheet.panel.pages, [.light, .crop, .layers])
         XCTAssertNotNil(workspace.cropTool, "Crop mode runs while the sheet shows Crop")
         workspace.hideToolSheet(animated: false)
         XCTAssertNil(workspace.cropTool)

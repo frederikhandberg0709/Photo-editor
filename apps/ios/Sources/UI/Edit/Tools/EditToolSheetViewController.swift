@@ -7,7 +7,7 @@ import UIKit
 final class EditToolSheetViewController: UIViewController, UISheetPresentationControllerDelegate {
     static let compactDetent = UISheetPresentationController.Detent.Identifier("edit.tools.compact")
 
-    let panel = EditToolPanelView(floating: false, pages: [.light, .crop])
+    let panel = EditToolPanelView(floating: false, pages: [.light, .crop, .layers])
     /// The sheet's top edge moved (detent change, drag, rotation) — in window coordinates.
     var onFrameChange: ((CGRect) -> Void)?
     var onDismiss: (() -> Void)?

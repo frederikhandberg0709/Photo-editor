@@ -35,6 +35,7 @@ final class EditImageLoader {
     private var tickets: [String: RenditionTicket] = [:]
     private var waiters: [String: [(CGImage?) -> Void]] = [:]
     private var placedAssets: [String: CIImage] = [:]
+    private var placedThumbnails: [String: UIImage] = [:]
 
     /// Long edge of the editing proxy (fallback decode size for uncommitted imports).
     var proxyLongEdge: CGFloat = 2048
@@ -53,6 +54,7 @@ final class EditImageLoader {
         ) { [weak self] _ in
             self?.proxies.removeAllObjects()
             self?.placedAssets.removeAll()
+            self?.placedThumbnails.removeAll()
         }
     }
 
@@ -160,13 +162,28 @@ final class EditImageLoader {
     // MARK: - Placed image assets
 
     /// Placed image overlays (logos) by project-relative asset path, loaded lazily.
+    ///
+    /// Decoded the way `photo-core`'s compositor reads them (raw 8-bit values as sRGB, stored
+    /// pixel orientation), so the preview matches export. `PlacedImageImporter` normalizes
+    /// non-sRGB and EXIF-rotated images on import, so this is also what the photographer picked.
     func placedAsset(path: String) -> CIImage? {
         if let cached = placedAssets[path] { return cached }
         guard let absolute = try? store?.requireController().resolveProjectAssetPath(assetPath: path),
-              let image = CIImage(contentsOf: URL(fileURLWithPath: absolute), options: [.applyOrientationProperty: true])
+              let image = CIImage(contentsOf: URL(fileURLWithPath: absolute), options: [.colorSpace: NSNull()])
         else { return nil }
         placedAssets[path] = image
         return image
+    }
+
+    /// A small (≤ 96 px) thumbnail of a placed image asset for the Layers panel.
+    func placedAssetThumbnail(path: String) -> UIImage? {
+        if let cached = placedThumbnails[path] { return cached }
+        guard let absolute = try? store?.requireController().resolveProjectAssetPath(assetPath: path),
+              let image = Self.decodeOriented(url: URL(fileURLWithPath: absolute), maxLongEdge: 96)
+        else { return nil }
+        let thumbnail = UIImage(cgImage: image)
+        placedThumbnails[path] = thumbnail
+        return thumbnail
     }
 
     // MARK: - Decoding

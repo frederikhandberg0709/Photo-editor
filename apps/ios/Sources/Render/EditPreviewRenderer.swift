@@ -184,12 +184,11 @@ enum EditPreviewRenderer {
             .concatenating(CGAffineTransform(translationX: center.x, y: center.y))
         var overlay = asset.transformed(by: transform)
         if opacity < 1 {
-            let o = opacity
+            // CIColorMatrix works on un-premultiplied colour and re-premultiplies its result, so
+            // scaling alpha alone yields `src_premul * opacity` (scaling RGB too would apply the
+            // opacity twice to colour).
             overlay = overlay.applyingFilter("CIColorMatrix", parameters: [
-                "inputRVector": CIVector(x: o, y: 0, z: 0, w: 0),
-                "inputGVector": CIVector(x: 0, y: o, z: 0, w: 0),
-                "inputBVector": CIVector(x: 0, y: 0, z: o, w: 0),
-                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: o),
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity),
             ])
         }
         return overlay.composited(over: canvas)

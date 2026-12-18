@@ -897,7 +897,9 @@ impl PhotoEditGraph {
     /// Updates an existing `PlacedImage` layer's geometry, asset, rotation, opacity, or aspect lock.
     ///
     /// When `aspect_locked` was already `true` and remains `true` while `bounds` size changes,
-    /// the layer's previous normalized aspect ratio is preserved automatically.
+    /// the layer's previous normalized aspect ratio is preserved automatically. Bounds that
+    /// already carry that ratio (e.g. a frontend's anchored handle drag) are taken as given, so
+    /// re-fitting never shifts a layer that is being resized near the photo's edge.
     pub fn update_placed_image(
         &mut self,
         layer_id: &str,
@@ -912,8 +914,10 @@ impl PhotoEditGraph {
                 if old.aspect_locked && next.aspect_locked {
                     let width_changed = (next.bounds.width - old.bounds.width).abs() > 1e-6;
                     let height_changed = (next.bounds.height - old.bounds.height).abs() > 1e-6;
-                    if width_changed || height_changed {
-                        let ratio = old.bounds.width / old.bounds.height.max(MIN_OVERLAY_SIZE);
+                    let ratio = old.bounds.width / old.bounds.height.max(MIN_OVERLAY_SIZE);
+                    let next_ratio = next.bounds.width / next.bounds.height.max(MIN_OVERLAY_SIZE);
+                    let keeps_ratio = (next_ratio - ratio).abs() <= 1e-4 * ratio.max(1.0);
+                    if (width_changed || height_changed) && !keeps_ratio {
                         let moved = (next.bounds.x - old.bounds.x).abs() > 1e-6
                             || (next.bounds.y - old.bounds.y).abs() > 1e-6;
                         // Preserve target position's center if moved, otherwise keep old center.

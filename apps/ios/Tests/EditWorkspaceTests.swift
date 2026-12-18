@@ -425,7 +425,7 @@ extension EditWorkspaceTests {
             }
         }
         let elements = workspace.moreMenuElements()
-        XCTAssertEqual(titles(elements), ["Undo", "Redo", "Light & Color", "Crop & Straighten", "Flag as Select", "Show Before", "Info", "Export"])
+        XCTAssertEqual(titles(elements), ["Undo", "Redo", "Light & Color", "Crop & Straighten", "Layers & Blur", "Flag as Select", "Show Before", "Info", "Export"])
         let undo = try XCTUnwrap(elements.compactMap { $0 as? UIMenu }.first?.children.first as? UIAction)
         XCTAssertFalse(undo.attributes.contains(.disabled), "An edit exists, so Undo is enabled")
         XCTAssertTrue(undo.attributes.contains(.keepsMenuPresented))

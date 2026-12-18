@@ -335,6 +335,30 @@ fn aspect_ratio_preserving_resize_for_placed_images_and_locked_crop() {
         panic!("expected PlacedImage");
     }
 
+    // Bounds that already keep the locked ratio are taken exactly as given (an anchored
+    // handle drag near the edge must not be shifted by re-fitting).
+    let near_edge = ctrl
+        .update_placed_image(
+            photo_id,
+            &logo.id,
+            PlacedImageLayer {
+                asset_path: "assets/watermark.png".to_string(),
+                bounds: NormalizedRect::new(0.7, 0.5, 0.3, 0.15),
+                rotation_deg: 12.0,
+                opacity: 0.75,
+                aspect_locked: true,
+            },
+        )
+        .unwrap();
+    if let LayerKind::PlacedImage(p) = near_edge.kind {
+        assert!((p.bounds.x - 0.7).abs() < 1e-5);
+        assert!((p.bounds.y - 0.5).abs() < 1e-5);
+        assert!((p.bounds.width - 0.3).abs() < 1e-5);
+        assert!((p.bounds.height - 0.15).abs() < 1e-5);
+    } else {
+        panic!("expected PlacedImage");
+    }
+
     // Unlock aspect ratio -> allows free non-proportional resize.
     ctrl.update_placed_image(
         photo_id,

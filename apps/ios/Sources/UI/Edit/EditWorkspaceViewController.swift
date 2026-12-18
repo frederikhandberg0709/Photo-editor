@@ -16,15 +16,19 @@ import UIKit
 ///   in the top bar with a floating inspector panel; on iPhone they live in a native **⋯** menu
 ///   at the top right and Info opens as a native sheet. A collapsible filmstrip is synced with
 ///   Review's filter, and a single tap on the photo hides all chrome.
-/// - **Tools** (`EditToolPanelView`): Light & Color and Crop & Straighten (plus Info on iPad) in
-///   the floating glass inspector on iPad (dock left/right, collapse) or a detent bottom sheet on
-///   iPhone (the sliders button next to ⋯). The tab's `active_tool` picks the page. Crop mode
-///   (`CropToolController`) shows the whole photo under an interactive crop frame. Every slider
-///   drag, crop drag and straighten is one `photo-core` gesture, i.e. one undo step.
+/// - **Tools** (`EditToolPanelView`): Light & Color, Crop & Straighten and Layers (plus Info on
+///   iPad) in the floating glass inspector on iPad (dock left/right, collapse) or a detent
+///   bottom sheet on iPhone (the sliders button next to ⋯). The tab's `active_tool` picks the
+///   page. Crop mode (`CropToolController`) shows the whole photo under an interactive crop
+///   frame. Layers mode (`LayerToolController`) draws, selects and manipulates blur regions and
+///   placed images directly on the canvas while pan/zoom keep working elsewhere. Every slider
+///   drag, crop drag, straighten and layer manipulation is one `photo-core` gesture, i.e. one
+///   undo step.
 ///
 /// Keyboard: ⌘Z / ⇧⌘Z undo/redo, ⌘W close tab, ⌘1…9 tabs, ⌃⇥ / ⌃⇧⇥ next/previous tab,
 /// ←/→ previous/next photo, F flag, Z 100%, \ Before/After, ⌘I inspector, C crop,
-/// Return finish crop, Esc leave crop / back.
+/// L layers, B draw blur, ⌘D duplicate layer, ⌫ delete layer, Return finish crop,
+/// Esc cancel drawing / deselect / leave crop / back.
 final class EditWorkspaceViewController: UIViewController {
     private enum SourceTier: Int, Comparable {
         case thumbnail, proxy, full
@@ -96,6 +100,9 @@ final class EditWorkspaceViewController: UIViewController {
     private var toolSheetTop: CGFloat?
     private let cropOverlay = CropOverlayView()
     private(set) var cropTool: CropToolController?
+    let layerOverlay = LayerOverlayView()
+    private(set) var layerTool: LayerToolController?
+    private let imageImporter = PlacedImageImporter()
     /// Photo whose Light & Color slider gesture is open.
     private var lightGesturePhotoId: String?
     private let statusCapsule = StatusCapsuleView()
@@ -190,7 +197,10 @@ final class EditWorkspaceViewController: UIViewController {
         if let activeTabId { saveViewport(for: activeTabId) }
         lastViewedPersistWork?.perform()
         finishLightGesture()
-        if isMovingFromParent { exitCrop() }
+        if isMovingFromParent {
+            exitCrop()
+            exitLayers()
+        }
         navigationController?.setNavigationBarHidden(false, animated: animated)
         setInteractivePopEnabled(true)
     }
@@ -223,11 +233,18 @@ final class EditWorkspaceViewController: UIViewController {
     private func configureCanvas() {
         canvas.frame = view.bounds
         canvas.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        canvas.onViewportChange = { [weak self] in self?.updateZoomChip() }
-        canvas.onSingleTap = { [weak self] in self?.setChromeHidden(!(self?.isChromeHidden ?? false)) }
+        canvas.onViewportChange = { [weak self] in
+            self?.updateZoomChip()
+            self?.layerTool?.render()
+        }
+        canvas.onSingleTap = { [weak self] point in self?.canvasTapped(at: point) }
         canvas.onBeforePress = { [weak self] _ in self?.updateBeforeState() }
         canvas.onNeedsSharperSource = { [weak self] in self?.loadFullResolutionIfNeeded() }
         view.addSubview(canvas)
+        layerOverlay.frame = view.bounds
+        layerOverlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        layerOverlay.isHidden = true
+        view.addSubview(layerOverlay)
         cropOverlay.frame = view.bounds
         cropOverlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         cropOverlay.isHidden = true
@@ -276,6 +293,9 @@ final class EditWorkspaceViewController: UIViewController {
         toolPanel.onCollapse = { [weak self] in self?.toggleInspector() }
         toolPanel.show(page: panelPage)
         toolPanel.setSide(panelSide)
+
+        imageImporter.onPick = { [weak self] picked in self?.importPlacedImage(picked) }
+        imageImporter.onError = { [weak self] error in self?.presentToolError(error) }
 
         filmstrip.onSelect = { [weak self] photo in self?.openPhoto(photo) }
         filmstrip.onCollapse = { [weak self] in self?.setFilmstripCollapsed(true) }
@@ -387,7 +407,7 @@ final class EditWorkspaceViewController: UIViewController {
             actionsSurface.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             toolPanel.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: AppTheme.Spacing.m),
             toolPanel.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
-            toolPanel.widthAnchor.constraint(equalToConstant: 320),
+            toolPanel.widthAnchor.constraint(equalToConstant: 340),
             zoomChip.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
         ]
         // Docked right (default): zoom chip bottom-left. Docked left: the chip sits beside it.
@@ -824,6 +844,7 @@ final class EditWorkspaceViewController: UIViewController {
     private func updateBeforeState() {
         let showing = canvas.isShowingBefore
         beforeBadge.isHidden = !showing || isChromeHidden
+        layerTool?.isEnabled = !showing && !isChromeHidden
         zoomChip.isHidden = cropTool != nil
         EditChrome.setIcon(beforeButton, systemImage: canvas.showsBefore ? "square.split.2x1.fill" : "square.split.2x1", color: canvas.showsBefore ? AppTheme.accentPrimary : AppTheme.textPrimary)
         beforeButton.accessibilityValue = canvas.showsBefore ? "Showing Before" : "Showing After"
@@ -831,8 +852,10 @@ final class EditWorkspaceViewController: UIViewController {
 
     private func updateInspector() {
         let portrait = cropTool?.frameIsPortrait ?? cropFrameIsPortrait()
-        toolPanel.configure(photo: activePhoto, graph: graph, history: history, cropFrameIsPortrait: portrait)
-        toolSheet?.panel.configure(photo: activePhoto, graph: graph, history: history, cropFrameIsPortrait: portrait)
+        let selected = layerTool?.selectedLayerId ?? activeTabId.flatMap { tabItems[$0]?.viewState.selectedLayerId }
+        let drawing = layerTool?.isDrawArmed ?? false
+        toolPanel.configure(photo: activePhoto, graph: graph, history: history, cropFrameIsPortrait: portrait, selectedLayerId: selected, isDrawArmed: drawing)
+        toolSheet?.panel.configure(photo: activePhoto, graph: graph, history: history, cropFrameIsPortrait: portrait, selectedLayerId: selected, isDrawArmed: drawing)
     }
 
     /// Orientation of the photo's current crop (what a newly picked fixed ratio follows).
@@ -849,7 +872,7 @@ final class EditWorkspaceViewController: UIViewController {
     private func setChromeHidden(_ hidden: Bool) {
         guard hidden != isChromeHidden else { return }
         isChromeHidden = hidden
-        let views: [UIView] = [topBar, actionsSurface, zoomChip, cropOverlay]
+        let views: [UIView] = [topBar, actionsSurface, zoomChip, cropOverlay, layerOverlay]
         views.forEach { $0.isUserInteractionEnabled = !hidden }
         UIView.animate(withDuration: 0.2) {
             views.forEach { $0.alpha = hidden ? 0 : 1 }
@@ -965,7 +988,7 @@ final class EditWorkspaceViewController: UIViewController {
             isApplyingLocalChange = true
             defer { isApplyingLocalChange = false }
             finishLightGesture()
-            if cropTool?.isInteracting == true { return }
+            if cropTool?.isInteracting == true || layerTool?.isInteracting == true { return }
             guard let updated = try step() else { return }
             graph = updated
             refreshCanvasContent()
@@ -1100,10 +1123,13 @@ final class EditWorkspaceViewController: UIViewController {
         let crop = UIAction(title: "Crop & Straighten", image: UIImage(systemName: "crop.rotate")) { [weak self] _ in
             self?.showToolSheet(page: .crop)
         }
+        let layers = UIAction(title: "Layers & Blur", image: UIImage(systemName: "square.3.layers.3d")) { [weak self] _ in
+            self?.showToolSheet(page: .layers)
+        }
 
         return [
             UIMenu(options: .displayInline, preferredElementSize: .medium, children: [undo, redo]),
-            UIMenu(options: .displayInline, children: [light, crop]),
+            UIMenu(options: .displayInline, children: [light, crop, layers]),
             UIMenu(options: .displayInline, children: [flag, before, info]),
             UIMenu(options: .displayInline, children: [makeExportMenu(title: "Export", image: UIImage(systemName: "square.and.arrow.up"))]),
         ]
@@ -1145,6 +1171,10 @@ final class EditWorkspaceViewController: UIViewController {
             UIKeyCommand(title: "Before / After", action: #selector(keyBefore), input: "\\"),
             UIKeyCommand(title: "Crop & Straighten", action: #selector(keyCrop), input: "c"),
             UIKeyCommand(title: "Finish Crop", action: #selector(keyFinishCrop), input: "\r"),
+            UIKeyCommand(title: "Layers", action: #selector(keyLayers), input: "l"),
+            UIKeyCommand(title: "Draw Blur", action: #selector(keyDrawBlur), input: "b"),
+            UIKeyCommand(title: "Duplicate Layer", action: #selector(keyDuplicateLayer), input: "d", modifierFlags: .command),
+            UIKeyCommand(title: "Delete Layer", action: #selector(keyDeleteLayer), input: UIKeyCommand.inputDelete),
             UIKeyCommand(title: "Previous Photo", action: #selector(keyPreviousPhoto), input: UIKeyCommand.inputLeftArrow),
             UIKeyCommand(title: "Next Photo", action: #selector(keyNextPhoto), input: UIKeyCommand.inputRightArrow),
             UIKeyCommand(title: "Back", action: #selector(keyBack), input: UIKeyCommand.inputEscape),
@@ -1165,7 +1195,31 @@ final class EditWorkspaceViewController: UIViewController {
     @objc private func keyFlag() { toggleFlag() }
     @objc private func keyBefore() { toggleBefore() }
     @objc private func keyBack() {
-        if cropTool != nil { finishCrop() } else { goBack() }
+        if cropTool != nil {
+            finishCrop()
+        } else if let layerTool, layerTool.isDrawArmed {
+            layerTool.setDrawArmed(false)
+        } else if let layerTool, layerTool.selectedLayerId != nil {
+            layerTool.select(nil)
+        } else {
+            goBack()
+        }
+    }
+
+    @objc private func keyLayers() {
+        if layerTool != nil { selectPage(.light) } else { openTool(.layers) }
+    }
+
+    @objc private func keyDrawBlur() {
+        setDrawBlurArmed(!(layerTool?.isDrawArmed ?? false))
+    }
+
+    @objc private func keyDuplicateLayer() {
+        if let id = layerTool?.selectedLayerId { duplicateLayer(id) }
+    }
+
+    @objc private func keyDeleteLayer() {
+        if let id = layerTool?.selectedLayerId { deleteLayer(id) }
     }
 
     @objc private func keyCrop() {
@@ -1236,6 +1290,22 @@ extension EditWorkspaceViewController {
         }
         crop.onReset = { [weak self] in self?.cropTool?.reset() }
         crop.onDone = { [weak self] in self?.finishCrop() }
+
+        let layers = panel.layersPanel
+        layers.thumbnailProvider = { [weak self] path in self?.store.editImages.placedAssetThumbnail(path: path) }
+        layers.onSelect = { [weak self] id in self?.layerTool?.select(id) }
+        layers.onToggleVisibility = { [weak self] id in self?.toggleLayerVisibility(id) }
+        layers.onRename = { [weak self] id in self?.renameLayer(id) }
+        layers.onDuplicate = { [weak self] id in self?.duplicateLayer(id) }
+        layers.onDelete = { [weak self] id in self?.deleteLayer(id) }
+        layers.onMove = { [weak self] id, index in self?.moveLayer(id, toOverlayIndex: index) }
+        layers.onDrawBlur = { [weak self] armed in self?.setDrawBlurArmed(armed) }
+        layers.onAddImage = { [weak self] source in self?.presentImagePicker(source) }
+        layers.onParameterBegin = { [weak self] parameter in self?.layerTool?.beginParameter(parameter) }
+        layers.onParameterChange = { [weak self] parameter, value in self?.layerTool?.changeParameter(parameter, value: value) }
+        layers.onParameterEnd = { [weak self] in self?.layerTool?.endParameter() }
+        layers.onParameterSet = { [weak self] parameter, value, label in self?.layerTool?.setParameter(parameter, value: value, label: label) }
+        layers.onToggleAspectLock = { [weak self] in self?.layerTool?.toggleAspectLock() }
     }
 
     // MARK: Pages
@@ -1253,7 +1323,7 @@ extension EditWorkspaceViewController {
         selectPage(page)
     }
 
-    private func selectPage(_ page: EditPanelPage) {
+    func selectPage(_ page: EditPanelPage) {
         finishLightGesture()
         panelPage = page
         toolPanel.show(page: page)
@@ -1262,7 +1332,7 @@ extension EditWorkspaceViewController {
             toolSheet.selectDetent(for: page, animated: true)
         }
         // The tab remembers its tool.
-        if let tool = page.tool, let tabId = activeTabId, let item = tabItems[tabId], item.viewState.activeTool != tool {
+        if let tool = page == .layers ? layersToolKind : page.tool, let tabId = activeTabId, let item = tabItems[tabId], item.viewState.activeTool != tool {
             var state = item.viewState
             state.activeTool = tool
             if let updated = try? store.updateTabViewState(id: tabId, viewState: state) {
@@ -1378,8 +1448,13 @@ extension EditWorkspaceViewController {
         return isInspectorVisible && toolPanel.page == .crop
     }
 
-    /// Enters, re-syncs or leaves crop mode to match the visible tool and active photo.
+    /// Enters, re-syncs or leaves crop / layers mode to match the visible tool and active photo.
     func updateToolMode() {
+        updateCropMode()
+        updateLayerMode()
+    }
+
+    private func updateCropMode() {
         guard wantsCrop, let photoId = activePhotoId, let graph else {
             exitCrop()
             return
@@ -1494,5 +1569,204 @@ extension EditWorkspaceViewController {
     private func presentToolError(_ error: Error) {
         let presenter: UIViewController = toolSheet.flatMap { $0.presentingViewController != nil ? $0 : nil } ?? self
         presenter.presentError(error, title: "Couldn’t update edits")
+    }
+}
+
+// MARK: - Layers (blur regions & placed images)
+
+extension EditWorkspaceViewController {
+    /// The Layers page is on screen (iPad inspector or iPhone sheet showing it).
+    private var wantsLayers: Bool {
+        if isCompact { return toolSheet?.panel.page == .layers }
+        return isInspectorVisible && toolPanel.page == .layers
+    }
+
+    /// The tab tool the Layers page records: `.placedImage` while a placed image is selected.
+    private var layersToolKind: EditToolDto {
+        let selected = layerTool?.selectedLayerId ?? activeTabId.flatMap { tabItems[$0]?.viewState.selectedLayerId }
+        return selected.flatMap { graph?.layer(id: $0) }?.placed != nil ? .placedImage : .blur
+    }
+
+    private var tabSelectedLayerId: String? {
+        activeTabId.flatMap { tabItems[$0]?.viewState.selectedLayerId }
+    }
+
+    private func updateLayerMode() {
+        guard wantsLayers, cropTool == nil, let photoId = activePhotoId, let graph else {
+            exitLayers()
+            return
+        }
+        if let layerTool {
+            layerTool.sync(photoId: photoId, graph: graph, selectedLayerId: tabSelectedLayerId)
+            return
+        }
+        let tool = LayerToolController(store: store, canvas: canvas, overlay: layerOverlay, photoId: photoId, graph: graph, selectedLayerId: tabSelectedLayerId)
+        tool.onGraphChange = { [weak self] graph, committed in self?.applyToolGraph(graph, committed: committed) }
+        tool.onSelectionChange = { [weak self] id in self?.layerSelectionDidChange(id) }
+        tool.onDrawArmedChange = { [weak self] _ in self?.updateInspector() }
+        tool.onInteraction = { [weak self] active in self?.setChromeDimmed(active) }
+        tool.onError = { [weak self] error in self?.presentToolError(error) }
+        layerTool = tool
+        layerOverlay.alpha = isChromeHidden ? 0 : 1
+        updateBeforeState()
+        updateInspector()
+    }
+
+    /// Leaves layers mode (commits an unfinished manipulation, hides the canvas indicators).
+    func exitLayers() {
+        guard let layerTool else { return }
+        let wasInteracting = layerTool.isInteracting
+        layerTool.finish()
+        self.layerTool = nil
+        if wasInteracting { setChromeDimmed(false) }
+    }
+
+    /// Canvas tap: the Layers tool selects / deselects / places first; otherwise toggle chrome.
+    private func canvasTapped(at point: CGPoint) {
+        if let layerTool, layerTool.handleTap(at: point) { return }
+        setChromeHidden(!isChromeHidden)
+    }
+
+    private func layerSelectionDidChange(_ id: String?) {
+        if let tabId = activeTabId, let item = tabItems[tabId] {
+            var state = item.viewState
+            state.selectedLayerId = id
+            if wantsLayers { state.activeTool = layersToolKind }
+            if state != item.viewState, let updated = try? store.updateTabViewState(id: tabId, viewState: state) {
+                tabItems[tabId] = updated
+            }
+        }
+        updateInspector()
+        if let id, let layer = graph?.layer(id: id) {
+            UIAccessibility.post(notification: .announcement, argument: "\(layer.name) selected")
+        }
+    }
+
+    /// Arms (or disarms) drawing a new blur region, opening the Layers page if needed.
+    func setDrawBlurArmed(_ armed: Bool) {
+        if armed, layerTool == nil { openTool(.layers) }
+        guard let layerTool else { return }
+        layerTool.setDrawArmed(armed)
+        if armed {
+            UISelectionFeedbackGenerator().selectionChanged()
+            UIAccessibility.post(notification: .announcement, argument: "Drag on the photo to draw a blur region")
+        }
+    }
+
+    // MARK: Panel actions (each one photo-core transaction = one undo step)
+
+    private func applyLayerChange(select: String?? = nil, _ change: (String) throws -> Void) {
+        guard let photoId = activePhotoId else { return }
+        do {
+            try change(photoId)
+            let fresh = try store.editGraph(photoId: photoId)
+            graph = fresh
+            layerTool?.sync(photoId: photoId, graph: fresh, selectedLayerId: nil)
+            if let select { layerTool?.select(select) }
+            applyToolGraph(fresh, committed: true)
+        } catch {
+            presentToolError(error)
+        }
+    }
+
+    func toggleLayerVisibility(_ id: String) {
+        applyLayerChange { try self.store.toggleLayerVisibility(photoId: $0, layerId: id) }
+    }
+
+    func duplicateLayer(_ id: String) {
+        var copyId: String?
+        applyLayerChange { copyId = try self.store.duplicateLayer(photoId: $0, layerId: id).id }
+        if let copyId { layerTool?.select(copyId) }
+    }
+
+    func deleteLayer(_ id: String) {
+        let wasSelected = layerTool?.selectedLayerId == id
+        applyLayerChange(select: wasSelected ? .some(nil) : nil) { try self.store.deleteLayer(photoId: $0, layerId: id) }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    func moveLayer(_ id: String, toOverlayIndex index: Int) {
+        applyLayerChange { try self.store.reorderLayer(photoId: $0, layerId: id, toOverlayIndex: index) }
+    }
+
+    private func renameLayer(_ id: String) {
+        guard let layer = graph?.layer(id: id) else { return }
+        let alert = UIAlertController(title: "Rename Layer", message: nil, preferredStyle: .alert)
+        alert.addTextField { field in
+            field.text = layer.name
+            field.clearButtonMode = .whileEditing
+            field.autocapitalizationType = .words
+            field.returnKeyType = .done
+        }
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Rename", style: .default) { [weak self, weak alert] _ in
+            let name = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !name.isEmpty, name != layer.name else { return }
+            self?.applyLayerChange { try self?.store.renameLayer(photoId: $0, layerId: id, name: name) }
+        })
+        toolPresenter.present(alert, animated: true)
+    }
+
+    // MARK: Placed images
+
+    /// The controller to present pickers/alerts from (the iPhone tools sheet when it is up).
+    private var toolPresenter: UIViewController {
+        toolSheet.flatMap { $0.presentingViewController != nil ? $0 : nil } ?? self
+    }
+
+    private func presentImagePicker(_ source: PlacedImageSource) {
+        layerTool?.setDrawArmed(false)
+        switch source {
+        case .files: imageImporter.presentFiles(from: toolPresenter)
+        case .photos: imageImporter.presentPhotos(from: toolPresenter)
+        }
+    }
+
+    /// Copies the picked file into the project's assets (`photo-core`), then places it centred on
+    /// the photo, selected and ready to move.
+    private func importPlacedImage(_ picked: PlacedImageImporter.Picked) {
+        guard let photoId = activePhotoId else {
+            PlacedImageImporter.discard(picked)
+            return
+        }
+        statusCapsule.apply(.activity("Adding \(picked.name)…"))
+        Task { [weak self] in
+            defer { PlacedImageImporter.discard(picked) }
+            guard let self else { return }
+            do {
+                let assetPath = try await self.store.importProjectAsset(from: picked.url)
+                self.statusCapsule.apply(.hidden)
+                guard self.activePhotoId == photoId else { return }
+                self.placeImage(assetPath: assetPath, name: picked.name)
+            } catch {
+                self.showTransientMessage("Couldn’t add image: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    func placeImage(assetPath: String, name: String?) {
+        guard activePhotoId != nil else { return }
+        if layerTool == nil { openTool(.layers) }
+        let assetSize = store.editImages.placedAsset(path: assetPath)?.extent.size ?? .zero
+        let canvasSize = canvas.content?.pixelSize ?? .zero
+        guard let bounds = LayerToolController.placedImageBounds(assetSize: assetSize, canvasSize: canvasSize) else {
+            presentToolError(PlacedImageImporter.ImportError.unreadable)
+            return
+        }
+        let placed = PlacedImageLayerDto(assetPath: assetPath, bounds: bounds, rotationDeg: 0, opacity: 1, aspectLocked: true)
+        var layerId: String?
+        applyLayerChange { layerId = try self.store.addPlacedImage(photoId: $0, name: name, placed).id }
+        if let layerId {
+            layerTool?.select(layerId)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+    }
+
+    private func showTransientMessage(_ message: String) {
+        messageResetWork?.cancel()
+        statusCapsule.apply(.message(message, isError: true))
+        let work = DispatchWorkItem { [weak self] in self?.statusCapsule.apply(.hidden) }
+        messageResetWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
     }
 }

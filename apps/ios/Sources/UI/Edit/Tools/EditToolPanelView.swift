@@ -2,12 +2,13 @@ import UIKit
 
 /// A page of the adaptive Edit inspector.
 enum EditPanelPage: String, CaseIterable {
-    case light, crop, info
+    case light, crop, layers, info
 
     var title: String {
         switch self {
         case .light: return "Light"
         case .crop: return "Crop"
+        case .layers: return "Layers"
         case .info: return "Info"
         }
     }
@@ -16,22 +17,29 @@ enum EditPanelPage: String, CaseIterable {
         switch self {
         case .light: return "Light & Color"
         case .crop: return "Crop & Straighten"
+        case .layers: return "Layers"
         case .info: return "Info"
         }
     }
 
-    /// The tab tool this page edits (`nil` for Info, which is not a tool).
+    /// The tab tool this page edits (`nil` for Info, which is not a tool). Layers records
+    /// `.placedImage` instead while a placed image is selected.
     var tool: EditToolDto? {
         switch self {
         case .light: return .lightAndColor
         case .crop: return .cropAndStraighten
+        case .layers: return .blur
         case .info: return nil
         }
     }
 
     /// The page showing a tab's saved tool (tools without a page yet open Light & Color).
     init(tool: EditToolDto) {
-        self = tool == .cropAndStraighten ? .crop : .light
+        switch tool {
+        case .cropAndStraighten: self = .crop
+        case .blur, .placedImage: self = .layers
+        default: self = .light
+        }
     }
 }
 
@@ -40,8 +48,8 @@ enum EditPanelSide: String {
     case leading, trailing
 }
 
-/// The adaptive inspector container: a page switcher (Light & Color · Crop & Straighten · Info)
-/// above the active tool.
+/// The adaptive inspector container: a page switcher (Light & Color · Crop & Straighten ·
+/// Layers · Info) above the active tool.
 ///
 /// - `floating` (iPad / regular width): a Liquid Glass panel with **dock left/right** and
 ///   **collapse** buttons.
@@ -51,6 +59,7 @@ final class EditToolPanelView: UIView {
     let pages: [EditPanelPage]
     let lightPanel = LightColorPanelView()
     let cropPanel = CropPanelView()
+    let layersPanel = LayersPanelView()
     let infoView = EditInspectorView(floating: false)
 
     var onSelectPage: ((EditPanelPage) -> Void)?
@@ -96,7 +105,7 @@ final class EditToolPanelView: UIView {
         content.translatesAutoresizingMaskIntoConstraints = false
         surface.contentView.addSubview(header)
         surface.contentView.addSubview(content)
-        for view in [lightPanel, cropPanel, infoView] as [UIView] {
+        for view in [lightPanel, cropPanel, layersPanel, infoView] as [UIView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
             NSLayoutConstraint.activate([
@@ -133,6 +142,7 @@ final class EditToolPanelView: UIView {
         segments.selectedSegmentIndex = pages.firstIndex(of: target) ?? 0
         lightPanel.isHidden = target != .light
         cropPanel.isHidden = target != .crop
+        layersPanel.isHidden = target != .layers
         infoView.isHidden = target != .info
     }
 
@@ -143,8 +153,9 @@ final class EditToolPanelView: UIView {
     }
 
     /// Fills every page from the active photo's state.
-    func configure(photo: PhotoItemDto?, graph: PhotoEditGraphDto?, history: HistoryStateDto?, cropFrameIsPortrait: Bool) {
+    func configure(photo: PhotoItemDto?, graph: PhotoEditGraphDto?, history: HistoryStateDto?, cropFrameIsPortrait: Bool, selectedLayerId: String?, isDrawArmed: Bool) {
         let adjustments = graph?.sourceAdjustments
+        layersPanel.apply(graph: graph, selectedId: selectedLayerId, isDrawArmed: isDrawArmed)
         if let light = adjustments?.lightAndColor { lightPanel.apply(light) }
         cropPanel.apply(geometry: adjustments?.geometry, frameIsPortrait: cropFrameIsPortrait)
         if !infoView.isHidden || pages.contains(.info) {

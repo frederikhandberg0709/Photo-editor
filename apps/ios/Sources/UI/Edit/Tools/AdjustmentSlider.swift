@@ -20,6 +20,8 @@ final class AdjustmentSlider: UIView, UIGestureRecognizerDelegate {
         var step: Float
         /// Optional track gradient (low → high), e.g. blue → amber for temperature.
         var trackColors: [UIColor]? = nil
+        /// Where the accent fill starts (default: `defaultValue`), e.g. `0` for opacity.
+        var fillOrigin: Float? = nil
     }
 
     let spec: Spec
@@ -148,7 +150,7 @@ final class AdjustmentSlider: UIView, UIGestureRecognizerDelegate {
         let midY = trackArea.bounds.midY
         trackLayer.frame = CGRect(x: inset, y: midY - Self.trackHeight / 2, width: width, height: Self.trackHeight)
         gradientLayer.frame = trackLayer.bounds
-        let originX = position(of: spec.defaultValue, width: width)
+        let originX = position(of: spec.fillOrigin ?? spec.defaultValue, width: width)
         let valueX = position(of: value, width: width)
         fillLayer.frame = CGRect(x: min(originX, valueX), y: 0, width: abs(valueX - originX), height: Self.trackHeight)
         originTick.frame = CGRect(x: inset + originX - 0.75, y: midY - 7, width: 1.5, height: 14)

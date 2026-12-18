@@ -303,7 +303,7 @@ final class LayerToolTests: XCTestCase {
         let picker = workspace.toolPanel.layersPanel.shapePicker
         workspace.selectBlur(.circle)
         XCTAssertEqual(workspace.toolPanel.alpha, 1)
-        XCTAssertTrue(workspace.toolDock.isHidden)
+        XCTAssertFalse(workspace.toolDock.isUserInteractionEnabled)
         XCTAssertEqual(workspace.selectionButton.configuration?.title, "Circle")
         XCTAssertEqual(LayerToolController.defaultShape, .circle)
 

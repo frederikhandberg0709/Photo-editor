@@ -88,7 +88,8 @@ final class EditWorkspaceViewController: UIViewController {
     private let selectionUndo = Glass.makeButton(title: nil, systemImage: "arrow.uturn.backward")
     let selectionButton = Glass.makeButton(title: "Select", systemImage: "rectangle.dashed")
     private let selectionDone = Glass.makeButton(title: nil, systemImage: "checkmark", prominent: true)
-    let toolDock = Glass.makeSurface(cornerRadius: 28)
+    /// Interactive glass: the bar gives the native Liquid Glass response under the finger.
+    let toolDock = Glass.makeSurface(cornerRadius: 28, interactive: true)
     let blurButton = EditChrome.toolButton("Blur", symbol: "drop.halffull")
     private let adjustButton = EditChrome.toolButton("Adjust", symbol: "slider.horizontal.3")
     private let cropButton = EditChrome.toolButton("Crop", symbol: "crop")
@@ -592,12 +593,12 @@ final class EditWorkspaceViewController: UIViewController {
         guard view.bounds.height > 0 else { return }
         if layoutFirst { view.layoutIfNeeded() }
         let top = topBar.frame.maxY + AppTheme.Spacing.s
-        let collapsedTop = isCompact ? toolDock.frame.minY : filmstripExpandButton.frame.minY
-        let bottomChromeTop = isFilmstripCollapsed ? collapsedTop : filmstrip.frame.minY
+        let collapsedTop = isCompact ? (toolDock.center.y - toolDock.bounds.height / 2) : filmstripExpandButton.frame.minY
+        let bottomChromeTop = isFilmstripCollapsed ? collapsedTop : (filmstrip.center.y - filmstrip.bounds.height / 2)
         let bottom = max(view.safeAreaInsets.bottom, view.bounds.height - bottomChromeTop + AppTheme.Spacing.s)
         var bottomInset = isSelectingBlur || wantsDetection ? view.safeAreaInsets.bottom : bottom
-        if !toolDock.isHidden {
-            bottomInset = max(bottomInset, view.bounds.height - toolDock.frame.minY + AppTheme.Spacing.s)
+        if showsToolDock {
+            bottomInset = max(bottomInset, view.bounds.height - (toolDock.center.y - toolDock.bounds.height / 2) + AppTheme.Spacing.s)
         }
         if !brushBar.isHidden {
             bottomInset = max(bottomInset, view.bounds.height - brushBar.frame.minY + AppTheme.Spacing.s)
@@ -1062,7 +1063,7 @@ final class EditWorkspaceViewController: UIViewController {
     private func setChromeHidden(_ hidden: Bool) {
         guard hidden != isChromeHidden else { return }
         isChromeHidden = hidden
-        let views: [UIView] = [topBar, actionsSurface, toolDock, zoomChip, cropOverlay, layerOverlay, detectionOverlay]
+        let views: [UIView] = [topBar, actionsSurface, zoomChip, cropOverlay, layerOverlay, detectionOverlay]
         views.forEach { $0.isUserInteractionEnabled = !hidden }
         zoomChip.isUserInteractionEnabled = !hidden && !isCompact
         detectionOverlay.isUserInteractionEnabled = false
@@ -1091,13 +1092,11 @@ final class EditWorkspaceViewController: UIViewController {
         let collapsed = isFilmstripCollapsed
         bottomToFilmstrip.isActive = !isCompact && !collapsed
         bottomToExpandButton.isActive = !isCompact && collapsed
-        updateDock()
+        updateDock(animated: animated)
         let changes = {
-            self.filmstrip.alpha = collapsed || self.isChromeHidden ? 0 : 1
             self.filmstripExpandButton.alpha = !collapsed || self.isChromeHidden ? 0 : 1
             self.view.layoutIfNeeded()
         }
-        filmstrip.isUserInteractionEnabled = !collapsed && !isChromeHidden
         filmstripExpandButton.isUserInteractionEnabled = collapsed && !isChromeHidden
         if animated {
             UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, animations: changes)
@@ -1762,10 +1761,10 @@ extension EditWorkspaceViewController {
         let changes = {
             self.topBar.alpha = alpha
             self.actionsSurface.alpha = alpha
-            self.toolDock.alpha = alpha
+            if self.showsToolDock { self.toolDock.alpha = alpha }
             if self.isFilmstripCollapsed {
                 self.filmstripExpandButton.alpha = alpha
-            } else {
+            } else if !self.isSelectingBlur && !self.wantsDetection {
                 self.filmstrip.alpha = alpha
             }
         }
@@ -1899,20 +1898,20 @@ extension EditWorkspaceViewController {
                 self?.selectBlur(LayerToolController.shapes[index])
             }, for: .primaryActionTriggered)
         }
-        func fill(_ surface: UIVisualEffectView, with buttons: [UIButton]) {
+        func fill(_ surface: UIVisualEffectView, with buttons: [UIButton], inset: CGFloat = 0) {
             let stack = UIStackView(arrangedSubviews: buttons)
             stack.distribution = .fillEqually
             stack.translatesAutoresizingMaskIntoConstraints = false
             let content = surface.contentView
             content.addSubview(stack)
             NSLayoutConstraint.activate([
-                stack.topAnchor.constraint(equalTo: content.topAnchor),
-                stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+                stack.topAnchor.constraint(equalTo: content.topAnchor, constant: inset),
+                stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -inset),
                 stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 6),
                 stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -6),
             ])
         }
-        fill(toolDock, with: [adjustButton, cropButton, blurButton, layersButton, photosButton])
+        fill(toolDock, with: [adjustButton, cropButton, blurButton, layersButton, photosButton], inset: 4)
         fill(shapeBar, with: shapeButtons + [detectButton])
         styleButton.setContentHuggingPriority(.required, for: .horizontal)
         styleButton.showsMenuAsPrimaryAction = true
@@ -1938,11 +1937,15 @@ extension EditWorkspaceViewController {
         }
     }
 
-    private func updateDock() {
+    private var showsToolDock: Bool {
+        !isSelectingBlur && !wantsDetection && !(isCompact && (browsingPhotos || toolSheet != nil))
+    }
+
+    private func updateDock(animated: Bool = true) {
         let focused = isSelectingBlur || wantsDetection
-        filmstrip.isHidden = focused || (isCompact && !browsingPhotos)
         filmstripExpandButton.isHidden = focused || isCompact
-        toolDock.isHidden = focused || (isCompact && (browsingPhotos || toolSheet != nil))
+        setBottomBar(toolDock, visible: showsToolDock && !isChromeHidden, animated: animated)
+        setBottomBar(filmstrip, visible: !focused && !isFilmstripCollapsed && !isChromeHidden, animated: animated)
         let active = isInspectorVisible && !isCompact ? toolPanel.page : nil
         for (button, page) in [(adjustButton, EditPanelPage.light), (cropButton, .crop), (layersButton, .layers)] {
             button.configuration?.baseForegroundColor = page == active ? AppTheme.accentPrimary : AppTheme.textPrimary
@@ -1950,6 +1953,33 @@ extension EditWorkspaceViewController {
         }
         selectionLayers.accessibilityValue = isInspectorVisible ? "Open" : "Closed"
         selectionLayers.configuration?.baseForegroundColor = isInspectorVisible ? AppTheme.accentPrimary : AppTheme.textPrimary
+    }
+
+    /// Disable outgoing controls immediately, but let the glass finish its exit.
+    private func setBottomBar(_ bar: UIView, visible: Bool, animated: Bool) {
+        guard bar.isUserInteractionEnabled != visible || !animated else { return }
+        bar.isUserInteractionEnabled = visible
+        bar.accessibilityElementsHidden = !visible
+        let resting = CGAffineTransform(translationX: 0, y: 12).scaledBy(x: 0.96, y: 0.96)
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        if visible && bar.isHidden {
+            bar.transform = reduceMotion ? .identity : resting
+            bar.isHidden = false
+        }
+        let changes = {
+            bar.alpha = visible ? 1 : 0
+            bar.transform = visible || reduceMotion ? .identity : resting
+        }
+        guard animated, view.window != nil else {
+            changes()
+            bar.isHidden = !visible
+            return
+        }
+        UIView.animate(withDuration: reduceMotion ? 0.12 : 0.24, delay: 0,
+                       usingSpringWithDamping: 0.86, initialSpringVelocity: 0,
+                       options: [.allowUserInteraction, .beginFromCurrentState], animations: changes) { _ in
+            if !bar.isUserInteractionEnabled { bar.isHidden = true }
+        }
     }
 
     private func updateBlurSettings() {

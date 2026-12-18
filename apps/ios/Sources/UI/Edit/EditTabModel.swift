@@ -49,6 +49,7 @@ enum EditChrome {
 
     static func toolButton(_ title: String, symbol: String) -> UIButton {
         var config = UIButton.Configuration.plain()
+        config.cornerStyle = .capsule
         config.image = UIImage(systemName: symbol)
         config.preferredSymbolConfigurationForImage = .init(pointSize: 17, weight: .medium)
         config.imagePlacement = .top
@@ -60,6 +61,17 @@ enum EditChrome {
         ]))
         let button = UIButton(configuration: config)
         button.accessibilityLabel = title
+        // Pressed: a soft capsule behind the tool and a quick spring, inside the glass bar.
+        button.configurationUpdateHandler = { button in
+            let pressed = button.isHighlighted
+            button.configuration?.background.backgroundColor = pressed ? AppTheme.borderHover : .clear
+            let scale: CGFloat = pressed ? 0.92 : 1
+            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.28, delay: 0,
+                           usingSpringWithDamping: 0.62, initialSpringVelocity: 0,
+                           options: [.beginFromCurrentState, .allowUserInteraction]) {
+                button.transform = CGAffineTransform(scaleX: scale, y: scale)
+            }
+        }
         return button
     }
 

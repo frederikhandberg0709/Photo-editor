@@ -376,11 +376,11 @@ impl AppController {
         Ok(sources)
     }
 
-    /// Builds export settings for `preset_id`, protecting every catalog source photo (and the
-    /// project's own files) from being replaced.
-    pub fn prepare_export_settings(
+    /// Builds export settings for an explicit (possibly ad-hoc/unsaved) `preset`, validating bounds
+    /// and protecting every catalog source photo from being replaced.
+    pub fn prepare_export_settings_with_preset(
         &self,
-        preset_id: &str,
+        preset: ExportPreset,
         destination_dir: impl AsRef<Path>,
         collision_policy: ExportCollisionPolicy,
     ) -> Result<ExportSettings, CoreError> {
@@ -388,7 +388,7 @@ impl AppController {
             .active_project
             .as_ref()
             .ok_or(CoreError::NoActiveProject)?;
-        let preset = self.require_export_preset(preset_id)?;
+        let preset = preset.validated()?;
         let destination_dir = destination_dir.as_ref().to_path_buf();
         if destination_dir.as_os_str().is_empty() {
             return Err(CoreError::InvalidArgument(
@@ -408,6 +408,18 @@ impl AppController {
         })
     }
 
+    /// Builds export settings for `preset_id`, protecting every catalog source photo (and the
+    /// project's own files) from being replaced.
+    pub fn prepare_export_settings(
+        &self,
+        preset_id: &str,
+        destination_dir: impl AsRef<Path>,
+        collision_policy: ExportCollisionPolicy,
+    ) -> Result<ExportSettings, CoreError> {
+        let preset = self.require_export_preset(preset_id)?;
+        self.prepare_export_settings_with_preset(preset, destination_dir, collision_policy)
+    }
+
     /// Exports one photo synchronously on the calling thread.
     pub fn export_photo(
         &self,
@@ -424,6 +436,23 @@ impl AppController {
         export_photo_jpeg(&source, &settings, None)
     }
 
+    /// Exports one photo synchronously using an explicit/ad-hoc `ExportPreset` without mutating
+    /// saved workspace or project presets.
+    pub fn export_photo_with_preset(
+        &self,
+        photo_id: &str,
+        preset: ExportPreset,
+        destination_dir: impl AsRef<Path>,
+        collision_policy: ExportCollisionPolicy,
+    ) -> Result<ExportOutcome, CoreError> {
+        let source = self
+            .prepare_export_sources(&[photo_id.to_string()])?
+            .remove(0);
+        let settings =
+            self.prepare_export_settings_with_preset(preset, destination_dir, collision_policy)?;
+        export_photo_jpeg(&source, &settings, None)
+    }
+
     /// Starts a background batch export and returns its job ID. Progress arrives through
     /// [`AppController::drain_export_events`].
     pub fn start_export(
@@ -436,6 +465,21 @@ impl AppController {
         let sources = self.prepare_export_sources(photo_ids)?;
         let settings =
             self.prepare_export_settings(preset_id, destination_dir, collision_policy)?;
+        self.export_engine.start_batch(sources, settings)
+    }
+
+    /// Starts a background batch export using an explicit/ad-hoc `ExportPreset` without mutating
+    /// saved workspace or project presets.
+    pub fn start_export_with_preset(
+        &self,
+        photo_ids: &[String],
+        preset: ExportPreset,
+        destination_dir: impl AsRef<Path>,
+        collision_policy: ExportCollisionPolicy,
+    ) -> Result<u64, CoreError> {
+        let sources = self.prepare_export_sources(photo_ids)?;
+        let settings =
+            self.prepare_export_settings_with_preset(preset, destination_dir, collision_policy)?;
         self.export_engine.start_batch(sources, settings)
     }
 

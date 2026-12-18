@@ -38,6 +38,46 @@ mod package;
 pub use detection::DetectionProxyResolution;
 pub use metadata_export::merge_export_presets;
 
+/// Lock-free lookup plan for resolving a project's cover photo `(source_path, content_hash)`
+/// without requiring that project to be the currently open active project.
+#[derive(Debug, Clone)]
+pub enum ProjectCoverLookup {
+    /// Already resolved in memory from the active project (or `None` if the project has no photos).
+    Resolved(Option<(PathBuf, String)>),
+    /// Inactive project whose manifest should be read from disk outside controller locks.
+    LoadFromStore {
+        project_id: String,
+        store: ProjectStore,
+    },
+}
+
+impl ProjectCoverLookup {
+    /// Resolves `(source_path, content_hash)` for the project's cover photo, or `None` if empty.
+    pub fn resolve(self) -> Result<Option<(PathBuf, String)>, CoreError> {
+        match self {
+            Self::Resolved(value) => Ok(value),
+            Self::LoadFromStore { project_id, store } => {
+                let manifest = store.load_manifest(&project_id)?;
+                Ok(extract_cover_photo_source(&manifest))
+            }
+        }
+    }
+}
+
+fn extract_cover_photo_source(manifest: &ProjectManifest) -> Option<(PathBuf, String)> {
+    let cover = manifest
+        .cover_photo_id
+        .as_deref()
+        .and_then(|cover_id| manifest.photos.iter().find(|p| p.id == cover_id))
+        .or_else(|| manifest.photos.first())?;
+    let hash = if cover.content_hash.is_empty() {
+        cover.id.clone()
+    } else {
+        cover.content_hash.clone()
+    };
+    Some((PathBuf::from(&cover.source_path), hash))
+}
+
 /// Monotonic revision counters so frontends refresh only changed slices.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ControllerRevisions {
@@ -770,6 +810,80 @@ impl AppController {
             }
         }
         self.apply_missing_status_updates(&project_id, &updates)
+    }
+
+    /// Updates the external `source_path` of a non-managed catalog photo (e.g. after resolving
+    /// a security-scoped bookmark or remounting an external volume), clearing `is_missing` and
+    /// preserving photo ID, content hash, edits, tabs, and cached renditions.
+    pub fn apply_relinked_photo_source(
+        &mut self,
+        photo_id: &str,
+        new_source_path: &str,
+    ) -> Result<PhotoItem, CoreError> {
+        let trimmed = new_source_path.trim();
+        if trimmed.is_empty() {
+            return Err(CoreError::InvalidArgument(
+                "relink source path must not be empty".to_string(),
+            ));
+        }
+
+        let (updated_photo, changed, active_touched) = {
+            let manifest = self
+                .active_project
+                .as_mut()
+                .ok_or(CoreError::NoActiveProject)?;
+            let idx = *self
+                .photo_index_by_id
+                .get(photo_id)
+                .ok_or_else(|| CoreError::NotFound(format!("photo not found: {photo_id}")))?;
+            let active_id = active_photo_id_in_manifest(manifest);
+            let photo = manifest
+                .photos
+                .get_mut(idx)
+                .ok_or_else(|| CoreError::NotFound(format!("photo not found: {photo_id}")))?;
+            if photo.is_managed_copy {
+                return Err(CoreError::InvalidArgument(format!(
+                    "cannot relink managed project copy: {photo_id}"
+                )));
+            }
+            let changed = photo.source_path != trimmed || photo.is_missing;
+            photo.source_path = trimmed.to_string();
+            photo.is_missing = false;
+            (
+                photo.clone(),
+                changed,
+                active_id.as_deref() == Some(photo_id),
+            )
+        };
+
+        if changed {
+            self.persist_active_project_edit()?;
+            self.revisions.catalog += 1;
+            if active_touched {
+                self.revisions.active_photo += 1;
+            }
+        }
+        Ok(updated_photo)
+    }
+
+    /// Validates that `new_source_path` exists on disk and relinks a non-managed catalog photo to it.
+    pub fn relink_photo_source(
+        &mut self,
+        photo_id: &str,
+        new_source_path: &str,
+    ) -> Result<PhotoItem, CoreError> {
+        let trimmed = new_source_path.trim();
+        if trimmed.is_empty() {
+            return Err(CoreError::InvalidArgument(
+                "relink source path must not be empty".to_string(),
+            ));
+        }
+        if !Path::new(trimmed).is_file() {
+            return Err(CoreError::MissingSourceFile {
+                path: trimmed.to_string(),
+            });
+        }
+        self.apply_relinked_photo_source(photo_id, trimmed)
     }
 
     /// Removes photos from the active project catalog.
@@ -1982,6 +2096,71 @@ impl AppController {
         Ok((PathBuf::from(&photo.source_path), hash))
     }
 
+    /// Prepares a lock-free lookup for a project's cover photo (works for both active and inactive projects).
+    pub fn prepare_project_cover_lookup(
+        &self,
+        project_id: &str,
+    ) -> Result<ProjectCoverLookup, CoreError> {
+        if let Some(ref manifest) = self.active_project {
+            if manifest.id == project_id {
+                return Ok(ProjectCoverLookup::Resolved(extract_cover_photo_source(
+                    manifest,
+                )));
+            }
+        }
+        if !self.project_summaries.iter().any(|p| p.id == project_id) {
+            return Err(CoreError::NotFound(format!(
+                "project not found: {project_id}"
+            )));
+        }
+        Ok(ProjectCoverLookup::LoadFromStore {
+            project_id: project_id.to_string(),
+            store: self.store.clone(),
+        })
+    }
+
+    /// Resolves `(source_path, content_hash)` for any project's cover photo without opening it.
+    pub fn resolve_project_cover_source(
+        &self,
+        project_id: &str,
+    ) -> Result<Option<(PathBuf, String)>, CoreError> {
+        self.prepare_project_cover_lookup(project_id)?.resolve()
+    }
+
+    /// Looks up cached thumbnail metadata for any project's cover photo without decoding pixels.
+    pub fn lookup_project_cover_thumbnail(
+        &self,
+        project_id: &str,
+    ) -> Result<Option<CachedImageInfo>, CoreError> {
+        let Some((_, hash)) = self.resolve_project_cover_source(project_id)? else {
+            return Ok(None);
+        };
+        let key = self.cache.key_for(&hash, ImageTier::Thumbnail);
+        Ok(self.cache.lookup_info(&key))
+    }
+
+    /// Returns cached thumbnail metadata for any project's cover photo, generating and caching it
+    /// if missing. Returns `Ok(None)` if the project currently has no photos.
+    pub fn get_or_generate_project_cover_thumbnail(
+        &self,
+        project_id: &str,
+    ) -> Result<Option<CachedImageInfo>, CoreError> {
+        let Some((source_path, hash)) = self.resolve_project_cover_source(project_id)? else {
+            return Ok(None);
+        };
+        let key = self.cache.key_for(&hash, ImageTier::Thumbnail);
+        if let Some(info) = self.cache.lookup_info(&key) {
+            return Ok(Some(info));
+        }
+        let options = self
+            .cache
+            .config()
+            .decode_options_for(ImageTier::Thumbnail, PixelFormat::Rgba8);
+        let decoded = Arc::new(DefaultImageDecoder::new().decode_file(&source_path, &options)?);
+        let info = self.cache.put(key, decoded)?;
+        Ok(Some(info))
+    }
+
     /// Synchronously decodes a catalog photo with custom `DecodeOptions`.
     pub fn decode_photo(
         &self,
@@ -2146,6 +2325,27 @@ impl AppController {
             return Ok(None);
         }
         Ok(Some(self.store.project_dir(&manifest.id)?))
+    }
+
+    /// Resolves a placed-image `asset_path` (relative to the active project directory or absolute)
+    /// without touching the filesystem, rejecting path-traversal segments (`..`).
+    pub fn resolve_project_asset_path_unchecked(
+        &self,
+        asset_path: &str,
+    ) -> Result<PathBuf, CoreError> {
+        let project_dir = self.active_project_dir()?;
+        FileOverlayAssetProvider::new(project_dir).resolve_path(asset_path)
+    }
+
+    /// Resolves a placed-image `asset_path` to an existing file on disk for frontend GPU loading.
+    pub fn resolve_project_asset_path(&self, asset_path: &str) -> Result<PathBuf, CoreError> {
+        let resolved = self.resolve_project_asset_path_unchecked(asset_path)?;
+        if !resolved.is_file() {
+            return Err(CoreError::MissingOverlayAsset {
+                path: resolved.display().to_string(),
+            });
+        }
+        Ok(resolved)
     }
 
     /// Returns `(active_project_id, store)` so overlay asset validation and copying can run

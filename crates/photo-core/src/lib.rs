@@ -22,7 +22,7 @@ pub use cache::{
 pub use controller::{
     default_newsroom_presets, import_project_asset_file, merge_export_presets,
     render_source_photo_file, render_source_photo_file_cancellable, AppController,
-    ControllerRevisions, DetectionProxyResolution,
+    ControllerRevisions, DetectionProxyResolution, ProjectCoverLookup,
 };
 pub use decoder::{
     DecodeMode, DecodeOptions, DecodedImage, DecodedLinearImage, DefaultImageDecoder, ImageDecoder,

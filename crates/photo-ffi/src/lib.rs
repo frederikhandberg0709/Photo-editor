@@ -2700,6 +2700,29 @@ impl PhotoController {
         Ok(guard.remove_photos(&photo_ids)?)
     }
 
+    /// Relinks a non-managed external catalog photo to a new filesystem path (e.g. after resolving
+    /// a security-scoped bookmark or remounting an external volume). Filesystem `stat` runs outside
+    /// the controller lock.
+    pub fn relink_photo_source(
+        &self,
+        photo_id: String,
+        new_source_path: String,
+    ) -> Result<PhotoItemDto, PhotoFfiError> {
+        let trimmed = new_source_path.trim().to_string();
+        if trimmed.is_empty() {
+            return Err(PhotoFfiError::InvalidArgument {
+                detail: "relink source path must not be empty".to_string(),
+            });
+        }
+        if !Path::new(&trimmed).is_file() {
+            return Err(PhotoFfiError::MissingSourceFile { path: trimmed });
+        }
+        let mut guard = self.write()?;
+        Ok(guard
+            .apply_relinked_photo_source(&photo_id, &trimmed)?
+            .into())
+    }
+
     // -------------------------------------------------------------------------
     // Review & Selects
     // -------------------------------------------------------------------------
@@ -3174,6 +3197,44 @@ impl PhotoController {
         Ok(info.into())
     }
 
+    /// Checks memory/disk cache for any project's cover thumbnail without opening the project or
+    /// decoding pixels. Inactive project manifests are read completely outside controller locks.
+    pub fn lookup_project_cover_thumbnail(
+        &self,
+        project_id: String,
+    ) -> Result<Option<CachedImageInfoDto>, PhotoFfiError> {
+        let lookup = self.read()?.prepare_project_cover_lookup(&project_id)?;
+        let Some((_, hash)) = lookup.resolve()? else {
+            return Ok(None);
+        };
+        let key = self.cache.key_for(&hash, ImageTier::Thumbnail);
+        Ok(self.cache.lookup_info(&key).map(Into::into))
+    }
+
+    /// Returns cached thumbnail info for any project's cover photo, generating and caching it if
+    /// missing (works for inactive projects without opening them; runs completely outside controller
+    /// locks). Returns `None` if the project currently has no photos.
+    pub fn get_or_generate_project_cover_thumbnail(
+        &self,
+        project_id: String,
+    ) -> Result<Option<CachedImageInfoDto>, PhotoFfiError> {
+        let lookup = self.read()?.prepare_project_cover_lookup(&project_id)?;
+        let Some((source_path, hash)) = lookup.resolve()? else {
+            return Ok(None);
+        };
+        let key = self.cache.key_for(&hash, ImageTier::Thumbnail);
+        if let Some(info) = self.cache.lookup_info(&key) {
+            return Ok(Some(info.into()));
+        }
+        let options = self
+            .cache
+            .config()
+            .decode_options_for(ImageTier::Thumbnail, PixelFormat::Rgba8);
+        let decoded = Arc::new(DefaultImageDecoder::new().decode_file(&source_path, &options)?);
+        let info = self.cache.put(key, decoded)?;
+        Ok(Some(info.into()))
+    }
+
     pub fn enqueue_rendition(
         &self,
         photo_id: String,
@@ -3283,6 +3344,19 @@ impl PhotoController {
             &project_id,
             Path::new(&source_path),
         )?)
+    }
+
+    /// Resolves a placed-image `asset_path` (e.g. `assets/<hash>_logo.png`) to its absolute path
+    /// on disk for hardware-accelerated GPU preview loading. Rejects path traversal and checks
+    /// filesystem existence outside controller locks.
+    pub fn resolve_project_asset_path(&self, asset_path: String) -> Result<String, PhotoFfiError> {
+        let resolved = self.read()?.resolve_project_asset_path_unchecked(&asset_path)?;
+        if !resolved.is_file() {
+            return Err(PhotoFfiError::MissingOverlayAsset {
+                path: resolved.display().to_string(),
+            });
+        }
+        Ok(resolved.to_string_lossy().into_owned())
     }
 
     /// Computes safe-bounds crop & straighten geometry for a catalog photo (any fallback decode
@@ -3428,6 +3502,27 @@ impl PhotoController {
         Ok(photo_core::export_photo_jpeg(&source, &settings, None)?.into())
     }
 
+    /// Exports one photo using an explicit/ad-hoc `ExportPresetDto` without mutating saved presets.
+    pub fn export_photo_with_preset(
+        &self,
+        photo_id: String,
+        preset: ExportPresetDto,
+        destination_dir: String,
+        collision_policy: ExportCollisionPolicyDto,
+    ) -> Result<ExportOutcomeDto, PhotoFfiError> {
+        let (source, settings) = {
+            let guard = self.read()?;
+            let source = guard.prepare_export_sources(&[photo_id])?.remove(0);
+            let settings = guard.prepare_export_settings_with_preset(
+                preset.into(),
+                &destination_dir,
+                collision_policy.into(),
+            )?;
+            (source, settings)
+        };
+        Ok(photo_core::export_photo_jpeg(&source, &settings, None)?.into())
+    }
+
     /// Starts a background batch export; poll `drain_export_events` for per-photo progress.
     /// `max_parallel = 0` picks an automatic, memory-friendly concurrency.
     pub fn start_export(
@@ -3443,6 +3538,31 @@ impl PhotoController {
             (
                 guard.prepare_export_sources(&photo_ids)?,
                 guard.prepare_export_settings(&preset_id, &destination_dir, collision_policy.into())?,
+            )
+        };
+        settings.max_parallel = max_parallel;
+        Ok(self.export_engine.start_batch(sources, settings)?)
+    }
+
+    /// Starts a background batch export using an explicit/ad-hoc `ExportPresetDto` without mutating
+    /// saved workspace or project presets.
+    pub fn start_export_with_preset(
+        &self,
+        photo_ids: Vec<String>,
+        preset: ExportPresetDto,
+        destination_dir: String,
+        collision_policy: ExportCollisionPolicyDto,
+        max_parallel: u32,
+    ) -> Result<u64, PhotoFfiError> {
+        let (sources, mut settings) = {
+            let guard = self.read()?;
+            (
+                guard.prepare_export_sources(&photo_ids)?,
+                guard.prepare_export_settings_with_preset(
+                    preset.into(),
+                    &destination_dir,
+                    collision_policy.into(),
+                )?,
             )
         };
         settings.max_parallel = max_parallel;
@@ -5454,6 +5574,218 @@ mod tests {
             mutation_p95 < Duration::from_millis(2),
             "FFI edit mutation p95 {mutation_p95:?} exceeded 2 ms budget during 50-photo export"
         );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn ffi_pre_ios_helpers_cover_thumbnails_asset_resolution_relink_and_adhoc_export() {
+        let root = std::env::temp_dir().join(format!(
+            "photo-ffi-pre-ios-{}",
+            std::process::id() ^ 0x51a7_9921
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let data_dir = root.join("data");
+        let src_dir = root.join("sources");
+        let relocated_dir = root.join("relocated");
+        let export_dir = root.join("exports");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::create_dir_all(&relocated_dir).unwrap();
+        std::fs::create_dir_all(&export_dir).unwrap();
+
+        let jpg_a = src_dir.join("scene_a.jpg");
+        let jpg_b = src_dir.join("scene_b.jpg");
+        let logo_png = src_dir.join("station_logo.png");
+        std::fs::write(&jpg_a, build_ffi_jpeg(640, 400, 11, 88)).unwrap();
+        std::fs::write(&jpg_b, build_ffi_jpeg(480, 320, 29, 88)).unwrap();
+        std::fs::write(&logo_png, build_minimal_rgba_png_2x2()).unwrap();
+
+        let ctrl = PhotoController::new(data_dir.to_string_lossy().into_owned()).unwrap();
+
+        // 1. Inactive project cover thumbnails (empty project -> None, populated -> cached/generated,
+        //    and disk cache still serves cover even after external source goes offline).
+        let proj_empty = ctrl.create_project("Empty Shoot".to_string()).unwrap();
+        assert!(ctrl
+            .lookup_project_cover_thumbnail(proj_empty.id.clone())
+            .unwrap()
+            .is_none());
+        assert!(ctrl
+            .get_or_generate_project_cover_thumbnail(proj_empty.id.clone())
+            .unwrap()
+            .is_none());
+
+        let proj_a = ctrl.create_project("Field Shoot A".to_string()).unwrap();
+        let report_a = ctrl
+            .import_photos(
+                vec![jpg_a.to_string_lossy().into_owned()],
+                ImportModeDto::ReferenceInPlace,
+            )
+            .unwrap();
+        assert_eq!(report_a.imported.len(), 1);
+        let photo_a_id = report_a.imported[0].id.clone();
+
+        // Open a second project so proj_a is inactive, then also test with no active project.
+        let proj_b = ctrl.create_project("Field Shoot B".to_string()).unwrap();
+        ctrl.import_photos(
+            vec![jpg_b.to_string_lossy().into_owned()],
+            ImportModeDto::CopyToProject,
+        )
+        .unwrap();
+
+        // Lookup misses before generation, then generation succeeds for inactive proj_a.
+        assert!(ctrl
+            .lookup_project_cover_thumbnail(proj_a.id.clone())
+            .unwrap()
+            .is_none());
+        let cover_a = ctrl
+            .get_or_generate_project_cover_thumbnail(proj_a.id.clone())
+            .unwrap()
+            .expect("inactive project should generate cover thumbnail");
+        assert!(cover_a.width <= 320 && cover_a.height <= 320);
+        let cover_disk_path = cover_a.disk_path.clone().expect("cover should be cached on disk");
+        assert!(Path::new(&cover_disk_path).is_file());
+
+        // Close active project and verify cover lookup still succeeds with zero active project.
+        ctrl.close_project().unwrap();
+        let hit_when_closed = ctrl
+            .lookup_project_cover_thumbnail(proj_a.id.clone())
+            .unwrap()
+            .expect("cached cover should be readable with no active project");
+        assert_eq!(hit_when_closed.disk_path.as_deref(), Some(cover_disk_path.as_str()));
+
+        // Unknown project ID returns NotFound.
+        assert!(matches!(
+            ctrl.get_or_generate_project_cover_thumbnail("no-such-project".to_string()),
+            Err(PhotoFfiError::NotFound { .. })
+        ));
+
+        // 2. Relink external photo source after moving the original file (SD card / bookmark path shift).
+        let moved_jpg_a = relocated_dir.join("scene_a.jpg");
+        std::fs::rename(&jpg_a, &moved_jpg_a).unwrap();
+
+        // Even while external source is offline, cached cover thumbnail is still returned.
+        assert!(ctrl
+            .get_or_generate_project_cover_thumbnail(proj_a.id.clone())
+            .unwrap()
+            .is_some());
+
+        ctrl.open_project(proj_a.id.clone()).unwrap();
+        assert_eq!(ctrl.refresh_missing_status().unwrap(), 1);
+        assert!(ctrl.get_photo(photo_a_id.clone()).unwrap().unwrap().is_missing);
+
+        // Relinking to a nonexistent path fails with MissingSourceFile.
+        assert!(matches!(
+            ctrl.relink_photo_source(
+                photo_a_id.clone(),
+                relocated_dir.join("missing.jpg").to_string_lossy().into_owned(),
+            ),
+            Err(PhotoFfiError::MissingSourceFile { .. })
+        ));
+
+        let rev_before = ctrl.revisions().unwrap().catalog;
+        let relinked = ctrl
+            .relink_photo_source(
+                photo_a_id.clone(),
+                moved_jpg_a.to_string_lossy().into_owned(),
+            )
+            .unwrap();
+        assert!(!relinked.is_missing);
+        assert_eq!(relinked.source_path, moved_jpg_a.to_string_lossy());
+        assert!(ctrl.revisions().unwrap().catalog > rev_before);
+
+        // Managed copies cannot be relinked.
+        ctrl.open_project(proj_b.id.clone()).unwrap();
+        let photo_b_id = ctrl.list_photos(PhotoFilterDto::All).unwrap()[0].id.clone();
+        assert!(matches!(
+            ctrl.relink_photo_source(
+                photo_b_id.clone(),
+                moved_jpg_a.to_string_lossy().into_owned(),
+            ),
+            Err(PhotoFfiError::InvalidArgument { .. })
+        ));
+
+        // 3. Placed-image relative asset path resolution & traversal safety.
+        let rel_asset = ctrl
+            .import_project_asset(logo_png.to_string_lossy().into_owned())
+            .unwrap();
+        assert!(rel_asset.starts_with("assets/"));
+        let abs_asset = ctrl.resolve_project_asset_path(rel_asset.clone()).unwrap();
+        assert!(Path::new(&abs_asset).is_absolute());
+        assert!(Path::new(&abs_asset).is_file());
+
+        assert!(matches!(
+            ctrl.resolve_project_asset_path("../escape.png".to_string()),
+            Err(PhotoFfiError::InvalidArgument { .. })
+        ));
+        assert!(matches!(
+            ctrl.resolve_project_asset_path("assets/does_not_exist.png".to_string()),
+            Err(PhotoFfiError::MissingOverlayAsset { .. })
+        ));
+
+        // 4. Ad-hoc export with custom preset settings without mutating saved presets.
+        let presets_before = ctrl.export_presets().unwrap();
+        let adhoc_preset = ExportPresetDto {
+            id: "adhoc-deadline".to_string(),
+            name: "Ad-hoc Deadline".to_string(),
+            max_long_edge_px: 300,
+            jpeg_quality: 78,
+            embed_iptc: true,
+            allow_upscale: false,
+            preserve_camera_exif: true,
+            is_builtin: false,
+        };
+        let single_outcome = ctrl
+            .export_photo_with_preset(
+                photo_b_id.clone(),
+                adhoc_preset.clone(),
+                export_dir.to_string_lossy().into_owned(),
+                ExportCollisionPolicyDto::Uniquify,
+            )
+            .unwrap();
+        match single_outcome {
+            ExportOutcomeDto::Written { file } => {
+                assert_eq!(file.width.max(file.height), 300);
+                assert!(Path::new(&file.output_path).is_file());
+            }
+            other => panic!("expected Written outcome, got {other:?}"),
+        }
+
+        let batch_job = ctrl
+            .start_export_with_preset(
+                vec![photo_b_id.clone()],
+                adhoc_preset,
+                export_dir.to_string_lossy().into_owned(),
+                ExportCollisionPolicyDto::Uniquify,
+                1,
+            )
+            .unwrap();
+        let batch_summary = ctrl.wait_for_export_job(batch_job, 15_000).unwrap().unwrap();
+        assert_eq!(batch_summary.completed, 1);
+        assert_eq!(batch_summary.failed, 0);
+        // Saved workspace presets must remain untouched.
+        assert_eq!(ctrl.export_presets().unwrap(), presets_before);
+
+        // Invalid ad-hoc preset returns InvalidPreset.
+        let bad_preset = ExportPresetDto {
+            id: "bad".to_string(),
+            name: "Bad".to_string(),
+            max_long_edge_px: 10, // below EXPORT_MIN_LONG_EDGE_PX
+            jpeg_quality: 85,
+            embed_iptc: true,
+            allow_upscale: false,
+            preserve_camera_exif: true,
+            is_builtin: false,
+        };
+        assert!(matches!(
+            ctrl.start_export_with_preset(
+                vec![photo_b_id],
+                bad_preset,
+                export_dir.to_string_lossy().into_owned(),
+                ExportCollisionPolicyDto::Uniquify,
+                1,
+            ),
+            Err(PhotoFfiError::InvalidPreset { .. })
+        ));
 
         let _ = std::fs::remove_dir_all(&root);
     }

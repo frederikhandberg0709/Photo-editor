@@ -25,7 +25,8 @@ fn index_self_heals_when_projects_index_json_is_deleted_or_corrupted() {
     let p2 = ctrl.create_project("Evening Rally").unwrap();
     assert_eq!(ctrl.list_projects().len(), 2);
 
-    // Delete projects_index.json completely.
+    // Flush async persistence, then delete projects_index.json completely.
+    ctrl.flush_persistence().unwrap();
     let index_path = data_dir.join("projects_index.json");
     assert!(index_path.is_file());
     std::fs::remove_file(&index_path).unwrap();

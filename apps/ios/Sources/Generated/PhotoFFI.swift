@@ -821,6 +821,11 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
      */
     func exportPhoto(photoId: String, presetId: String, destinationDir: String, collisionPolicy: ExportCollisionPolicyDto) throws  -> ExportOutcomeDto
     
+    /**
+     * Exports one photo using an explicit/ad-hoc `ExportPresetDto` without mutating saved presets.
+     */
+    func exportPhotoWithPreset(photoId: String, preset: ExportPresetDto, destinationDir: String, collisionPolicy: ExportCollisionPolicyDto) throws  -> ExportOutcomeDto
+    
     func exportPresets() throws  -> [ExportPresetDto]
     
     /**
@@ -839,6 +844,13 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     func getEditGraph(photoId: String) throws  -> PhotoEditGraphDto
     
     func getExportPreset(presetId: String) throws  -> ExportPresetDto?
+    
+    /**
+     * Returns cached thumbnail info for any project's cover photo, generating and caching it if
+     * missing (works for inactive projects without opening them; runs completely outside controller
+     * locks). Returns `None` if the project currently has no photos.
+     */
+    func getOrGenerateProjectCoverThumbnail(projectId: String) throws  -> CachedImageInfoDto?
     
     /**
      * Returns a cached thumbnail/proxy info, generating and caching it if missing (off controller lock).
@@ -895,6 +907,12 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
      */
     func lookupCachedRendition(photoId: String, tier: ImageTierDto) throws  -> CachedImageInfoDto?
     
+    /**
+     * Checks memory/disk cache for any project's cover thumbnail without opening the project or
+     * decoding pixels. Inactive project manifests are read completely outside controller locks.
+     */
+    func lookupProjectCoverThumbnail(projectId: String) throws  -> CachedImageInfoDto?
+    
     func moveOverlayLayer(photoId: String, layerId: String, deltaX: Float, deltaY: Float) throws  -> LayerDto
     
     func openProject(projectId: String) throws  -> ProjectSummaryDto
@@ -923,6 +941,13 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
      * Checks filesystem availability of catalog source photos completely outside controller locks.
      */
     func refreshMissingStatus() throws  -> UInt32
+    
+    /**
+     * Relinks a non-managed external catalog photo to a new filesystem path (e.g. after resolving
+     * a security-scoped bookmark or remounting an external volume). Filesystem `stat` runs outside
+     * the controller lock.
+     */
+    func relinkPhotoSource(photoId: String, newSourcePath: String) throws  -> PhotoItemDto
     
     func removePhotos(photoIds: [String]) throws  -> UInt32
     
@@ -955,6 +980,13 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     func resizeCrop(photoId: String, targetWidth: Float, targetHeight: Float, anchor: ResizeAnchorDto) throws  -> PhotoEditGraphDto
     
     func resizeOverlayLayer(photoId: String, layerId: String, targetWidth: Float, targetHeight: Float, anchor: ResizeAnchorDto) throws  -> LayerDto
+    
+    /**
+     * Resolves a placed-image `asset_path` (e.g. `assets/<hash>_logo.png`) to its absolute path
+     * on disk for hardware-accelerated GPU preview loading. Rejects path traversal and checks
+     * filesystem existence outside controller locks.
+     */
+    func resolveProjectAssetPath(assetPath: String) throws  -> String
     
     func revisions() throws  -> ControllerRevisionsDto
     
@@ -1003,6 +1035,12 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
      * Starts a non-blocking background portable project package export (directory or ZIP).
      */
     func startExportProjectPackage(projectId: String, destinationPath: String, options: PackageExportOptionsDto) throws  -> UInt64
+    
+    /**
+     * Starts a background batch export using an explicit/ad-hoc `ExportPresetDto` without mutating
+     * saved workspace or project presets.
+     */
+    func startExportWithPreset(photoIds: [String], preset: ExportPresetDto, destinationDir: String, collisionPolicy: ExportCollisionPolicyDto, maxParallel: UInt32) throws  -> UInt64
     
     /**
      * Starts a non-blocking background photo import job. Heavy inspection, hashing, and copying
@@ -1707,6 +1745,22 @@ open func exportPhoto(photoId: String, presetId: String, destinationDir: String,
 })
 }
     
+    /**
+     * Exports one photo using an explicit/ad-hoc `ExportPresetDto` without mutating saved presets.
+     */
+open func exportPhotoWithPreset(photoId: String, preset: ExportPresetDto, destinationDir: String, collisionPolicy: ExportCollisionPolicyDto)throws  -> ExportOutcomeDto  {
+    return try  FfiConverterTypeExportOutcomeDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_export_photo_with_preset(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterTypeExportPresetDto_lower(preset),
+        FfiConverterString.lower(destinationDir),
+        FfiConverterTypeExportCollisionPolicyDto_lower(collisionPolicy),uniffiCallStatus
+    )
+})
+}
+    
 open func exportPresets()throws  -> [ExportPresetDto]  {
     return try  FfiConverterSequenceTypeExportPresetDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -1769,6 +1823,21 @@ open func getExportPreset(presetId: String)throws  -> ExportPresetDto?  {
     uniffi_photo_ffi_fn_method_photocontroller_get_export_preset(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(presetId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Returns cached thumbnail info for any project's cover photo, generating and caching it if
+     * missing (works for inactive projects without opening them; runs completely outside controller
+     * locks). Returns `None` if the project currently has no photos.
+     */
+open func getOrGenerateProjectCoverThumbnail(projectId: String)throws  -> CachedImageInfoDto?  {
+    return try  FfiConverterOptionTypeCachedImageInfoDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_get_or_generate_project_cover_thumbnail(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(projectId),uniffiCallStatus
     )
 })
 }
@@ -1953,6 +2022,20 @@ open func lookupCachedRendition(photoId: String, tier: ImageTierDto)throws  -> C
 })
 }
     
+    /**
+     * Checks memory/disk cache for any project's cover thumbnail without opening the project or
+     * decoding pixels. Inactive project manifests are read completely outside controller locks.
+     */
+open func lookupProjectCoverThumbnail(projectId: String)throws  -> CachedImageInfoDto?  {
+    return try  FfiConverterOptionTypeCachedImageInfoDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_lookup_project_cover_thumbnail(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(projectId),uniffiCallStatus
+    )
+})
+}
+    
 open func moveOverlayLayer(photoId: String, layerId: String, deltaX: Float, deltaY: Float)throws  -> LayerDto  {
     return try  FfiConverterTypeLayerDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -2068,6 +2151,22 @@ open func refreshMissingStatus()throws  -> UInt32  {
         uniffiCallStatus in
     uniffi_photo_ffi_fn_method_photocontroller_refresh_missing_status(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Relinks a non-managed external catalog photo to a new filesystem path (e.g. after resolving
+     * a security-scoped bookmark or remounting an external volume). Filesystem `stat` runs outside
+     * the controller lock.
+     */
+open func relinkPhotoSource(photoId: String, newSourcePath: String)throws  -> PhotoItemDto  {
+    return try  FfiConverterTypePhotoItemDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_relink_photo_source(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterString.lower(newSourcePath),uniffiCallStatus
     )
 })
 }
@@ -2212,6 +2311,21 @@ open func resizeOverlayLayer(photoId: String, layerId: String, targetWidth: Floa
         FfiConverterFloat.lower(targetWidth),
         FfiConverterFloat.lower(targetHeight),
         FfiConverterTypeResizeAnchorDto_lower(anchor),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolves a placed-image `asset_path` (e.g. `assets/<hash>_logo.png`) to its absolute path
+     * on disk for hardware-accelerated GPU preview loading. Rejects path traversal and checks
+     * filesystem existence outside controller locks.
+     */
+open func resolveProjectAssetPath(assetPath: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_resolve_project_asset_path(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(assetPath),uniffiCallStatus
     )
 })
 }
@@ -2410,6 +2524,24 @@ open func startExportProjectPackage(projectId: String, destinationPath: String, 
         FfiConverterString.lower(projectId),
         FfiConverterString.lower(destinationPath),
         FfiConverterTypePackageExportOptionsDto_lower(options),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Starts a background batch export using an explicit/ad-hoc `ExportPresetDto` without mutating
+     * saved workspace or project presets.
+     */
+open func startExportWithPreset(photoIds: [String], preset: ExportPresetDto, destinationDir: String, collisionPolicy: ExportCollisionPolicyDto, maxParallel: UInt32)throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_start_export_with_preset(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(photoIds),
+        FfiConverterTypeExportPresetDto_lower(preset),
+        FfiConverterString.lower(destinationDir),
+        FfiConverterTypeExportCollisionPolicyDto_lower(collisionPolicy),
+        FfiConverterUInt32.lower(maxParallel),uniffiCallStatus
     )
 })
 }
@@ -10749,6 +10881,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_export_photo() != 30233) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_export_photo_with_preset() != 6548) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_export_presets() != 31214) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -10765,6 +10900,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_get_export_preset() != 49637) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_get_or_generate_project_cover_thumbnail() != 23241) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_get_or_generate_rendition_info() != 21185) {
@@ -10812,6 +10950,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_lookup_cached_rendition() != 50088) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_lookup_project_cover_thumbnail() != 39096) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_move_overlay_layer() != 62145) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -10843,6 +10984,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_refresh_missing_status() != 6426) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_relink_photo_source() != 13902) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_remove_photos() != 43065) {
@@ -10879,6 +11023,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_resize_overlay_layer() != 48990) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_resolve_project_asset_path() != 58048) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_revisions() != 63064) {
@@ -10930,6 +11077,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_start_export_project_package() != 57860) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_start_export_with_preset() != 62570) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_start_import_photos() != 30016) {

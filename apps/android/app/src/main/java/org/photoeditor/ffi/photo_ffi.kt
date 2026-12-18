@@ -885,6 +885,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_export_photo(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_export_photo_with_preset(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_export_presets(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_export_project_package(
@@ -896,6 +898,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_photo_ffi_checksum_method_photocontroller_get_edit_graph(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_get_export_preset(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_get_or_generate_project_cover_thumbnail(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_get_or_generate_rendition_info(
     ): Int
@@ -927,6 +931,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_lookup_cached_rendition(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_lookup_project_cover_thumbnail(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_move_overlay_layer(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_open_project(
@@ -948,6 +954,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_photo_ffi_checksum_method_photocontroller_redo(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_refresh_missing_status(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_relink_photo_source(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_remove_photos(
     ): Int
@@ -972,6 +980,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_photo_ffi_checksum_method_photocontroller_resize_crop(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_resize_overlay_layer(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_resolve_project_asset_path(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_revisions(
     ): Int
@@ -1006,6 +1016,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_photo_ffi_checksum_method_photocontroller_start_export_active_project_package(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_start_export_project_package(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_start_export_with_preset(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_start_import_photos(
     ): Int
@@ -1197,6 +1209,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_export_photo(`ptr`: Long,`photoId`: RustBuffer.ByValue,`presetId`: RustBuffer.ByValue,`destinationDir`: RustBuffer.ByValue,`collisionPolicy`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_export_photo_with_preset(`ptr`: Long,`photoId`: RustBuffer.ByValue,`preset`: RustBuffer.ByValue,`destinationDir`: RustBuffer.ByValue,`collisionPolicy`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_export_presets(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_export_project_package(`ptr`: Long,`projectId`: RustBuffer.ByValue,`destinationPath`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1208,6 +1222,8 @@ internal object UniffiLib {
     external fun uniffi_photo_ffi_fn_method_photocontroller_get_edit_graph(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_get_export_preset(`ptr`: Long,`presetId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_get_or_generate_project_cover_thumbnail(`ptr`: Long,`projectId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_get_or_generate_rendition_info(`ptr`: Long,`photoId`: RustBuffer.ByValue,`tier`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1239,6 +1255,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_lookup_cached_rendition(`ptr`: Long,`photoId`: RustBuffer.ByValue,`tier`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_lookup_project_cover_thumbnail(`ptr`: Long,`projectId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_move_overlay_layer(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,`deltaX`: Float,`deltaY`: Float,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_open_project(`ptr`: Long,`projectId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1261,6 +1279,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_refresh_missing_status(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Int
+    external fun uniffi_photo_ffi_fn_method_photocontroller_relink_photo_source(`ptr`: Long,`photoId`: RustBuffer.ByValue,`newSourcePath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_remove_photos(`ptr`: Long,`photoIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_photo_ffi_fn_method_photocontroller_rename_layer(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,`newName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1284,6 +1304,8 @@ internal object UniffiLib {
     external fun uniffi_photo_ffi_fn_method_photocontroller_resize_crop(`ptr`: Long,`photoId`: RustBuffer.ByValue,`targetWidth`: Float,`targetHeight`: Float,`anchor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_resize_overlay_layer(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,`targetWidth`: Float,`targetHeight`: Float,`anchor`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_resolve_project_asset_path(`ptr`: Long,`assetPath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_revisions(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1318,6 +1340,8 @@ internal object UniffiLib {
     external fun uniffi_photo_ffi_fn_method_photocontroller_start_export_active_project_package(`ptr`: Long,`destinationPath`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_photo_ffi_fn_method_photocontroller_start_export_project_package(`ptr`: Long,`projectId`: RustBuffer.ByValue,`destinationPath`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_photo_ffi_fn_method_photocontroller_start_export_with_preset(`ptr`: Long,`photoIds`: RustBuffer.ByValue,`preset`: RustBuffer.ByValue,`destinationDir`: RustBuffer.ByValue,`collisionPolicy`: RustBuffer.ByValue,`maxParallel`: Int,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_photo_ffi_fn_method_photocontroller_start_import_photos(`ptr`: Long,`paths`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
@@ -1673,6 +1697,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_export_photo() and 0xFFFF) != 30233) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_export_photo_with_preset() and 0xFFFF) != 6548) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_export_presets() and 0xFFFF) != 31214) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1689,6 +1716,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_get_export_preset() and 0xFFFF) != 49637) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_get_or_generate_project_cover_thumbnail() and 0xFFFF) != 23241) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_get_or_generate_rendition_info() and 0xFFFF) != 21185) {
@@ -1736,6 +1766,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_lookup_cached_rendition() and 0xFFFF) != 50088) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_lookup_project_cover_thumbnail() and 0xFFFF) != 39096) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_move_overlay_layer() and 0xFFFF) != 62145) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1767,6 +1800,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_refresh_missing_status() and 0xFFFF) != 6426) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_relink_photo_source() and 0xFFFF) != 13902) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_remove_photos() and 0xFFFF) != 43065) {
@@ -1803,6 +1839,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_resize_overlay_layer() and 0xFFFF) != 48990) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_resolve_project_asset_path() and 0xFFFF) != 58048) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_revisions() and 0xFFFF) != 63064) {
@@ -1854,6 +1893,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_start_export_project_package() and 0xFFFF) != 57860) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_start_export_with_preset() and 0xFFFF) != 62570) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_start_import_photos() and 0xFFFF) != 30016) {
@@ -2606,6 +2648,11 @@ public interface PhotoControllerInterface {
      */
     fun `exportPhoto`(`photoId`: kotlin.String, `presetId`: kotlin.String, `destinationDir`: kotlin.String, `collisionPolicy`: ExportCollisionPolicyDto): ExportOutcomeDto
     
+    /**
+     * Exports one photo using an explicit/ad-hoc `ExportPresetDto` without mutating saved presets.
+     */
+    fun `exportPhotoWithPreset`(`photoId`: kotlin.String, `preset`: ExportPresetDto, `destinationDir`: kotlin.String, `collisionPolicy`: ExportCollisionPolicyDto): ExportOutcomeDto
+    
     fun `exportPresets`(): List<ExportPresetDto>
     
     /**
@@ -2624,6 +2671,13 @@ public interface PhotoControllerInterface {
     fun `getEditGraph`(`photoId`: kotlin.String): PhotoEditGraphDto
     
     fun `getExportPreset`(`presetId`: kotlin.String): ExportPresetDto?
+    
+    /**
+     * Returns cached thumbnail info for any project's cover photo, generating and caching it if
+     * missing (works for inactive projects without opening them; runs completely outside controller
+     * locks). Returns `None` if the project currently has no photos.
+     */
+    fun `getOrGenerateProjectCoverThumbnail`(`projectId`: kotlin.String): CachedImageInfoDto?
     
     /**
      * Returns a cached thumbnail/proxy info, generating and caching it if missing (off controller lock).
@@ -2680,6 +2734,12 @@ public interface PhotoControllerInterface {
      */
     fun `lookupCachedRendition`(`photoId`: kotlin.String, `tier`: ImageTierDto): CachedImageInfoDto?
     
+    /**
+     * Checks memory/disk cache for any project's cover thumbnail without opening the project or
+     * decoding pixels. Inactive project manifests are read completely outside controller locks.
+     */
+    fun `lookupProjectCoverThumbnail`(`projectId`: kotlin.String): CachedImageInfoDto?
+    
     fun `moveOverlayLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String, `deltaX`: kotlin.Float, `deltaY`: kotlin.Float): LayerDto
     
     fun `openProject`(`projectId`: kotlin.String): ProjectSummaryDto
@@ -2708,6 +2768,13 @@ public interface PhotoControllerInterface {
      * Checks filesystem availability of catalog source photos completely outside controller locks.
      */
     fun `refreshMissingStatus`(): kotlin.UInt
+    
+    /**
+     * Relinks a non-managed external catalog photo to a new filesystem path (e.g. after resolving
+     * a security-scoped bookmark or remounting an external volume). Filesystem `stat` runs outside
+     * the controller lock.
+     */
+    fun `relinkPhotoSource`(`photoId`: kotlin.String, `newSourcePath`: kotlin.String): PhotoItemDto
     
     fun `removePhotos`(`photoIds`: List<kotlin.String>): kotlin.UInt
     
@@ -2740,6 +2807,13 @@ public interface PhotoControllerInterface {
     fun `resizeCrop`(`photoId`: kotlin.String, `targetWidth`: kotlin.Float, `targetHeight`: kotlin.Float, `anchor`: ResizeAnchorDto): PhotoEditGraphDto
     
     fun `resizeOverlayLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String, `targetWidth`: kotlin.Float, `targetHeight`: kotlin.Float, `anchor`: ResizeAnchorDto): LayerDto
+    
+    /**
+     * Resolves a placed-image `asset_path` (e.g. `assets/<hash>_logo.png`) to its absolute path
+     * on disk for hardware-accelerated GPU preview loading. Rejects path traversal and checks
+     * filesystem existence outside controller locks.
+     */
+    fun `resolveProjectAssetPath`(`assetPath`: kotlin.String): kotlin.String
     
     fun `revisions`(): ControllerRevisionsDto
     
@@ -2788,6 +2862,12 @@ public interface PhotoControllerInterface {
      * Starts a non-blocking background portable project package export (directory or ZIP).
      */
     fun `startExportProjectPackage`(`projectId`: kotlin.String, `destinationPath`: kotlin.String, `options`: PackageExportOptionsDto): kotlin.ULong
+    
+    /**
+     * Starts a background batch export using an explicit/ad-hoc `ExportPresetDto` without mutating
+     * saved workspace or project presets.
+     */
+    fun `startExportWithPreset`(`photoIds`: List<kotlin.String>, `preset`: ExportPresetDto, `destinationDir`: kotlin.String, `collisionPolicy`: ExportCollisionPolicyDto, `maxParallel`: kotlin.UInt): kotlin.ULong
     
     /**
      * Starts a non-blocking background photo import job. Heavy inspection, hashing, and copying
@@ -3818,6 +3898,27 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    /**
+     * Exports one photo using an explicit/ad-hoc `ExportPresetDto` without mutating saved presets.
+     */
+    @Throws(PhotoFfiException::class)override fun `exportPhotoWithPreset`(`photoId`: kotlin.String, `preset`: ExportPresetDto, `destinationDir`: kotlin.String, `collisionPolicy`: ExportCollisionPolicyDto): ExportOutcomeDto {
+            return FfiConverterTypeExportOutcomeDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_export_photo_with_preset(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterTypeExportPresetDto.lower(`preset`),
+        FfiConverterString.lower(`destinationDir`),
+        FfiConverterTypeExportCollisionPolicyDto.lower(`collisionPolicy`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `exportPresets`(): List<ExportPresetDto> {
             return FfiConverterSequenceTypeExportPresetDto.lift(
     callWithHandle {
@@ -3907,6 +4008,26 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         it,
         
         FfiConverterString.lower(`presetId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns cached thumbnail info for any project's cover photo, generating and caching it if
+     * missing (works for inactive projects without opening them; runs completely outside controller
+     * locks). Returns `None` if the project currently has no photos.
+     */
+    @Throws(PhotoFfiException::class)override fun `getOrGenerateProjectCoverThumbnail`(`projectId`: kotlin.String): CachedImageInfoDto? {
+            return FfiConverterOptionalTypeCachedImageInfoDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_get_or_generate_project_cover_thumbnail(
+        it,
+        
+        FfiConverterString.lower(`projectId`),_status)
 }
     }
     )
@@ -4169,6 +4290,25 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    /**
+     * Checks memory/disk cache for any project's cover thumbnail without opening the project or
+     * decoding pixels. Inactive project manifests are read completely outside controller locks.
+     */
+    @Throws(PhotoFfiException::class)override fun `lookupProjectCoverThumbnail`(`projectId`: kotlin.String): CachedImageInfoDto? {
+            return FfiConverterOptionalTypeCachedImageInfoDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_lookup_project_cover_thumbnail(
+        it,
+        
+        FfiConverterString.lower(`projectId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `moveOverlayLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String, `deltaX`: kotlin.Float, `deltaY`: kotlin.Float): LayerDto {
             return FfiConverterTypeLayerDto.lift(
     callWithHandle {
@@ -4336,6 +4476,27 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_refresh_missing_status(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Relinks a non-managed external catalog photo to a new filesystem path (e.g. after resolving
+     * a security-scoped bookmark or remounting an external volume). Filesystem `stat` runs outside
+     * the controller lock.
+     */
+    @Throws(PhotoFfiException::class)override fun `relinkPhotoSource`(`photoId`: kotlin.String, `newSourcePath`: kotlin.String): PhotoItemDto {
+            return FfiConverterTypePhotoItemDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_relink_photo_source(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterString.lower(`newSourcePath`),_status)
 }
     }
     )
@@ -4540,6 +4701,26 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         FfiConverterFloat.lower(`targetWidth`),
         FfiConverterFloat.lower(`targetHeight`),
         FfiConverterTypeResizeAnchorDto.lower(`anchor`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resolves a placed-image `asset_path` (e.g. `assets/<hash>_logo.png`) to its absolute path
+     * on disk for hardware-accelerated GPU preview loading. Rejects path traversal and checks
+     * filesystem existence outside controller locks.
+     */
+    @Throws(PhotoFfiException::class)override fun `resolveProjectAssetPath`(`assetPath`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_resolve_project_asset_path(
+        it,
+        
+        FfiConverterString.lower(`assetPath`),_status)
 }
     }
     )
@@ -4823,6 +5004,29 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         FfiConverterString.lower(`projectId`),
         FfiConverterString.lower(`destinationPath`),
         FfiConverterTypePackageExportOptionsDto.lower(`options`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Starts a background batch export using an explicit/ad-hoc `ExportPresetDto` without mutating
+     * saved workspace or project presets.
+     */
+    @Throws(PhotoFfiException::class)override fun `startExportWithPreset`(`photoIds`: List<kotlin.String>, `preset`: ExportPresetDto, `destinationDir`: kotlin.String, `collisionPolicy`: ExportCollisionPolicyDto, `maxParallel`: kotlin.UInt): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_start_export_with_preset(
+        it,
+        
+        FfiConverterSequenceString.lower(`photoIds`),
+        FfiConverterTypeExportPresetDto.lower(`preset`),
+        FfiConverterString.lower(`destinationDir`),
+        FfiConverterTypeExportCollisionPolicyDto.lower(`collisionPolicy`),
+        FfiConverterUInt.lower(`maxParallel`),_status)
 }
     }
     )

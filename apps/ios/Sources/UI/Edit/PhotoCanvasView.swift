@@ -16,6 +16,15 @@ struct CanvasContent {
     var isFullResolution: Bool
 }
 
+/// The Crop tool's view of the canvas: the whole photo placed by an explicit transform instead
+/// of the scroll view's zoom/pan.
+struct CanvasCropPresentation {
+    /// Source image (CI y-up, extent at the origin) with Light & Color applied.
+    var image: CIImage
+    /// Source pixels → canvas points (top-left origin, y down).
+    var sourceToView: CGAffineTransform
+}
+
 /// The Edit workspace's 120 Hz GPU viewport.
 ///
 /// An `MTKView` drawn on demand by the app's shared Metal-backed `CIContext`, under a
@@ -52,6 +61,20 @@ final class PhotoCanvasView: UIView {
     }
 
     private(set) var content: CanvasContent?
+
+    /// Set while the Crop tool is active: draws its presentation and suspends zoom/pan/Before.
+    var cropPresentation: CanvasCropPresentation? {
+        didSet {
+            let cropping = cropPresentation != nil
+            if scrollView.isHidden != cropping {
+                stopZoomAnimation()
+                isPressingBefore = false
+                scrollView.isHidden = cropping
+                updateAccessibility()
+            }
+            requestDraw()
+        }
+    }
     private var pendingViewport: CanvasViewport?
     private var isPressingBefore = false
     private let metalView: MTKView
@@ -171,7 +194,7 @@ final class PhotoCanvasView: UIView {
         )
     }
 
-    var isShowingBefore: Bool { showsBefore || isPressingBefore }
+    var isShowingBefore: Bool { cropPresentation == nil && (showsBefore || isPressingBefore) }
 
     // MARK: - Zoom readout
 
@@ -420,7 +443,15 @@ extension PhotoCanvasView: MTKViewDelegate {
 
         let target = CGRect(origin: .zero, size: drawableSize)
         var frame = backdrop.cropped(to: target)
-        if let content {
+        if let crop = cropPresentation {
+            let scale = drawableSize.width / max(view.bounds.width, 1)
+            // Canvas points (y down) → drawable pixels (CI y-up).
+            let toDrawable = CGAffineTransform(a: scale, b: 0, c: 0, d: -scale, tx: 0, ty: drawableSize.height)
+            frame = crop.image.samplingLinear()
+                .transformed(by: crop.sourceToView.concatenating(toDrawable))
+                .composited(over: frame)
+                .cropped(to: target)
+        } else if let content {
             let image = isShowingBefore ? content.before : content.after
             // Points → drawable pixels (the drawable may not match the screen scale exactly).
             let scale = drawableSize.width / max(view.bounds.width, 1)

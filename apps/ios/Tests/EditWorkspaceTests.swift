@@ -255,6 +255,36 @@ final class EditWorkspaceTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(metrics.psnrDb, 42, "PSNR \(metrics.psnrDb) dB, mean ΔE \(metrics.meanDeltaE)")
     }
 
+    func testStraightenedCropPreviewMatchesPhotoCoreRender() throws {
+        let (store, photos) = try makeShoot(count: 1, gradient: true)
+        let photo = photos[0]
+        let controller = try store.requireController()
+        _ = try controller.updateCropAndStraighten(photoId: photo.id, geometry: CropAndStraightenDto(
+            crop: NormalizedRectDto(x: 0.05, y: 0.1, width: 0.8, height: 0.75), straightenDeg: -7.5, quarterTurns: 1, aspectRatioLock: nil
+        ))
+        let metrics = try parity(store: store, photo: photo)
+        // RENDER_MATH.md: Crop & Straighten (rotated resampling) ≥ 40 dB / mean ΔE ≤ 0.75.
+        XCTAssertGreaterThanOrEqual(metrics.psnrDb, 40, "PSNR \(metrics.psnrDb) dB, mean ΔE \(metrics.meanDeltaE)")
+        XCTAssertLessThanOrEqual(metrics.meanDeltaE, 0.75)
+    }
+
+    func testFullCompositePreviewMatchesPhotoCoreRender() throws {
+        let (store, photos) = try makeShoot(count: 1, gradient: true)
+        let photo = photos[0]
+        let controller = try store.requireController()
+        _ = try controller.updateSourceAdjustments(photoId: photo.id, adjustments: PhotoAdjustmentsDto(
+            geometry: CropAndStraightenDto(crop: NormalizedRectDto(x: 0.1, y: 0.05, width: 0.85, height: 0.9), straightenDeg: 4, quarterTurns: 0, aspectRatioLock: nil),
+            lightAndColor: LightAndColorDto(exposureEv: -0.4, contrast: -0.3, highlights: 0.6, shadows: -0.5, temperature: -0.45, tint: 0.35)
+        ))
+        _ = try controller.addBlurRegion(photoId: photo.id, name: nil, blur: BlurRegionLayerDto(
+            bounds: NormalizedRectDto(x: 0.2, y: 0.4, width: 0.3, height: 0.3), borderRadius: 1, intensity: 0.25, rotationDeg: 15, sourceDetectionId: nil
+        ))
+        let metrics = try parity(store: store, photo: photo)
+        // RENDER_MATH.md: Full composite ≥ 40 dB / mean ΔE ≤ 0.80.
+        XCTAssertGreaterThanOrEqual(metrics.psnrDb, 40, "PSNR \(metrics.psnrDb) dB, mean ΔE \(metrics.meanDeltaE)")
+        XCTAssertLessThanOrEqual(metrics.meanDeltaE, 0.8)
+    }
+
     // MARK: - Tabs
 
     func testEightTabsKeepOrderViewStateAndEditsAcrossSwitching() throws {
@@ -395,7 +425,7 @@ extension EditWorkspaceTests {
             }
         }
         let elements = workspace.moreMenuElements()
-        XCTAssertEqual(titles(elements), ["Undo", "Redo", "Flag as Select", "Show Before", "Info", "Export"])
+        XCTAssertEqual(titles(elements), ["Undo", "Redo", "Light & Color", "Crop & Straighten", "Flag as Select", "Show Before", "Info", "Export"])
         let undo = try XCTUnwrap(elements.compactMap { $0 as? UIMenu }.first?.children.first as? UIAction)
         XCTAssertFalse(undo.attributes.contains(.disabled), "An edit exists, so Undo is enabled")
         XCTAssertTrue(undo.attributes.contains(.keepsMenuPresented))

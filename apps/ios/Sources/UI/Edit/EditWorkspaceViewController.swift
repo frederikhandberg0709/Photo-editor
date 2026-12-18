@@ -16,9 +16,15 @@ import UIKit
 ///   in the top bar with a floating inspector panel; on iPhone they live in a native **⋯** menu
 ///   at the top right and Info opens as a native sheet. A collapsible filmstrip is synced with
 ///   Review's filter, and a single tap on the photo hides all chrome.
+/// - **Tools** (`EditToolPanelView`): Light & Color and Crop & Straighten (plus Info on iPad) in
+///   the floating glass inspector on iPad (dock left/right, collapse) or a detent bottom sheet on
+///   iPhone (the sliders button next to ⋯). The tab's `active_tool` picks the page. Crop mode
+///   (`CropToolController`) shows the whole photo under an interactive crop frame. Every slider
+///   drag, crop drag and straighten is one `photo-core` gesture, i.e. one undo step.
 ///
 /// Keyboard: ⌘Z / ⇧⌘Z undo/redo, ⌘W close tab, ⌘1…9 tabs, ⌃⇥ / ⌃⇧⇥ next/previous tab,
-/// ←/→ previous/next photo, F flag, Z 100%, \ Before/After, ⌘I inspector, Esc back.
+/// ←/→ previous/next photo, F flag, Z 100%, \ Before/After, ⌘I inspector, C crop,
+/// Return finish crop, Esc leave crop / back.
 final class EditWorkspaceViewController: UIViewController {
     private enum SourceTier: Int, Comparable {
         case thumbnail, proxy, full
@@ -34,6 +40,8 @@ final class EditWorkspaceViewController: UIViewController {
     private enum DefaultsKey {
         static let filmstripCollapsed = "edit.filmstripCollapsed"
         static let inspectorVisible = "edit.inspectorVisible"
+        static let panelPage = "edit.panelPage"
+        static let panelSide = "edit.panelSide"
     }
 
     private let store: PhotoStore
@@ -80,12 +88,23 @@ final class EditWorkspaceViewController: UIViewController {
     private let zoomChip = Glass.makeSurface(style: .clear, cornerRadius: 17, interactive: true)
     private let zoomLabel = UILabel()
     private let beforeBadge = Glass.makeSurface(style: .clear, cornerRadius: 15)
-    private let inspector = EditInspectorView()
+    let toolPanel = EditToolPanelView(floating: true)
+    /// iPhone: opens the tools sheet.
+    private let toolsButton = Glass.makeButton(title: nil, systemImage: "slider.horizontal.3")
+    private weak var toolSheet: EditToolSheetViewController?
+    /// Top of the iPhone tools sheet in view coordinates (`nil` when it is not up).
+    private var toolSheetTop: CGFloat?
+    private let cropOverlay = CropOverlayView()
+    private(set) var cropTool: CropToolController?
+    /// Photo whose Light & Color slider gesture is open.
+    private var lightGesturePhotoId: String?
     private let statusCapsule = StatusCapsuleView()
     private let bottomGuide = UILayoutGuide()
 
     private var regularConstraints: [NSLayoutConstraint] = []
     private var compactConstraints: [NSLayoutConstraint] = []
+    private var panelLeadingConstraints: [NSLayoutConstraint] = []
+    private var panelTrailingConstraints: [NSLayoutConstraint] = []
     private var bottomToFilmstrip: NSLayoutConstraint!
     private var bottomToExpandButton: NSLayoutConstraint!
     private var isChromeHidden = false
@@ -102,6 +121,17 @@ final class EditWorkspaceViewController: UIViewController {
     }
 
     private var isCompact: Bool { traitCollection.horizontalSizeClass == .compact }
+
+    /// The inspector page last chosen (Light & Color, Crop or Info).
+    private var panelPage: EditPanelPage {
+        get { UserDefaults.standard.string(forKey: DefaultsKey.panelPage).flatMap(EditPanelPage.init(rawValue:)) ?? .light }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: DefaultsKey.panelPage) }
+    }
+
+    private var panelSide: EditPanelSide {
+        get { UserDefaults.standard.string(forKey: DefaultsKey.panelSide).flatMap(EditPanelSide.init(rawValue:)) ?? .trailing }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: DefaultsKey.panelSide) }
+    }
 
     init(store: PhotoStore, filter: ReviewFilter = .all) {
         self.store = store
@@ -159,6 +189,8 @@ final class EditWorkspaceViewController: UIViewController {
         super.viewWillDisappear(animated)
         if let activeTabId { saveViewport(for: activeTabId) }
         lastViewedPersistWork?.perform()
+        finishLightGesture()
+        if isMovingFromParent { exitCrop() }
         navigationController?.setNavigationBarHidden(false, animated: animated)
         setInteractivePopEnabled(true)
     }
@@ -196,6 +228,10 @@ final class EditWorkspaceViewController: UIViewController {
         canvas.onBeforePress = { [weak self] _ in self?.updateBeforeState() }
         canvas.onNeedsSharperSource = { [weak self] in self?.loadFullResolutionIfNeeded() }
         view.addSubview(canvas)
+        cropOverlay.frame = view.bounds
+        cropOverlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        cropOverlay.isHidden = true
+        view.addSubview(cropOverlay)
     }
 
     private func configureChrome() {
@@ -231,6 +267,15 @@ final class EditWorkspaceViewController: UIViewController {
         moreButton.accessibilityLabel = "More"
         moreButton.showsMenuAsPrimaryAction = true
         moreButton.menu = makeMoreMenu()
+        toolsButton.accessibilityLabel = "Edit Tools"
+        toolsButton.addAction(UIAction { [weak self] _ in self?.toggleToolSheet() }, for: .primaryActionTriggered)
+
+        wireTools(toolPanel)
+        toolPanel.onSelectPage = { [weak self] page in self?.selectPage(page) }
+        toolPanel.onToggleSide = { [weak self] in self?.togglePanelSide() }
+        toolPanel.onCollapse = { [weak self] in self?.toggleInspector() }
+        toolPanel.show(page: panelPage)
+        toolPanel.setSide(panelSide)
 
         filmstrip.onSelect = { [weak self] photo in self?.openPhoto(photo) }
         filmstrip.onCollapse = { [weak self] in self?.setFilmstripCollapsed(true) }
@@ -258,11 +303,11 @@ final class EditWorkspaceViewController: UIViewController {
         statusCapsule.translatesAutoresizingMaskIntoConstraints = false
 
         view.addLayoutGuide(bottomGuide)
-        [backButton, tabStrip, tabPill, exportButton, moreButton].forEach {
+        [backButton, tabStrip, tabPill, exportButton, moreButton, toolsButton].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             topBar.addSubview($0)
         }
-        [actionsSurface, inspector, filmstrip, filmstripExpandButton, zoomChip, beforeBadge, statusCapsule].forEach {
+        [actionsSurface, toolPanel, filmstrip, filmstripExpandButton, zoomChip, beforeBadge, statusCapsule].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview($0)
         }
@@ -290,6 +335,10 @@ final class EditWorkspaceViewController: UIViewController {
             moreButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             moreButton.widthAnchor.constraint(equalToConstant: EditChrome.barHeight),
             moreButton.heightAnchor.constraint(equalToConstant: EditChrome.barHeight),
+            toolsButton.trailingAnchor.constraint(equalTo: moreButton.leadingAnchor, constant: -AppTheme.Spacing.s),
+            toolsButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            toolsButton.widthAnchor.constraint(equalToConstant: EditChrome.barHeight),
+            toolsButton.heightAnchor.constraint(equalToConstant: EditChrome.barHeight),
             tabStrip.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             tabPill.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
 
@@ -316,7 +365,6 @@ final class EditWorkspaceViewController: UIViewController {
             zoomLabel.centerYAnchor.constraint(equalTo: zoomChip.contentView.centerYAnchor),
             zoomChip.heightAnchor.constraint(equalToConstant: 34),
             zoomChip.widthAnchor.constraint(greaterThanOrEqualToConstant: 56),
-            zoomChip.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
 
             beforeLabel.leadingAnchor.constraint(equalTo: beforeBadge.contentView.leadingAnchor, constant: 12),
             beforeLabel.trailingAnchor.constraint(equalTo: beforeBadge.contentView.trailingAnchor, constant: -12),
@@ -337,38 +385,57 @@ final class EditWorkspaceViewController: UIViewController {
             tabStrip.trailingAnchor.constraint(equalTo: actionsSurface.leadingAnchor, constant: -AppTheme.Spacing.m),
             actionsSurface.trailingAnchor.constraint(equalTo: exportButton.leadingAnchor, constant: -AppTheme.Spacing.s),
             actionsSurface.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-            inspector.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: AppTheme.Spacing.m),
-            inspector.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -AppTheme.Spacing.m),
-            inspector.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
-            inspector.widthAnchor.constraint(equalToConstant: 300),
+            toolPanel.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: AppTheme.Spacing.m),
+            toolPanel.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
+            toolPanel.widthAnchor.constraint(equalToConstant: 320),
             zoomChip.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
+        ]
+        // Docked right (default): zoom chip bottom-left. Docked left: the chip sits beside it.
+        panelTrailingConstraints = [
+            toolPanel.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -AppTheme.Spacing.m),
+            zoomChip.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
+        ]
+        panelLeadingConstraints = [
+            toolPanel.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: AppTheme.Spacing.m),
+            zoomChip.leadingAnchor.constraint(equalTo: toolPanel.trailingAnchor, constant: AppTheme.Spacing.m),
         ]
         let pillWidth = tabPill.widthAnchor.constraint(equalToConstant: 240)
         pillWidth.priority = .defaultHigh
         compactConstraints = [
             tabPill.centerXAnchor.constraint(equalTo: topBar.centerXAnchor),
             tabPill.leadingAnchor.constraint(greaterThanOrEqualTo: backButton.trailingAnchor, constant: AppTheme.Spacing.s),
-            tabPill.trailingAnchor.constraint(lessThanOrEqualTo: moreButton.leadingAnchor, constant: -AppTheme.Spacing.s),
+            tabPill.trailingAnchor.constraint(lessThanOrEqualTo: toolsButton.leadingAnchor, constant: -AppTheme.Spacing.s),
             pillWidth,
             zoomChip.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
+            zoomChip.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
         ]
     }
 
     private func applySizeClassLayout() {
         let compact = isCompact
-        NSLayoutConstraint.deactivate(compact ? regularConstraints : compactConstraints)
+        NSLayoutConstraint.deactivate(compact ? regularConstraints + panelLeadingConstraints + panelTrailingConstraints : compactConstraints)
         NSLayoutConstraint.activate(compact ? compactConstraints : regularConstraints)
+        if !compact { applyPanelSideConstraints() }
         tabStrip.isHidden = compact
         tabPill.isHidden = !compact
-        // iPhone: the toolbar actions and Export move into the ⋯ menu; Info becomes a sheet.
+        // iPhone: the toolbar actions and Export move into the ⋯ menu, tools and Info into sheets.
         exportButton.isHidden = compact
         actionsSurface.isHidden = compact
         moreButton.isHidden = !compact
-        if !compact, let infoSheet, infoSheet.presentingViewController != nil {
-            infoSheet.dismiss(animated: false)
+        toolsButton.isHidden = !compact
+        if !compact {
+            if let infoSheet, infoSheet.presentingViewController != nil { infoSheet.dismiss(animated: false) }
+            if let toolSheet, toolSheet.presentingViewController != nil { toolSheet.dismiss(animated: false) }
+            toolSheetTop = nil
         }
         view.setNeedsLayout()
         applyInspectorState(animated: false)
+    }
+
+    private func applyPanelSideConstraints() {
+        let leading = panelSide == .leading
+        NSLayoutConstraint.deactivate(leading ? panelTrailingConstraints : panelLeadingConstraints)
+        NSLayoutConstraint.activate(leading ? panelLeadingConstraints : panelTrailingConstraints)
     }
 
     /// Fit keeps the photo clear of the chrome; zoomed in, it scrolls underneath the glass.
@@ -378,11 +445,30 @@ final class EditWorkspaceViewController: UIViewController {
         let top = topBar.frame.maxY + AppTheme.Spacing.s
         let bottomChromeTop = isFilmstripCollapsed ? filmstripExpandButton.frame.minY : filmstrip.frame.minY
         let bottom = max(view.safeAreaInsets.bottom, view.bounds.height - bottomChromeTop + AppTheme.Spacing.s)
+        var bottomInset = bottom
+        var left = AppTheme.Spacing.s + view.safeAreaInsets.left
         var right = AppTheme.Spacing.s + view.safeAreaInsets.right
         if !isCompact, isInspectorVisible {
-            right = view.bounds.width - inspector.frame.minX + AppTheme.Spacing.s
+            // `center`/`bounds` ignore the slide-in transform.
+            let panelFrame = CGRect(x: toolPanel.center.x - toolPanel.bounds.width / 2, y: 0, width: toolPanel.bounds.width, height: 0)
+            if panelSide == .leading {
+                left = panelFrame.maxX + AppTheme.Spacing.s
+            } else {
+                right = view.bounds.width - panelFrame.minX + AppTheme.Spacing.s
+            }
         }
-        canvas.fitInsets = UIEdgeInsets(top: top, left: AppTheme.Spacing.s + view.safeAreaInsets.left, bottom: bottom, right: right)
+        if isCompact, let toolSheetTop {
+            bottomInset = max(bottomInset, view.bounds.height - toolSheetTop + AppTheme.Spacing.s)
+        }
+        canvas.fitInsets = UIEdgeInsets(top: top, left: left, bottom: bottomInset, right: right)
+        updateCropFitArea()
+    }
+
+    private func updateCropFitArea() {
+        guard let cropTool else { return }
+        // Room around the frame for the handles.
+        let margin: CGFloat = isCompact ? 20 : 28
+        cropTool.fitArea = view.bounds.inset(by: canvas.fitInsets).insetBy(dx: margin, dy: margin)
     }
 
     // MARK: - Data
@@ -395,10 +481,17 @@ final class EditWorkspaceViewController: UIViewController {
     @objc private func editsDidChange(_ notification: Notification) {
         guard !isApplyingLocalChange,
               let photoId = notification.userInfo?[PhotoStore.photoIdUserInfoKey] as? String,
-              photoId == activePhotoId
+              photoId == activePhotoId,
+              let fresh = try? store.editGraph(photoId: photoId)
         else { return }
-        graph = try? store.editGraph(photoId: photoId)
+        // Our own tools already applied this graph (notifications arrive after the fact).
+        guard fresh != graph, store.historyState(photoId: photoId)?.hasActiveGesture != true else {
+            updateActionButtons()
+            return
+        }
+        graph = fresh
         refreshCanvasContent()
+        updateToolMode()
         updateChrome()
     }
 
@@ -467,15 +560,27 @@ final class EditWorkspaceViewController: UIViewController {
         }
         activeTabId = tabId
 
+        // Each tab reopens on its own tool.
+        if panelPage != .info {
+            let page = EditPanelPage(tool: tab.viewState.activeTool)
+            panelPage = page
+            toolPanel.show(page: page)
+            if let toolSheet {
+                toolSheet.panel.show(page: page)
+                toolSheet.selectDetent(for: page, animated: true)
+            }
+        }
         if tab.photoId != activePhotoId {
             showPhoto(photoId: tab.photoId, viewport: viewports[tabId] ?? CanvasViewport(tab.viewState))
         }
         persistLastViewed(tab.photoId)
+        updateToolMode()
         updateChrome()
         UIAccessibility.post(notification: .announcement, argument: tab.title)
     }
 
     private func showPhoto(photoId: String, viewport: CanvasViewport) {
+        finishLightGesture()
         thumbnailTicket?.cancel()
         thumbnailTicket = nil
         releaseFullResolution()
@@ -513,6 +618,7 @@ final class EditWorkspaceViewController: UIViewController {
     private func setSource(_ newSource: ActiveSource) {
         source = newSource
         refreshCanvasContent()
+        updateToolMode()
     }
 
     private func refreshCanvasContent() {
@@ -623,7 +729,7 @@ final class EditWorkspaceViewController: UIViewController {
         let navigation = UINavigationController(rootViewController: overview)
         navigation.modalPresentationStyle = .fullScreen
         navigation.modalTransitionStyle = .crossDissolve
-        present(navigation, animated: true)
+        presentOverTools(navigation)
     }
 
     /// Picks another project photo to open in a tab. From the Tab Overview, the overview closes
@@ -652,7 +758,11 @@ final class EditWorkspaceViewController: UIViewController {
                 navigation.popoverPresentationController?.sourceView = tabStrip
             }
         }
-        (presenter ?? self).present(navigation, animated: true)
+        if let presenter {
+            presenter.present(navigation, animated: true)
+        } else {
+            presentOverTools(navigation)
+        }
     }
 
     // MARK: - Chrome state
@@ -663,7 +773,7 @@ final class EditWorkspaceViewController: UIViewController {
         updateFilmstrip()
         updateZoomChip()
         updateBeforeState()
-        if isInspectorVisible { updateInspector() }
+        if isInspectorVisible || toolSheet != nil { updateInspector() }
         infoSheet?.configure(photo: activePhoto, graph: graph, history: history)
     }
 
@@ -682,8 +792,10 @@ final class EditWorkspaceViewController: UIViewController {
         let isFlagged = activePhoto?.isFlagged == true
         EditChrome.setIcon(flagButton, systemImage: isFlagged ? "flag.fill" : "flag", color: isFlagged ? AppTheme.flagSelect : AppTheme.textPrimary)
         flagButton.accessibilityLabel = isFlagged ? "Unflag" : "Flag"
-        EditChrome.setIcon(inspectorButton, systemImage: "sidebar.right", color: isInspectorVisible ? AppTheme.accentPrimary : AppTheme.textPrimary)
+        EditChrome.setIcon(inspectorButton, systemImage: panelSide == .leading ? "sidebar.left" : "sidebar.right", color: isInspectorVisible ? AppTheme.accentPrimary : AppTheme.textPrimary)
         inspectorButton.accessibilityTraits = isInspectorVisible ? [.button, .selected] : .button
+        EditChrome.setIcon(toolsButton, systemImage: "slider.horizontal.3", color: toolSheet != nil ? AppTheme.accentPrimary : AppTheme.textPrimary)
+        beforeButton.isEnabled = cropTool == nil
     }
 
     private var activePhoto: PhotoItemDto? {
@@ -712,18 +824,32 @@ final class EditWorkspaceViewController: UIViewController {
     private func updateBeforeState() {
         let showing = canvas.isShowingBefore
         beforeBadge.isHidden = !showing || isChromeHidden
+        zoomChip.isHidden = cropTool != nil
         EditChrome.setIcon(beforeButton, systemImage: canvas.showsBefore ? "square.split.2x1.fill" : "square.split.2x1", color: canvas.showsBefore ? AppTheme.accentPrimary : AppTheme.textPrimary)
         beforeButton.accessibilityValue = canvas.showsBefore ? "Showing Before" : "Showing After"
     }
 
     private func updateInspector() {
-        inspector.configure(photo: activePhoto, graph: graph, history: history)
+        let portrait = cropTool?.frameIsPortrait ?? cropFrameIsPortrait()
+        toolPanel.configure(photo: activePhoto, graph: graph, history: history, cropFrameIsPortrait: portrait)
+        toolSheet?.panel.configure(photo: activePhoto, graph: graph, history: history, cropFrameIsPortrait: portrait)
+    }
+
+    /// Orientation of the photo's current crop (what a newly picked fixed ratio follows).
+    private func cropFrameIsPortrait() -> Bool {
+        guard let geometry = graph?.sourceAdjustments?.geometry else { return false }
+        let photo = activePhoto
+        var size = CGSize(width: Int(photo?.width ?? 0), height: Int(photo?.height ?? 0))
+        if size.width <= 0 || size.height <= 0, let source { size = CGSize(width: source.image.width, height: source.image.height) }
+        guard size.width > 0, size.height > 0 else { return false }
+        let frame = CropSpace(sourceSize: size, geometry: geometry).frame(for: geometry)
+        return frame.height > frame.width
     }
 
     private func setChromeHidden(_ hidden: Bool) {
         guard hidden != isChromeHidden else { return }
         isChromeHidden = hidden
-        let views: [UIView] = [topBar, actionsSurface, zoomChip]
+        let views: [UIView] = [topBar, actionsSurface, zoomChip, cropOverlay]
         views.forEach { $0.isUserInteractionEnabled = !hidden }
         UIView.animate(withDuration: 0.2) {
             views.forEach { $0.alpha = hidden ? 0 : 1 }
@@ -767,6 +893,7 @@ final class EditWorkspaceViewController: UIViewController {
         }
         isInspectorVisible.toggle()
         applyInspectorState(animated: true)
+        updateToolMode()
     }
 
     /// iPhone: file info, adjustments, layers and history in a native sheet. The medium detent
@@ -774,6 +901,10 @@ final class EditWorkspaceViewController: UIViewController {
     func showInfo() {
         if let infoSheet, infoSheet.presentingViewController != nil {
             infoSheet.dismiss(animated: true)
+            return
+        }
+        if toolSheet != nil {
+            hideToolSheet(animated: true) { [weak self] in self?.showInfo() }
             return
         }
         let info = EditInfoViewController()
@@ -793,10 +924,11 @@ final class EditWorkspaceViewController: UIViewController {
         // The floating panel is the regular-width inspector; iPhone uses the Info sheet.
         let visible = isInspectorVisible && !isCompact
         if visible { updateInspector() }
-        inspector.isUserInteractionEnabled = visible && !isChromeHidden
+        toolPanel.isUserInteractionEnabled = visible && !isChromeHidden
+        let hiddenOffset: CGFloat = panelSide == .leading ? -24 : 24
         let changes = {
-            self.inspector.alpha = visible && !self.isChromeHidden ? 1 : 0
-            self.inspector.transform = visible ? .identity : CGAffineTransform(translationX: 24, y: 0)
+            self.toolPanel.alpha = visible && !self.isChromeHidden ? 1 : 0
+            self.toolPanel.transform = visible ? .identity : CGAffineTransform(translationX: hiddenOffset, y: 0)
         }
         if animated, !UIAccessibility.isReduceMotionEnabled {
             UIView.animate(withDuration: 0.22, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, animations: changes)
@@ -811,6 +943,10 @@ final class EditWorkspaceViewController: UIViewController {
 
     private func goBack() {
         guard navigationController?.topViewController === self else { return }
+        if toolSheet != nil {
+            hideToolSheet(animated: true) { [weak self] in self?.goBack() }
+            return
+        }
         navigationController?.popViewController(animated: true)
     }
 
@@ -828,9 +964,12 @@ final class EditWorkspaceViewController: UIViewController {
         do {
             isApplyingLocalChange = true
             defer { isApplyingLocalChange = false }
+            finishLightGesture()
+            if cropTool?.isInteracting == true { return }
             guard let updated = try step() else { return }
             graph = updated
             refreshCanvasContent()
+            updateToolMode()
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             reloadCatalog()
             reloadTabs(preferredActive: nil)
@@ -852,6 +991,7 @@ final class EditWorkspaceViewController: UIViewController {
     }
 
     func toggleBefore() {
+        guard cropTool == nil else { return }
         canvas.showsBefore.toggle()
         UISelectionFeedbackGenerator().selectionChanged()
         updateBeforeState()
@@ -954,9 +1094,16 @@ final class EditWorkspaceViewController: UIViewController {
             state: canvas.showsBefore ? .on : .off
         ) { [weak self] _ in self?.toggleBefore() }
         let info = UIAction(title: "Info", image: UIImage(systemName: "info.circle")) { [weak self] _ in self?.showInfo() }
+        let light = UIAction(title: "Light & Color", image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in
+            self?.showToolSheet(page: .light)
+        }
+        let crop = UIAction(title: "Crop & Straighten", image: UIImage(systemName: "crop.rotate")) { [weak self] _ in
+            self?.showToolSheet(page: .crop)
+        }
 
         return [
             UIMenu(options: .displayInline, preferredElementSize: .medium, children: [undo, redo]),
+            UIMenu(options: .displayInline, children: [light, crop]),
             UIMenu(options: .displayInline, children: [flag, before, info]),
             UIMenu(options: .displayInline, children: [makeExportMenu(title: "Export", image: UIImage(systemName: "square.and.arrow.up"))]),
         ]
@@ -973,7 +1120,7 @@ final class EditWorkspaceViewController: UIViewController {
                 self.statusCapsule.apply(.hidden)
                 let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
                 share.popoverPresentationController?.sourceView = self.isCompact ? self.moreButton : self.exportButton
-                self.present(share, animated: true)
+                self.presentOverTools(share)
             } catch {
                 self.statusCapsule.apply(.message("Export failed: \(error.localizedDescription)", isError: true))
                 let work = DispatchWorkItem { [weak self] in self?.statusCapsule.apply(.hidden) }
@@ -996,6 +1143,8 @@ final class EditWorkspaceViewController: UIViewController {
             UIKeyCommand(title: "Flag", action: #selector(keyFlag), input: "f"),
             UIKeyCommand(title: "Zoom 100%", action: #selector(toggleFocusZoom), input: "z"),
             UIKeyCommand(title: "Before / After", action: #selector(keyBefore), input: "\\"),
+            UIKeyCommand(title: "Crop & Straighten", action: #selector(keyCrop), input: "c"),
+            UIKeyCommand(title: "Finish Crop", action: #selector(keyFinishCrop), input: "\r"),
             UIKeyCommand(title: "Previous Photo", action: #selector(keyPreviousPhoto), input: UIKeyCommand.inputLeftArrow),
             UIKeyCommand(title: "Next Photo", action: #selector(keyNextPhoto), input: UIKeyCommand.inputRightArrow),
             UIKeyCommand(title: "Back", action: #selector(keyBack), input: UIKeyCommand.inputEscape),
@@ -1015,7 +1164,17 @@ final class EditWorkspaceViewController: UIViewController {
     @objc private func keyInspector() { toggleInspector() }
     @objc private func keyFlag() { toggleFlag() }
     @objc private func keyBefore() { toggleBefore() }
-    @objc private func keyBack() { goBack() }
+    @objc private func keyBack() {
+        if cropTool != nil { finishCrop() } else { goBack() }
+    }
+
+    @objc private func keyCrop() {
+        if cropTool != nil { finishCrop() } else { openTool(.crop) }
+    }
+
+    @objc private func keyFinishCrop() {
+        if cropTool != nil { finishCrop() }
+    }
     @objc private func keyPreviousPhoto() { filmstrip.neighbour(-1).map(openPhoto) }
     @objc private func keyNextPhoto() { filmstrip.neighbour(1).map(openPhoto) }
 
@@ -1045,5 +1204,295 @@ extension EditWorkspaceViewController: TabOverviewDelegate {
 
     func tabOverviewDidRequestAdd(_ overview: TabOverviewViewController) {
         presentAddTab(from: overview)
+    }
+}
+
+// MARK: - Tools (Light & Color, Crop & Straighten)
+
+extension EditWorkspaceViewController {
+    /// Connects a tool panel (iPad panel or iPhone sheet) to `photo-core`.
+    private func wireTools(_ panel: EditToolPanelView) {
+        let light = panel.lightPanel
+        light.onBegin = { [weak self] label in self?.beginLightGesture(label: label) }
+        light.onChange = { [weak self] values in self?.updateLightGesture(values) }
+        light.onEnd = { [weak self] in self?.finishLightGesture() }
+        light.onSet = { [weak self] values, label in
+            guard let self else { return }
+            // A labelled one-step gesture, so Undo reads "Undo Reset Exposure".
+            self.beginLightGesture(label: label)
+            self.updateLightGesture(values)
+            self.finishLightGesture()
+        }
+
+        let crop = panel.cropPanel
+        crop.onStraightenBegin = { [weak self] in self?.cropTool?.beginStraighten() }
+        crop.onStraightenChange = { [weak self] degrees in self?.cropTool?.changeStraighten(degrees) }
+        crop.onStraightenEnd = { [weak self] in self?.cropTool?.endStraighten() }
+        crop.onStraightenReset = { [weak self] in self?.cropTool?.resetStraighten() }
+        crop.onAspect = { [weak self] preset, portrait in self?.cropTool?.setAspect(preset, portrait: portrait) }
+        crop.onRotate = { [weak self] clockwise in
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            self?.cropTool?.rotate(clockwise: clockwise)
+        }
+        crop.onReset = { [weak self] in self?.cropTool?.reset() }
+        crop.onDone = { [weak self] in self?.finishCrop() }
+    }
+
+    // MARK: Pages
+
+    /// Opens `page` in the inspector (iPad) or the tools sheet (iPhone).
+    func openTool(_ page: EditPanelPage) {
+        if isCompact {
+            showToolSheet(page: page)
+            return
+        }
+        if !isInspectorVisible {
+            isInspectorVisible = true
+            applyInspectorState(animated: true)
+        }
+        selectPage(page)
+    }
+
+    private func selectPage(_ page: EditPanelPage) {
+        finishLightGesture()
+        panelPage = page
+        toolPanel.show(page: page)
+        if let toolSheet {
+            toolSheet.panel.show(page: page)
+            toolSheet.selectDetent(for: page, animated: true)
+        }
+        // The tab remembers its tool.
+        if let tool = page.tool, let tabId = activeTabId, let item = tabItems[tabId], item.viewState.activeTool != tool {
+            var state = item.viewState
+            state.activeTool = tool
+            if let updated = try? store.updateTabViewState(id: tabId, viewState: state) {
+                tabItems[tabId] = updated
+            }
+        }
+        UISelectionFeedbackGenerator().selectionChanged()
+        updateToolMode()
+        updateInspector()
+        UIAccessibility.post(notification: .screenChanged, argument: page.accessibilityName)
+    }
+
+    /// Leaves Crop for Light & Color (iPad) or closes the tools sheet (iPhone).
+    func finishCrop() {
+        if isCompact, toolSheet != nil {
+            hideToolSheet(animated: true)
+        } else {
+            selectPage(.light)
+        }
+    }
+
+    private func togglePanelSide() {
+        panelSide = panelSide == .leading ? .trailing : .leading
+        toolPanel.setSide(panelSide)
+        applyPanelSideConstraints()
+        UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.25, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0) {
+            self.view.layoutIfNeeded()
+        }
+        updateActionButtons()
+        updateFitInsets()
+    }
+
+    // MARK: iPhone tools sheet
+
+    private func toggleToolSheet() {
+        if toolSheet != nil {
+            hideToolSheet(animated: true)
+        } else {
+            showToolSheet(page: panelPage == .info ? .light : panelPage)
+        }
+    }
+
+    func showToolSheet(page: EditPanelPage) {
+        let page: EditPanelPage = page == .info ? .light : page
+        if let toolSheet {
+            if toolSheet.panel.page != page { selectPage(page) }
+            return
+        }
+        if let presented = presentedViewController {
+            presented.dismiss(animated: true) { [weak self] in self?.showToolSheet(page: page) }
+            return
+        }
+        let sheet = EditToolSheetViewController()
+        sheet.loadViewIfNeeded()
+        wireTools(sheet.panel)
+        sheet.panel.onSelectPage = { [weak self] page in self?.selectPage(page) }
+        sheet.onFrameChange = { [weak self] frame in self?.toolSheetFrameDidChange(frame) }
+        sheet.onDismiss = { [weak self] in self?.toolSheetDidDismiss() }
+        toolSheet = sheet
+        sheet.selectDetent(for: page, animated: false)
+        present(sheet, animated: true)
+        selectPage(page)
+        updateActionButtons()
+    }
+
+    func hideToolSheet(animated: Bool, completion: (() -> Void)? = nil) {
+        guard let toolSheet, toolSheet.presentingViewController != nil else {
+            toolSheetDidDismiss()
+            completion?()
+            return
+        }
+        finishLightGesture()
+        // Leave crop first so the canvas is back to the edited photo as the sheet slides away.
+        self.toolSheet = nil
+        updateToolMode()
+        toolSheet.dismiss(animated: animated) { [weak self] in
+            self?.toolSheetDidDismiss()
+            completion?()
+        }
+    }
+
+    private func toolSheetFrameDidChange(_ frame: CGRect) {
+        guard toolSheet != nil else { return }
+        let top = view.convert(frame, from: nil).minY
+        guard top.isFinite, toolSheetTop != top else { return }
+        toolSheetTop = top
+        updateFitInsets(layoutFirst: false)
+    }
+
+    private func toolSheetDidDismiss() {
+        finishLightGesture()
+        toolSheet = nil
+        toolSheetTop = nil
+        updateToolMode()
+        updateFitInsets(layoutFirst: false)
+        updateActionButtons()
+    }
+
+    /// Presents `controller` once the tools sheet (if any) is out of the way.
+    private func presentOverTools(_ controller: UIViewController) {
+        if toolSheet != nil {
+            hideToolSheet(animated: true) { [weak self] in self?.present(controller, animated: true) }
+        } else {
+            present(controller, animated: true)
+        }
+    }
+
+    // MARK: Crop mode
+
+    /// Crop & Straighten is on screen (iPad inspector or iPhone sheet showing it).
+    private var wantsCrop: Bool {
+        if isCompact { return toolSheet?.panel.page == .crop }
+        return isInspectorVisible && toolPanel.page == .crop
+    }
+
+    /// Enters, re-syncs or leaves crop mode to match the visible tool and active photo.
+    func updateToolMode() {
+        guard wantsCrop, let photoId = activePhotoId, let graph else {
+            exitCrop()
+            return
+        }
+        guard let source, source.photoId == photoId else {
+            // The new photo's pixels aren't here yet; don't keep cropping the previous one.
+            if cropTool?.photoId != photoId { exitCrop() }
+            return
+        }
+        let photo = activePhoto
+        let fullSize = CGSize(width: Int(photo?.width ?? 0), height: Int(photo?.height ?? 0))
+        if let cropTool {
+            cropTool.sync(photoId: photoId, fullSize: fullSize, source: source.image, graph: graph)
+        } else {
+            canvas.showsBefore = false
+            let tool = CropToolController(store: store, canvas: canvas, overlay: cropOverlay, photoId: photoId, fullSize: fullSize, source: source.image, graph: graph)
+            tool.onGraphChange = { [weak self] graph, committed in self?.applyToolGraph(graph, committed: committed) }
+            tool.onInteraction = { [weak self] active in self?.setChromeDimmed(active) }
+            tool.onError = { [weak self] error in self?.presentToolError(error) }
+            cropTool = tool
+            cropOverlay.isHidden = false
+            cropOverlay.alpha = isChromeHidden ? 0 : 1
+            updateCropFitArea()
+            updateBeforeState()
+            updateActionButtons()
+            UIAccessibility.post(notification: .layoutChanged, argument: cropOverlay)
+        }
+    }
+
+    /// Leaves crop mode: the canvas shows the cropped result again, at Fit.
+    func exitCrop() {
+        guard let cropTool else { return }
+        cropTool.finish()
+        self.cropTool = nil
+        cropOverlay.isHidden = true
+        setChromeDimmed(false)
+        if let source, source.photoId == activePhotoId, let photo = activePhoto, let content = makeContent(source, photo: photo) {
+            canvas.setContent(content, viewport: .fit)
+        }
+        updateBeforeState()
+        updateActionButtons()
+    }
+
+    // MARK: Light & Color gestures
+
+    private func beginLightGesture(label: String) {
+        finishLightGesture()
+        guard let photoId = activePhotoId else { return }
+        do {
+            try store.beginGesture(photoId: photoId, label: label)
+            lightGesturePhotoId = photoId
+        } catch {
+            presentToolError(error)
+        }
+    }
+
+    private func updateLightGesture(_ values: LightAndColorDto) {
+        guard let photoId = lightGesturePhotoId, photoId == activePhotoId else { return }
+        do {
+            let updated = try store.updateGesture(photoId: photoId, update: .lightAndColor(lightAndColor: values))
+            applyToolGraph(updated, committed: false)
+        } catch {
+            presentToolError(error)
+        }
+    }
+
+    /// Commits an open slider gesture as one undo step.
+    private func finishLightGesture() {
+        guard let photoId = lightGesturePhotoId else { return }
+        lightGesturePhotoId = nil
+        do {
+            try store.commitGesture(photoId: photoId)
+        } catch {
+            presentToolError(error)
+        }
+        if photoId == activePhotoId, let fresh = try? store.editGraph(photoId: photoId) {
+            applyToolGraph(fresh, committed: true)
+        }
+    }
+
+    /// A graph produced by a tool: redraw at once; on commit also refresh history & chrome.
+    private func applyToolGraph(_ updated: PhotoEditGraphDto, committed: Bool) {
+        graph = updated
+        if cropTool == nil {
+            refreshCanvasContent()
+        }
+        guard committed else { return }
+        if let activePhotoId { history = store.historyState(photoId: activePhotoId) }
+        // Tab "edited" dots and the tab overview follow photo-core's dirty state.
+        let items = store.listTabs()
+        tabItems = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        tabs = items.map { EditTabModel(tab: $0, photo: catalog[$0.photoId] ?? store.photo(id: $0.photoId)) }
+        updateChrome()
+    }
+
+    /// Design rule: chrome steps back while a crop handle or the straighten dial is dragged.
+    private func setChromeDimmed(_ dimmed: Bool) {
+        guard !isChromeHidden else { return }
+        let alpha: CGFloat = dimmed ? 0.25 : 1
+        let changes = {
+            self.topBar.alpha = alpha
+            self.actionsSurface.alpha = alpha
+            if self.isFilmstripCollapsed {
+                self.filmstripExpandButton.alpha = alpha
+            } else {
+                self.filmstrip.alpha = alpha
+            }
+        }
+        UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: changes)
+    }
+
+    private func presentToolError(_ error: Error) {
+        let presenter: UIViewController = toolSheet.flatMap { $0.presentingViewController != nil ? $0 : nil } ?? self
+        presenter.presentError(error, title: "Couldn’t update edits")
     }
 }

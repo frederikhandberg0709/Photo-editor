@@ -380,6 +380,44 @@ fn aspect_ratio_preserving_resize_for_placed_images_and_locked_crop() {
     assert_eq!(rot1.source_adjustments().geometry.quarter_turns, 1);
     let rot0 = ctrl.rotate_photo_quarter_turn(photo_id, false).unwrap();
     assert_eq!(rot0.source_adjustments().geometry.quarter_turns, 0);
+    // Turning back restores the exact framing.
+    let back = rot0.source_adjustments().geometry.crop;
+    assert!((back.x - resized_crop.x).abs() < 1e-5 && (back.y - resized_crop.y).abs() < 1e-5);
+    assert!((back.width - resized_crop.width).abs() < 1e-5);
+    assert!((back.height - resized_crop.height).abs() < 1e-5);
+
+    // The crop and a fixed aspect lock turn with the image: a 3:2 landscape crop of the
+    // left-top region becomes a 2:3 portrait crop of the same pixels (now at the top-right).
+    let geometry = CropAndStraighten {
+        crop: NormalizedRect::new(0.0, 0.0, 0.5, 0.25),
+        straighten_deg: 3.0,
+        quarter_turns: 0,
+        aspect_ratio_lock: Some(AspectRatioLock::Ratio3x2),
+    };
+    ctrl.update_crop_and_straighten(photo_id, geometry).unwrap();
+    let turned = ctrl
+        .rotate_photo_quarter_turn(photo_id, true)
+        .unwrap()
+        .source_adjustments()
+        .geometry;
+    assert_eq!(turned.quarter_turns, 1);
+    assert_eq!(turned.straighten_deg, 3.0);
+    assert!((turned.crop.x - 0.75).abs() < 1e-6 && turned.crop.y.abs() < 1e-6);
+    assert!((turned.crop.width - 0.25).abs() < 1e-6 && (turned.crop.height - 0.5).abs() < 1e-6);
+    assert_eq!(
+        turned.aspect_ratio_lock,
+        Some(AspectRatioLock::Custom {
+            width: 2.0,
+            height: 3.0
+        })
+    );
+    let untouched = ctrl
+        .rotate_photo_quarter_turn(photo_id, false)
+        .unwrap()
+        .source_adjustments()
+        .geometry;
+    assert_eq!(untouched.crop, geometry.crop);
+    assert_eq!(untouched.aspect_ratio_lock, Some(AspectRatioLock::Ratio3x2));
 
     let _ = std::fs::remove_dir_all(&root);
 }

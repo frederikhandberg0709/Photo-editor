@@ -58,6 +58,16 @@
 		B0000009000000000000030D /* AddTabPickerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000030D /* AddTabPickerViewController.swift */; };
 		B0000009000000000000030E /* EditInspectorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000030E /* EditInspectorView.swift */; };
 		B0000009000000000000030F /* EditWorkspaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000030F /* EditWorkspaceTests.swift */; };
+		B00000090000000000000401 /* CropGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000401 /* CropGeometry.swift */; };
+		B00000090000000000000402 /* AdjustmentSlider.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000402 /* AdjustmentSlider.swift */; };
+		B00000090000000000000403 /* StraightenDialView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000403 /* StraightenDialView.swift */; };
+		B00000090000000000000404 /* LightColorPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000404 /* LightColorPanelView.swift */; };
+		B00000090000000000000405 /* CropPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000405 /* CropPanelView.swift */; };
+		B00000090000000000000406 /* EditToolPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000406 /* EditToolPanelView.swift */; };
+		B00000090000000000000407 /* CropOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000407 /* CropOverlayView.swift */; };
+		B00000090000000000000408 /* CropToolController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000408 /* CropToolController.swift */; };
+		B00000090000000000000409 /* EditToolSheetViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000409 /* EditToolSheetViewController.swift */; };
+		B0000009000000000000040A /* CropToolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000040A /* CropToolTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -127,6 +137,16 @@
 		B0000008000000000000030D /* AddTabPickerViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddTabPickerViewController.swift; sourceTree = "<group>"; };
 		B0000008000000000000030E /* EditInspectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditInspectorView.swift; sourceTree = "<group>"; };
 		B0000008000000000000030F /* EditWorkspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditWorkspaceTests.swift; sourceTree = "<group>"; };
+		B00000080000000000000401 /* CropGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropGeometry.swift; sourceTree = "<group>"; };
+		B00000080000000000000402 /* AdjustmentSlider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdjustmentSlider.swift; sourceTree = "<group>"; };
+		B00000080000000000000403 /* StraightenDialView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StraightenDialView.swift; sourceTree = "<group>"; };
+		B00000080000000000000404 /* LightColorPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightColorPanelView.swift; sourceTree = "<group>"; };
+		B00000080000000000000405 /* CropPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropPanelView.swift; sourceTree = "<group>"; };
+		B00000080000000000000406 /* EditToolPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditToolPanelView.swift; sourceTree = "<group>"; };
+		B00000080000000000000407 /* CropOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropOverlayView.swift; sourceTree = "<group>"; };
+		B00000080000000000000408 /* CropToolController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropToolController.swift; sourceTree = "<group>"; };
+		B00000080000000000000409 /* EditToolSheetViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditToolSheetViewController.swift; sourceTree = "<group>"; };
+		B0000008000000000000040A /* CropToolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropToolTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -239,6 +259,7 @@
 			isa = PBXGroup;
 			children = (
 				B0000008000000000000030F /* EditWorkspaceTests.swift */,
+				B0000008000000000000040A /* CropToolTests.swift */,
 				B0000008000000000000020C /* ReviewTests.swift */,
 				B0000008000000000000000C /* PhotoStoreTests.swift */,
 				B0000008000000000000011C /* TestSupport.swift */,
@@ -331,6 +352,7 @@
 				B0000008000000000000030D /* AddTabPickerViewController.swift */,
 				B0000008000000000000030E /* EditInspectorView.swift */,
 				B0000008000000000000020A /* EditWorkspaceViewController.swift */,
+				B00000070000000000000400 /* Tools */,
 			);
 			path = Edit;
 			sourceTree = "<group>";
@@ -343,6 +365,22 @@
 				B00000080000000000000303 /* EditPreviewRenderer.swift */,
 			);
 			path = Render;
+			sourceTree = "<group>";
+		};
+		B00000070000000000000400 /* Tools */ = {
+			isa = PBXGroup;
+			children = (
+				B00000080000000000000401 /* CropGeometry.swift */,
+				B00000080000000000000402 /* AdjustmentSlider.swift */,
+				B00000080000000000000403 /* StraightenDialView.swift */,
+				B00000080000000000000404 /* LightColorPanelView.swift */,
+				B00000080000000000000405 /* CropPanelView.swift */,
+				B00000080000000000000406 /* EditToolPanelView.swift */,
+				B00000080000000000000407 /* CropOverlayView.swift */,
+				B00000080000000000000408 /* CropToolController.swift */,
+				B00000080000000000000409 /* EditToolSheetViewController.swift */,
+			);
+			path = Tools;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -489,6 +527,15 @@
 				B0000009000000000000030C /* TabOverviewViewController.swift in Sources */,
 				B0000009000000000000030D /* AddTabPickerViewController.swift in Sources */,
 				B0000009000000000000030E /* EditInspectorView.swift in Sources */,
+				B00000090000000000000401 /* CropGeometry.swift in Sources */,
+				B00000090000000000000402 /* AdjustmentSlider.swift in Sources */,
+				B00000090000000000000403 /* StraightenDialView.swift in Sources */,
+				B00000090000000000000404 /* LightColorPanelView.swift in Sources */,
+				B00000090000000000000405 /* CropPanelView.swift in Sources */,
+				B00000090000000000000406 /* EditToolPanelView.swift in Sources */,
+				B00000090000000000000407 /* CropOverlayView.swift in Sources */,
+				B00000090000000000000408 /* CropToolController.swift in Sources */,
+				B00000090000000000000409 /* EditToolSheetViewController.swift in Sources */,
 				B0000009000000000000020B /* EditWorkspaceViewController.swift in Sources */,
 				B00000090000000000000209 /* TiledImageView.swift in Sources */,
 				B00000090000000000000207 /* ReviewThumbnailCell.swift in Sources */,
@@ -524,6 +571,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B0000009000000000000030F /* EditWorkspaceTests.swift in Sources */,
+				B0000009000000000000040A /* CropToolTests.swift in Sources */,
 				B0000009000000000000020D /* ReviewTests.swift in Sources */,
 				B00000090000000000000007 /* PhotoStoreTests.swift in Sources */,
 				B0000009000000000000011D /* TestSupport.swift in Sources */,

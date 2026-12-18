@@ -220,6 +220,26 @@ impl NormalizedRect {
     pub fn clamped_overlay(self) -> Self {
         sanitize_normalized_rect(self, MIN_OVERLAY_SIZE)
     }
+
+    /// The same region after the image it is normalized against turns 90° clockwise
+    /// (`(u, v) → (1 - v, u)`) or counter-clockwise (`(u, v) → (v, 1 - u)`).
+    pub fn rotated_quarter_turn(self, clockwise: bool) -> Self {
+        if clockwise {
+            Self {
+                x: 1.0 - (self.y + self.height),
+                y: self.x,
+                width: self.height,
+                height: self.width,
+            }
+        } else {
+            Self {
+                x: self.y,
+                y: 1.0 - (self.x + self.width),
+                width: self.height,
+                height: self.width,
+            }
+        }
+    }
 }
 
 impl AspectRatioLock {
@@ -230,6 +250,38 @@ impl AspectRatioLock {
                 height: clamp_finite(height, CUSTOM_ASPECT_MIN, CUSTOM_ASPECT_MAX, 1.0),
             },
             other => other,
+        }
+    }
+
+    /// The lock with width and height swapped (portrait ↔ landscape). `Original` and `Square`
+    /// are their own transpose; `Original` always follows the oriented photo.
+    pub fn transposed(self) -> Self {
+        match self.sanitized() {
+            Self::Original => Self::Original,
+            Self::Square => Self::Square,
+            Self::Ratio3x2 => Self::Custom {
+                width: 2.0,
+                height: 3.0,
+            },
+            Self::Ratio4x3 => Self::Custom {
+                width: 3.0,
+                height: 4.0,
+            },
+            Self::Ratio16x9 => Self::Ratio9x16,
+            Self::Ratio9x16 => Self::Ratio16x9,
+            Self::Ratio4x5 => Self::Custom {
+                width: 5.0,
+                height: 4.0,
+            },
+            Self::Custom { width, height } => match (width, height) {
+                (w, h) if w == 2.0 && h == 3.0 => Self::Ratio3x2,
+                (w, h) if w == 3.0 && h == 4.0 => Self::Ratio4x3,
+                (w, h) if w == 5.0 && h == 4.0 => Self::Ratio4x5,
+                (w, h) => Self::Custom {
+                    width: h,
+                    height: w,
+                },
+            },
         }
     }
 
@@ -693,12 +745,21 @@ impl PhotoEditGraph {
         self.set_source_adjustments(adj);
     }
 
+    /// Rotates the source photo by one 90° step. The crop rectangle and any fixed aspect ratio
+    /// lock turn with the image, so the same region stays framed (a landscape 3:2 crop becomes a
+    /// portrait 2:3 crop of the same pixels). The straighten angle is kept: rotations commute.
     pub fn rotate_quarter_turn(&mut self, clockwise: bool) {
         let mut adj = self.source_adjustments();
-        adj.geometry.quarter_turns = if clockwise {
-            (adj.geometry.quarter_turns + 1) % 4
-        } else {
-            (adj.geometry.quarter_turns + 3) % 4
+        let geometry = adj.geometry.sanitized();
+        adj.geometry = CropAndStraighten {
+            crop: geometry.crop.rotated_quarter_turn(clockwise).clamped_crop(),
+            straighten_deg: geometry.straighten_deg,
+            quarter_turns: if clockwise {
+                (geometry.quarter_turns + 1) % 4
+            } else {
+                (geometry.quarter_turns + 3) % 4
+            },
+            aspect_ratio_lock: geometry.aspect_ratio_lock.map(AspectRatioLock::transposed),
         };
         self.set_source_adjustments(adj);
     }

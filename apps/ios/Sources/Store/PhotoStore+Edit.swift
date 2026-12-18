@@ -77,6 +77,60 @@ extension PhotoStore {
         return graph
     }
 
+    // MARK: Source adjustments (Crop & Straighten, Light & Color)
+
+    /// Starts a continuous edit (slider scrub, crop handle drag, straighten dial) that commits as
+    /// **one** undo entry. A gesture left open (e.g. by an interrupted touch) is committed first.
+    @discardableResult
+    func beginGesture(photoId: String, label: String) throws -> String {
+        let controller = try requireController()
+        if (try? controller.historyState(photoId: photoId))?.hasActiveGesture == true {
+            _ = try? controller.commitGesture(photoId: photoId)
+        }
+        return try controller.beginGesture(photoId: photoId, label: label)
+    }
+
+    /// Live update inside the active gesture (no undo entry, no disk write yet).
+    func updateGesture(photoId: String, update: GestureUpdateDto) throws -> PhotoEditGraphDto {
+        try requireController().updateGesture(photoId: photoId, update: update)
+    }
+
+    /// Ends the active gesture: one undo entry if anything changed, then persisted.
+    @discardableResult
+    func commitGesture(photoId: String) throws -> Bool {
+        let controller = try requireController()
+        guard (try? controller.historyState(photoId: photoId))?.hasActiveGesture == true else { return false }
+        let recorded = try controller.commitGesture(photoId: photoId)
+        if recorded { notifyEditsChanged(photoId: photoId) }
+        return recorded
+    }
+
+    func updateLightAndColor(photoId: String, _ lightAndColor: LightAndColorDto) throws -> PhotoEditGraphDto {
+        let graph = try requireController().updateLightAndColor(photoId: photoId, lightAndColor: lightAndColor)
+        notifyEditsChanged(photoId: photoId)
+        return graph
+    }
+
+    func updateCropAndStraighten(photoId: String, _ geometry: CropAndStraightenDto) throws -> PhotoEditGraphDto {
+        let graph = try requireController().updateCropAndStraighten(photoId: photoId, geometry: geometry)
+        notifyEditsChanged(photoId: photoId)
+        return graph
+    }
+
+    /// Turns the photo 90°; `photo-core` turns the crop and aspect lock with it.
+    func rotateQuarterTurn(photoId: String, clockwise: Bool) throws -> PhotoEditGraphDto {
+        let graph = try requireController().rotatePhotoQuarterTurn(photoId: photoId, clockwise: clockwise)
+        notifyEditsChanged(photoId: photoId)
+        return graph
+    }
+
+    /// Sets (or clears with `nil`) the crop aspect lock; `photo-core` fits the crop to it.
+    func setCropAspectRatioLock(photoId: String, _ lock: AspectRatioLockDto?) throws -> PhotoEditGraphDto {
+        let graph = try requireController().setCropAspectRatioLock(photoId: photoId, lock: lock)
+        notifyEditsChanged(photoId: photoId)
+        return graph
+    }
+
     // MARK: Quick export (Milestone 8 adds the full Export screen)
 
     func effectiveExportPresets() -> [ExportPresetDto] {
@@ -101,10 +155,11 @@ extension PhotoStore {
         }
     }
 
+    /// Always delivered on a later main-queue turn, so the caller (e.g. a tool that just applied
+    /// the returned graph) has updated its own state before observers re-read it.
     func notifyEditsChanged(photoId: String) {
-        let post = {
+        DispatchQueue.main.async {
             NotificationCenter.default.post(name: Self.editsDidChange, object: self, userInfo: [Self.photoIdUserInfoKey: photoId])
         }
-        if Thread.isMainThread { post() } else { DispatchQueue.main.async(execute: post) }
     }
 }

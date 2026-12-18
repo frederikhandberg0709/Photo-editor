@@ -12,9 +12,10 @@ import UIKit
 /// - **Canvas** (`PhotoCanvasView`): GPU preview of the proxy with the live non-destructive edit
 ///   graph, pinch/pan, double-tap 100%, press-and-hold Before. Zooming past the proxy's pixel
 ///   density swaps in the full-resolution original.
-/// - **Chrome**: Undo, Redo, Flag, Before/After, Inspector toggle and Export (top bar on iPad;
-///   on iPhone the tools move to a bottom capsule within thumb reach), plus a collapsible
-///   filmstrip synced with Review's filter. A single tap on the photo hides all chrome.
+/// - **Chrome**: Undo, Redo, Flag, Before/After, Inspector toggle and Export. On iPad they sit
+///   in the top bar with a floating inspector panel; on iPhone they live in a native **⋯** menu
+///   at the top right and Info opens as a native sheet. A collapsible filmstrip is synced with
+///   Review's filter, and a single tap on the photo hides all chrome.
 ///
 /// Keyboard: ⌘Z / ⇧⌘Z undo/redo, ⌘W close tab, ⌘1…9 tabs, ⌃⇥ / ⌃⇧⇥ next/previous tab,
 /// ←/→ previous/next photo, F flag, Z 100%, \ Before/After, ⌘I inspector, Esc back.
@@ -71,6 +72,9 @@ final class EditWorkspaceViewController: UIViewController {
     private let beforeButton = EditChrome.iconButton(systemImage: "square.split.2x1", accessibilityLabel: "Before and After")
     private let inspectorButton = EditChrome.iconButton(systemImage: "sidebar.right", accessibilityLabel: "Inspector")
     private let exportButton = Glass.makeButton(title: "Export", systemImage: "square.and.arrow.up", prominent: true)
+    /// iPhone: Undo, Redo, Flag, Before/After, Info and Export in one native menu.
+    private let moreButton = Glass.makeButton(title: nil, systemImage: "ellipsis")
+    private weak var infoSheet: EditInfoViewController?
     private lazy var filmstrip = EditFilmstripView(pipeline: store.renditions)
     private let filmstripExpandButton = Glass.makeButton(title: nil, systemImage: "chevron.up")
     private let zoomChip = Glass.makeSurface(style: .clear, cornerRadius: 17, interactive: true)
@@ -223,7 +227,10 @@ final class EditWorkspaceViewController: UIViewController {
 
         exportButton.accessibilityLabel = "Export"
         exportButton.showsMenuAsPrimaryAction = true
-        exportButton.menu = makeExportMenu()
+        exportButton.menu = makeExportMenu(title: "Export Photo")
+        moreButton.accessibilityLabel = "More"
+        moreButton.showsMenuAsPrimaryAction = true
+        moreButton.menu = makeMoreMenu()
 
         filmstrip.onSelect = { [weak self] photo in self?.openPhoto(photo) }
         filmstrip.onCollapse = { [weak self] in self?.setFilmstripCollapsed(true) }
@@ -251,7 +258,7 @@ final class EditWorkspaceViewController: UIViewController {
         statusCapsule.translatesAutoresizingMaskIntoConstraints = false
 
         view.addLayoutGuide(bottomGuide)
-        [backButton, tabStrip, tabPill, exportButton].forEach {
+        [backButton, tabStrip, tabPill, exportButton, moreButton].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             topBar.addSubview($0)
         }
@@ -279,6 +286,10 @@ final class EditWorkspaceViewController: UIViewController {
             exportButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor),
             exportButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             exportButton.heightAnchor.constraint(equalToConstant: EditChrome.barHeight),
+            moreButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor),
+            moreButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            moreButton.widthAnchor.constraint(equalToConstant: EditChrome.barHeight),
+            moreButton.heightAnchor.constraint(equalToConstant: EditChrome.barHeight),
             tabStrip.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             tabPill.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
 
@@ -337,17 +348,9 @@ final class EditWorkspaceViewController: UIViewController {
         compactConstraints = [
             tabPill.centerXAnchor.constraint(equalTo: topBar.centerXAnchor),
             tabPill.leadingAnchor.constraint(greaterThanOrEqualTo: backButton.trailingAnchor, constant: AppTheme.Spacing.s),
-            tabPill.trailingAnchor.constraint(lessThanOrEqualTo: exportButton.leadingAnchor, constant: -AppTheme.Spacing.s),
+            tabPill.trailingAnchor.constraint(lessThanOrEqualTo: moreButton.leadingAnchor, constant: -AppTheme.Spacing.s),
             pillWidth,
-            actionsSurface.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            actionsSurface.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
-            inspector.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: AppTheme.Spacing.m),
-            inspector.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -AppTheme.Spacing.m),
-            inspector.bottomAnchor.constraint(equalTo: actionsSurface.topAnchor, constant: -AppTheme.Spacing.s),
-            inspector.heightAnchor.constraint(lessThanOrEqualTo: view.heightAnchor, multiplier: 0.42),
-            inspector.heightAnchor.constraint(equalToConstant: 320).withPriority(.defaultHigh),
-            inspector.topAnchor.constraint(greaterThanOrEqualTo: topBar.bottomAnchor, constant: AppTheme.Spacing.m),
-            zoomChip.bottomAnchor.constraint(equalTo: actionsSurface.topAnchor, constant: -AppTheme.Spacing.s),
+            zoomChip.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
         ]
     }
 
@@ -357,14 +360,15 @@ final class EditWorkspaceViewController: UIViewController {
         NSLayoutConstraint.activate(compact ? compactConstraints : regularConstraints)
         tabStrip.isHidden = compact
         tabPill.isHidden = !compact
-        // Icon-only Export on iPhone so the tab pill keeps its room.
-        var config = exportButton.configuration
-        config?.title = compact ? nil : "Export"
-        config?.imagePadding = compact ? 0 : 6
-        config?.contentInsets = NSDirectionalEdgeInsets(top: 11, leading: compact ? 13 : 18, bottom: 11, trailing: compact ? 13 : 18)
-        exportButton.configuration = config
+        // iPhone: the toolbar actions and Export move into the ⋯ menu; Info becomes a sheet.
+        exportButton.isHidden = compact
+        actionsSurface.isHidden = compact
+        moreButton.isHidden = !compact
+        if !compact, let infoSheet, infoSheet.presentingViewController != nil {
+            infoSheet.dismiss(animated: false)
+        }
         view.setNeedsLayout()
-        updateFitInsets()
+        applyInspectorState(animated: false)
     }
 
     /// Fit keeps the photo clear of the chrome; zoomed in, it scrolls underneath the glass.
@@ -372,7 +376,7 @@ final class EditWorkspaceViewController: UIViewController {
         guard view.bounds.height > 0 else { return }
         if layoutFirst { view.layoutIfNeeded() }
         let top = topBar.frame.maxY + AppTheme.Spacing.s
-        let bottomChromeTop = isCompact ? actionsSurface.frame.minY : (isFilmstripCollapsed ? filmstripExpandButton.frame.minY : filmstrip.frame.minY)
+        let bottomChromeTop = isFilmstripCollapsed ? filmstripExpandButton.frame.minY : filmstrip.frame.minY
         let bottom = max(view.safeAreaInsets.bottom, view.bounds.height - bottomChromeTop + AppTheme.Spacing.s)
         var right = AppTheme.Spacing.s + view.safeAreaInsets.right
         if !isCompact, isInspectorVisible {
@@ -660,6 +664,7 @@ final class EditWorkspaceViewController: UIViewController {
         updateZoomChip()
         updateBeforeState()
         if isInspectorVisible { updateInspector() }
+        infoSheet?.configure(photo: activePhoto, graph: graph, history: history)
     }
 
     private func updateTabChrome() {
@@ -677,7 +682,7 @@ final class EditWorkspaceViewController: UIViewController {
         let isFlagged = activePhoto?.isFlagged == true
         EditChrome.setIcon(flagButton, systemImage: isFlagged ? "flag.fill" : "flag", color: isFlagged ? AppTheme.flagSelect : AppTheme.textPrimary)
         flagButton.accessibilityLabel = isFlagged ? "Unflag" : "Flag"
-        EditChrome.setIcon(inspectorButton, systemImage: isCompact ? "info.circle" : "sidebar.right", color: isInspectorVisible ? AppTheme.accentPrimary : AppTheme.textPrimary)
+        EditChrome.setIcon(inspectorButton, systemImage: "sidebar.right", color: isInspectorVisible ? AppTheme.accentPrimary : AppTheme.textPrimary)
         inspectorButton.accessibilityTraits = isInspectorVisible ? [.button, .selected] : .button
     }
 
@@ -756,17 +761,42 @@ final class EditWorkspaceViewController: UIViewController {
     }
 
     private func toggleInspector() {
+        if isCompact {
+            showInfo()
+            return
+        }
         isInspectorVisible.toggle()
         applyInspectorState(animated: true)
     }
 
+    /// iPhone: file info, adjustments, layers and history in a native sheet. The medium detent
+    /// leaves the canvas live behind it, and the sheet follows tab switches and undo/redo.
+    func showInfo() {
+        if let infoSheet, infoSheet.presentingViewController != nil {
+            infoSheet.dismiss(animated: true)
+            return
+        }
+        let info = EditInfoViewController()
+        info.configure(photo: activePhoto, graph: graph, history: history)
+        let navigation = UINavigationController(rootViewController: info)
+        if let sheet = navigation.sheetPresentationController {
+            sheet.detents = [.medium(), .large()]
+            sheet.prefersGrabberVisible = true
+            sheet.largestUndimmedDetentIdentifier = .medium
+            sheet.prefersScrollingExpandsWhenScrolledToEdge = false
+        }
+        infoSheet = info
+        present(navigation, animated: true)
+    }
+
     private func applyInspectorState(animated: Bool) {
-        let visible = isInspectorVisible
+        // The floating panel is the regular-width inspector; iPhone uses the Info sheet.
+        let visible = isInspectorVisible && !isCompact
         if visible { updateInspector() }
         inspector.isUserInteractionEnabled = visible && !isChromeHidden
         let changes = {
             self.inspector.alpha = visible && !self.isChromeHidden ? 1 : 0
-            self.inspector.transform = visible ? .identity : CGAffineTransform(translationX: self.isCompact ? 0 : 24, y: self.isCompact ? 24 : 0)
+            self.inspector.transform = visible ? .identity : CGAffineTransform(translationX: 24, y: 0)
         }
         if animated, !UIAccessibility.isReduceMotionEnabled {
             UIView.animate(withDuration: 0.22, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, animations: changes)
@@ -866,8 +896,8 @@ final class EditWorkspaceViewController: UIViewController {
 
     // MARK: - Export (quick share; Milestone 8 adds the full Export screen)
 
-    private func makeExportMenu() -> UIMenu {
-        UIMenu(title: "Export Photo", children: [UIDeferredMenuElement.uncached { [weak self] completion in
+    private func makeExportMenu(title: String, image: UIImage? = nil) -> UIMenu {
+        UIMenu(title: title, image: image, children: [UIDeferredMenuElement.uncached { [weak self] completion in
             guard let self else {
                 completion([])
                 return
@@ -886,6 +916,52 @@ final class EditWorkspaceViewController: UIViewController {
         }])
     }
 
+    // MARK: - iPhone ⋯ menu
+
+    private func makeMoreMenu() -> UIMenu {
+        UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in
+            completion(self?.moreMenuElements() ?? [])
+        }])
+    }
+
+    /// Built each time the menu opens so titles and enabled states are current.
+    func moreMenuElements() -> [UIMenuElement] {
+        if let activePhotoId { history = store.historyState(photoId: activePhotoId) }
+        let canUndo = history?.canUndo == true
+        let canRedo = history?.canRedo == true
+        // Undo/Redo keep the menu open so several steps can be taken in a row.
+        let undo = UIAction(
+            title: "Undo",
+            subtitle: canUndo ? history?.nextUndoLabel : nil,
+            image: UIImage(systemName: "arrow.uturn.backward"),
+            attributes: canUndo ? .keepsMenuPresented : [.disabled, .keepsMenuPresented]
+        ) { [weak self] _ in self?.undo() }
+        let redo = UIAction(
+            title: "Redo",
+            subtitle: canRedo ? history?.nextRedoLabel : nil,
+            image: UIImage(systemName: "arrow.uturn.forward"),
+            attributes: canRedo ? .keepsMenuPresented : [.disabled, .keepsMenuPresented]
+        ) { [weak self] _ in self?.redo() }
+
+        let isFlagged = activePhoto?.isFlagged == true
+        let flag = UIAction(
+            title: isFlagged ? "Unflag" : "Flag as Select",
+            image: UIImage(systemName: isFlagged ? "flag.slash" : "flag")
+        ) { [weak self] _ in self?.toggleFlag() }
+        let before = UIAction(
+            title: "Show Before",
+            image: UIImage(systemName: "square.split.2x1"),
+            state: canvas.showsBefore ? .on : .off
+        ) { [weak self] _ in self?.toggleBefore() }
+        let info = UIAction(title: "Info", image: UIImage(systemName: "info.circle")) { [weak self] _ in self?.showInfo() }
+
+        return [
+            UIMenu(options: .displayInline, preferredElementSize: .medium, children: [undo, redo]),
+            UIMenu(options: .displayInline, children: [flag, before, info]),
+            UIMenu(options: .displayInline, children: [makeExportMenu(title: "Export", image: UIImage(systemName: "square.and.arrow.up"))]),
+        ]
+    }
+
     private func export(presetId: String) {
         guard let photoId = activePhotoId else { return }
         messageResetWork?.cancel()
@@ -896,7 +972,7 @@ final class EditWorkspaceViewController: UIViewController {
                 let url = try await self.store.exportForSharing(photoId: photoId, presetId: presetId)
                 self.statusCapsule.apply(.hidden)
                 let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-                share.popoverPresentationController?.sourceView = self.exportButton
+                share.popoverPresentationController?.sourceView = self.isCompact ? self.moreButton : self.exportButton
                 self.present(share, animated: true)
             } catch {
                 self.statusCapsule.apply(.message("Export failed: \(error.localizedDescription)", isError: true))

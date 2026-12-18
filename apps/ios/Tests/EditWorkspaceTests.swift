@@ -362,6 +362,51 @@ final class EditWorkspaceTests: XCTestCase {
     }
 }
 
+extension EditWorkspaceTests {
+    /// iPhone: the toolbar actions live in the ⋯ menu and Info opens as a native sheet.
+    func testCompactMoreMenuAndInfoSheet() throws {
+        let root = TestSupport.makeTempDirectory("edit-compact")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PhotoStore(dataDirectory: root.appendingPathComponent("data"))
+        let project = try store.createProject(name: "Compact")
+        _ = try store.openProject(id: project.id)
+        let file = try TestSupport.writeJPEG(to: root.appendingPathComponent("card/IMG_0001.JPG"), seed: 1)
+        _ = try store.requireController().importPhotos(paths: [file.path], mode: .copyToProject)
+        let photo = try XCTUnwrap(try store.listPhotos().first)
+        _ = try store.openTab(photoId: photo.id)
+        _ = try store.requireController().updateLightAndColor(photoId: photo.id, lightAndColor: LightAndColorDto(exposureEv: 0.5, contrast: 0, highlights: 0, shadows: 0, temperature: 0, tint: 0))
+
+        let workspace = EditWorkspaceViewController(store: store)
+        let navigation = UINavigationController(rootViewController: workspace)
+        navigation.traitOverrides.horizontalSizeClass = .compact
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        workspace.view.layoutIfNeeded()
+
+        func titles(_ elements: [UIMenuElement]) -> [String] {
+            elements.flatMap { element -> [String] in
+                if let menu = element as? UIMenu { return (menu.title.isEmpty ? [] : [menu.title]) + titles(menu.children) }
+                if let action = element as? UIAction { return [action.title] }
+                return []
+            }
+        }
+        let elements = workspace.moreMenuElements()
+        XCTAssertEqual(titles(elements), ["Undo", "Redo", "Flag as Select", "Show Before", "Info", "Export"])
+        let undo = try XCTUnwrap(elements.compactMap { $0 as? UIMenu }.first?.children.first as? UIAction)
+        XCTAssertFalse(undo.attributes.contains(.disabled), "An edit exists, so Undo is enabled")
+        XCTAssertTrue(undo.attributes.contains(.keepsMenuPresented))
+
+        workspace.showInfo()
+        let sheet = try XCTUnwrap(workspace.presentedViewController as? UINavigationController)
+        XCTAssertTrue(sheet.topViewController is EditInfoViewController)
+        XCTAssertEqual(sheet.sheetPresentationController?.detents.count, 2)
+    }
+}
+
 private extension CropAndStraightenDto {
     static let full = CropAndStraightenDto(crop: NormalizedRectDto(x: 0, y: 0, width: 1, height: 1), straightenDeg: 0, quarterTurns: 0, aspectRatioLock: nil)
 }

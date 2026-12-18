@@ -1,15 +1,17 @@
 import UIKit
 
-/// Collapsible floating Liquid Glass inspector: the active photo's file info, its current
-/// Light & Color / Crop values, the layer stack and history depth (read-only; the interactive
-/// tool panels plug into this container).
+/// The active photo's file info, its current Light & Color / Crop values, the layer stack and
+/// history depth (read-only; the interactive tool panels plug into this container).
+///
+/// `floating`: the iPad Liquid Glass panel. Otherwise a plain view for the iPhone Info sheet.
 final class EditInspectorView: UIView {
-    private let surface = Glass.makeSurface(cornerRadius: AppTheme.Radius.panel)
+    private let surface: UIVisualEffectView
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(floating: Bool = true) {
+        surface = floating ? Glass.makeSurface(cornerRadius: AppTheme.Radius.panel) : UIVisualEffectView(effect: nil)
+        super.init(frame: .zero)
         surface.translatesAutoresizingMaskIntoConstraints = false
         addSubview(surface)
         scrollView.translatesAutoresizingMaskIntoConstraints = false
@@ -130,5 +132,27 @@ final class EditInspectorView: UIView {
         let rounded = (value * powf(10, Float(digits))).rounded() / powf(10, Float(digits))
         if rounded == 0 { return String(format: "%.\(digits)f", 0.0) + suffix }
         return String(format: "%+.\(digits)f", rounded) + suffix
+    }
+}
+
+/// iPhone Info sheet hosting the inspector content.
+final class EditInfoViewController: UIViewController {
+    private let inspector = EditInspectorView(floating: false)
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "Info"
+        view.backgroundColor = .clear
+        navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
+            self?.dismiss(animated: true)
+        })
+        inspector.frame = view.bounds
+        inspector.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(inspector)
+    }
+
+    func configure(photo: PhotoItemDto?, graph: PhotoEditGraphDto?, history: HistoryStateDto?) {
+        loadViewIfNeeded()
+        inspector.configure(photo: photo, graph: graph, history: history)
     }
 }

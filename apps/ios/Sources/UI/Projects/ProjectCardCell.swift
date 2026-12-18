@@ -12,8 +12,7 @@ final class ProjectCardCell: UICollectionViewCell {
     let moreButton = UIButton(type: .system)
 
     private(set) var projectId: String?
-    private var coverRequest: Operation?
-    private var imageRequest: Operation?
+    private var coverRequests: [Operation] = []
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
@@ -108,8 +107,8 @@ final class ProjectCardCell: UICollectionViewCell {
 
     override func prepareForReuse() {
         super.prepareForReuse()
-        coverRequest?.cancel()
-        imageRequest?.cancel()
+        coverRequests.forEach { $0.cancel() }
+        coverRequests.removeAll()
         coverView.image = nil
         placeholderIcon.isHidden = false
         projectId = nil
@@ -153,28 +152,39 @@ final class ProjectCardCell: UICollectionViewCell {
     }
 
     private func loadCover(projectId: String, store: PhotoStore) {
-        coverRequest?.cancel()
-        imageRequest?.cancel()
+        coverRequests.forEach { $0.cancel() }
+        coverRequests.removeAll()
         let pixelWidth = max(bounds.width, 320) * (window?.screen.scale ?? UIScreen.main.scale)
-        coverRequest = store.runThumbnail({ try $0.getOrGenerateProjectCoverThumbnail(projectId: projectId) }) { [weak self] result in
-            guard let self, self.projectId == projectId else { return }
-            guard case .success(let info?) = result, let path = info.diskPath else {
-                if case .success(nil) = result {
-                    self.coverView.image = nil
-                    self.placeholderIcon.isHidden = false
+        var showedHighRes = false
+        // Fast small thumbnail first (only when nothing is shown yet), then the sharp proxy tier
+        // sized for the full-width card.
+        let tiers: [ImageTierDto] = coverView.image == nil ? [.thumbnail, .proxy] : [.proxy]
+        for tier in tiers {
+            let isHighRes = tier == .proxy
+            let request = store.runThumbnail({ try $0.getOrGenerateProjectCoverRendition(projectId: projectId, tier: tier) }) { [weak self] result in
+                guard let self, self.projectId == projectId else { return }
+                guard case .success(let info?) = result, let path = info.diskPath else {
+                    if case .success(nil) = result {
+                        self.coverView.image = nil
+                        self.placeholderIcon.isHidden = false
+                    }
+                    return
                 }
-                return
-            }
-            self.imageRequest = ImageLoader.shared.load(url: URL(fileURLWithPath: path), maxPixelSize: pixelWidth) { [weak self] image in
-                guard let self, self.projectId == projectId, let image else { return }
-                let isFirstImage = self.coverView.image == nil
-                self.coverView.image = image
-                self.placeholderIcon.isHidden = true
-                if isFirstImage {
-                    self.coverView.alpha = 0
-                    UIView.animate(withDuration: 0.15) { self.coverView.alpha = 1 }
+                let imageRequest = ImageLoader.shared.load(url: URL(fileURLWithPath: path), maxPixelSize: pixelWidth) { [weak self] image in
+                    guard let self, self.projectId == projectId, let image else { return }
+                    if !isHighRes && showedHighRes { return }
+                    if isHighRes { showedHighRes = true }
+                    let isFirstImage = self.coverView.image == nil
+                    self.coverView.image = image
+                    self.placeholderIcon.isHidden = true
+                    if isFirstImage {
+                        self.coverView.alpha = 0
+                        UIView.animate(withDuration: 0.15) { self.coverView.alpha = 1 }
+                    }
                 }
+                if let imageRequest { self.coverRequests.append(imageRequest) }
             }
+            if let request { coverRequests.append(request) }
         }
     }
 }

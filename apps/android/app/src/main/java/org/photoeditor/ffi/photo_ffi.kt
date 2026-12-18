@@ -905,6 +905,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_get_export_preset(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_get_or_generate_project_cover_rendition(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_get_or_generate_project_cover_thumbnail(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_get_or_generate_rendition_info(
@@ -1228,6 +1230,8 @@ internal object UniffiLib {
     external fun uniffi_photo_ffi_fn_method_photocontroller_get_edit_graph(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_get_export_preset(`ptr`: Long,`presetId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_get_or_generate_project_cover_rendition(`ptr`: Long,`projectId`: RustBuffer.ByValue,`tier`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_get_or_generate_project_cover_thumbnail(`ptr`: Long,`projectId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1737,6 +1741,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_get_export_preset() and 0xFFFF) != 49637) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_get_or_generate_project_cover_rendition() and 0xFFFF) != 39221) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_get_or_generate_project_cover_thumbnail() and 0xFFFF) != 23241) {
@@ -2692,6 +2699,12 @@ public interface PhotoControllerInterface {
     fun `getEditGraph`(`photoId`: kotlin.String): PhotoEditGraphDto
     
     fun `getExportPreset`(`presetId`: kotlin.String): ExportPresetDto?
+    
+    /**
+     * Like [`Self::get_or_generate_project_cover_thumbnail`] but for any cache tier, so large
+     * project cards can use the `Proxy` tier instead of a small grid thumbnail.
+     */
+    fun `getOrGenerateProjectCoverRendition`(`projectId`: kotlin.String, `tier`: ImageTierDto): CachedImageInfoDto?
     
     /**
      * Returns cached thumbnail info for any project's cover photo, generating and caching it if
@@ -4029,6 +4042,26 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         it,
         
         FfiConverterString.lower(`presetId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Like [`Self::get_or_generate_project_cover_thumbnail`] but for any cache tier, so large
+     * project cards can use the `Proxy` tier instead of a small grid thumbnail.
+     */
+    @Throws(PhotoFfiException::class)override fun `getOrGenerateProjectCoverRendition`(`projectId`: kotlin.String, `tier`: ImageTierDto): CachedImageInfoDto? {
+            return FfiConverterOptionalTypeCachedImageInfoDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_get_or_generate_project_cover_rendition(
+        it,
+        
+        FfiConverterString.lower(`projectId`),
+        FfiConverterTypeImageTierDto.lower(`tier`),_status)
 }
     }
     )

@@ -846,6 +846,12 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     func getExportPreset(presetId: String) throws  -> ExportPresetDto?
     
     /**
+     * Like [`Self::get_or_generate_project_cover_thumbnail`] but for any cache tier, so large
+     * project cards can use the `Proxy` tier instead of a small grid thumbnail.
+     */
+    func getOrGenerateProjectCoverRendition(projectId: String, tier: ImageTierDto) throws  -> CachedImageInfoDto?
+    
+    /**
      * Returns cached thumbnail info for any project's cover photo, generating and caching it if
      * missing (works for inactive projects without opening them; runs completely outside controller
      * locks). Returns `None` if the project currently has no photos.
@@ -1823,6 +1829,21 @@ open func getExportPreset(presetId: String)throws  -> ExportPresetDto?  {
     uniffi_photo_ffi_fn_method_photocontroller_get_export_preset(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(presetId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Like [`Self::get_or_generate_project_cover_thumbnail`] but for any cache tier, so large
+     * project cards can use the `Proxy` tier instead of a small grid thumbnail.
+     */
+open func getOrGenerateProjectCoverRendition(projectId: String, tier: ImageTierDto)throws  -> CachedImageInfoDto?  {
+    return try  FfiConverterOptionTypeCachedImageInfoDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_get_or_generate_project_cover_rendition(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(projectId),
+        FfiConverterTypeImageTierDto_lower(tier),uniffiCallStatus
     )
 })
 }
@@ -11139,6 +11160,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_get_export_preset() != 49637) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_get_or_generate_project_cover_rendition() != 39221) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_get_or_generate_project_cover_thumbnail() != 23241) {

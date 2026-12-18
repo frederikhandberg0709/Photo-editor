@@ -209,11 +209,14 @@ final class PhotoViewerViewController: UIViewController {
         let translation = gesture.translation(in: view)
         let progress = min(1, max(0, translation.y / (view.bounds.height * 0.5)))
         switch gesture.state {
+        case .began:
+            // Fade the glass chrome once; updating glass alpha every frame makes UIKit's
+            // glass effect re-render repeatedly ("tried to update multiple times per frame").
+            UIView.animate(withDuration: 0.15) { self.topBar.alpha = 0 }
         case .changed:
             let scale = 1 - progress * 0.4
             cell.scrollView.transform = CGAffineTransform(translationX: translation.x, y: translation.y).scaledBy(x: scale, y: scale)
             backgroundView.alpha = 1 - progress
-            topBar.alpha = isChromeHidden ? 0 : max(0, 1 - progress * 3)
         case .ended, .cancelled:
             let velocity = gesture.velocity(in: view)
             if gesture.state == .ended, velocity.y > 900 || (progress > 0.12 && velocity.y > -200) {

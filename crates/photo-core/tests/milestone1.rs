@@ -329,3 +329,59 @@ fn copy_import_dedupes_by_content_so_reimporting_a_card_never_duplicates() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn managed_copies_survive_the_data_directory_moving() {
+    // iOS gives the app a new container path on reinstall; projects must keep working.
+    let root = temp_dir("photo-m1-relocate");
+    let old_data = root.join("Container-A/Photo-editor");
+    let new_data = root.join("Container-B/Photo-editor");
+    let card = root.join("card");
+    std::fs::create_dir_all(&card).unwrap();
+    let original = card.join("FX304251.jpeg");
+    std::fs::write(&original, minimal_jpeg(42)).unwrap();
+
+    let project_id = {
+        let mut ctrl = AppController::new(&old_data).unwrap();
+        let project = ctrl.create_project("Relocated").unwrap();
+        ctrl.import_photos(std::slice::from_ref(&original), ImportMode::CopyToProject)
+            .unwrap();
+        ctrl.flush_persistence().unwrap();
+        project.id
+    };
+    std::fs::create_dir_all(new_data.parent().unwrap()).unwrap();
+    std::fs::rename(&old_data, &new_data).unwrap();
+
+    // Simulate an earlier launch that saw the stale paths and persisted `is_missing: true`.
+    let manifest_path = new_data
+        .join("projects")
+        .join(&project_id)
+        .join("manifest.json");
+    let raw = std::fs::read_to_string(&manifest_path).unwrap();
+    let mut json: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    let photo = &mut json["photos"][0];
+    assert!(photo["source_path"]
+        .as_str()
+        .unwrap()
+        .contains("Container-A"));
+    photo["is_missing"] = serde_json::Value::Bool(true);
+    std::fs::write(&manifest_path, serde_json::to_string(&json).unwrap()).unwrap();
+
+    let mut ctrl = AppController::new(&new_data).unwrap();
+    ctrl.open_project(&project_id).unwrap();
+    let photos = ctrl.list_photos(PhotoFilter::All);
+    assert_eq!(photos.len(), 1);
+    let photo = &photos[0];
+    assert!(photo.is_managed_copy);
+    assert!(!photo.is_missing, "stale missing flag is cleared");
+    assert!(
+        PathBuf::from(&photo.source_path).starts_with(&new_data),
+        "{} should live under the new data dir",
+        photo.source_path
+    );
+    assert!(PathBuf::from(&photo.source_path).is_file());
+    assert_eq!(ctrl.refresh_missing_status().unwrap(), 0);
+    assert_eq!(ctrl.catalog_counts().missing, 0);
+
+    let _ = std::fs::remove_dir_all(&root);
+}

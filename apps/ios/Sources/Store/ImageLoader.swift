@@ -34,14 +34,16 @@ final class ImageLoader {
             return nil
         }
         let operation = BlockOperation()
-        operation.addExecutionBlock { [weak self, unowned operation] in
-            guard !operation.isCancelled else { return }
+        // `weak`, never `unowned`: the queue releases the operation as soon as the block returns,
+        // before the main-queue completion runs. A caller that wants cancellation keeps it alive.
+        operation.addExecutionBlock { [weak self, weak operation] in
+            guard operation?.isCancelled != true else { return }
             let image = Self.downsample(url: url, maxPixelSize: maxPixelSize)
             if let image {
                 self?.cache.setObject(image, forKey: key, cost: Self.cost(of: image))
             }
             DispatchQueue.main.async {
-                guard !operation.isCancelled else { return }
+                guard operation?.isCancelled != true else { return }
                 completion(image)
             }
         }

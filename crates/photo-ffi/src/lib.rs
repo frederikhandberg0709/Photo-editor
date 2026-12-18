@@ -3296,18 +3296,29 @@ impl PhotoController {
         &self,
         project_id: String,
     ) -> Result<Option<CachedImageInfoDto>, PhotoFfiError> {
+        self.get_or_generate_project_cover_rendition(project_id, ImageTierDto::Thumbnail)
+    }
+
+    /// Like [`Self::get_or_generate_project_cover_thumbnail`] but for any cache tier, so large
+    /// project cards can use the `Proxy` tier instead of a small grid thumbnail.
+    pub fn get_or_generate_project_cover_rendition(
+        &self,
+        project_id: String,
+        tier: ImageTierDto,
+    ) -> Result<Option<CachedImageInfoDto>, PhotoFfiError> {
         let lookup = self.read()?.prepare_project_cover_lookup(&project_id)?;
         let Some((source_path, hash)) = lookup.resolve()? else {
             return Ok(None);
         };
-        let key = self.cache.key_for(&hash, ImageTier::Thumbnail);
+        let core_tier: ImageTier = tier.into();
+        let key = self.cache.key_for(&hash, core_tier);
         if let Some(info) = self.cache.lookup_info(&key) {
             return Ok(Some(info.into()));
         }
         let options = self
             .cache
             .config()
-            .decode_options_for(ImageTier::Thumbnail, PixelFormat::Rgba8);
+            .decode_options_for(core_tier, PixelFormat::Rgba8);
         let decoded = Arc::new(DefaultImageDecoder::new().decode_file(&source_path, &options)?);
         let info = self.cache.put(key, decoded)?;
         Ok(Some(info.into()))
@@ -4165,6 +4176,39 @@ impl PhotoController {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ffi_project_cover_rendition_supports_proxy_tier() {
+        let root = std::env::temp_dir().join(format!("photo-ffi-cover-{}", uuid::Uuid::new_v4()));
+        let src = root.join("IMG_0001.jpg");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(&src, build_ffi_jpeg(3000, 2000, 3, 85)).unwrap();
+
+        let ctrl = PhotoController::new(root.join("data").to_string_lossy().into_owned()).unwrap();
+        let project = ctrl.create_project("Cover".into()).unwrap();
+        assert!(ctrl
+            .get_or_generate_project_cover_rendition(project.id.clone(), ImageTierDto::Proxy)
+            .unwrap()
+            .is_none());
+        ctrl.import_photos(
+            vec![src.to_string_lossy().into_owned()],
+            ImportModeDto::CopyToProject,
+        )
+        .unwrap();
+        let thumb = ctrl
+            .get_or_generate_project_cover_thumbnail(project.id.clone())
+            .unwrap()
+            .unwrap();
+        let proxy = ctrl
+            .get_or_generate_project_cover_rendition(project.id, ImageTierDto::Proxy)
+            .unwrap()
+            .unwrap();
+        assert_eq!(thumb.tier, ImageTierDto::Thumbnail);
+        assert_eq!(proxy.tier, ImageTierDto::Proxy);
+        assert!(proxy.width.max(proxy.height) > thumb.width.max(thumb.height));
+        assert!(proxy.disk_path.is_some());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn ffi_scans_import_folder_and_classifies_picked_files() {

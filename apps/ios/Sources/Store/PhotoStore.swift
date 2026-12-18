@@ -42,7 +42,9 @@ final class PhotoStore {
                 at: dataDirectory,
                 withIntermediateDirectories: true
             )
-            self.controller = try PhotoController(dataDir: dataDirectory.path)
+            let controller = try PhotoController(dataDir: dataDirectory.path)
+            Self.applyDisplayCacheTuning(controller)
+            self.controller = controller
             self.initializationError = nil
         } catch {
             self.controller = nil
@@ -87,11 +89,12 @@ final class PhotoStore {
             return nil
         }
         let operation = BlockOperation()
-        operation.addExecutionBlock { [unowned operation] in
-            guard !operation.isCancelled else { return }
+        // `weak`, never `unowned`: the queue releases the operation before the main-queue hop.
+        operation.addExecutionBlock { [weak operation] in
+            guard operation?.isCancelled != true else { return }
             let result = Result { try work(controller) }
             DispatchQueue.main.async {
-                guard !operation.isCancelled else { return }
+                guard operation?.isCancelled != true else { return }
                 completion(result)
             }
         }
@@ -229,6 +232,17 @@ final class PhotoStore {
         let cleaned = name.components(separatedBy: invalid).joined(separator: "-")
             .trimmingCharacters(in: .whitespaces)
         return cleaned.isEmpty ? "Project" : String(cleaned.prefix(120))
+    }
+
+    /// Grid cells on 3x iPhones are ~390 px wide, so the default 320 px thumbnail tier looks soft.
+    static let minimumThumbnailLongEdgePx: UInt32 = 512
+
+    private static func applyDisplayCacheTuning(_ controller: PhotoController) {
+        guard var config = try? controller.cacheConfig(),
+              config.thumbnailLongEdgePx < minimumThumbnailLongEdgePx
+        else { return }
+        config.thumbnailLongEdgePx = minimumThumbnailLongEdgePx
+        try? controller.setCacheConfig(config: config)
     }
 
     private static func defaultDataDirectory() -> URL {

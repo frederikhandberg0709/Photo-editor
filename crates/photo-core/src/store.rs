@@ -474,7 +474,7 @@ impl ProjectStore {
                 CoreError::from(err)
             }
         })?;
-        let manifest: ProjectManifest = serde_json::from_str(&raw)
+        let mut manifest: ProjectManifest = serde_json::from_str(&raw)
             .map_err(|err| CoreError::Serialization(format!("invalid project manifest: {err}")))?;
         if manifest.schema_version > PROJECT_SCHEMA_VERSION {
             return Err(CoreError::UnsupportedSchemaVersion {
@@ -482,7 +482,33 @@ impl ProjectStore {
                 supported: PROJECT_SCHEMA_VERSION,
             });
         }
+        self.rebase_managed_sources(&mut manifest)?;
         Ok(manifest)
+    }
+
+    /// Managed copies always live in `<project_dir>/sources/`, so their absolute paths are
+    /// re-derived from this store's data directory on load. Projects therefore survive the data
+    /// directory moving: iOS assigns a new app container path on reinstall/update, and desktop
+    /// users may move or restore the workspace folder. Copies that were flagged missing only
+    /// because of a stale path are un-flagged when the file is present.
+    fn rebase_managed_sources(&self, manifest: &mut ProjectManifest) -> Result<(), CoreError> {
+        if self.data_dir.as_os_str().is_empty() {
+            return Ok(());
+        }
+        let sources_dir = self.sources_dir(&manifest.id)?;
+        for photo in manifest.photos.iter_mut().filter(|p| p.is_managed_copy) {
+            let Some(file_name) = Path::new(&photo.source_path).file_name() else {
+                continue;
+            };
+            let rebased = sources_dir.join(file_name);
+            if rebased.as_os_str() != std::ffi::OsStr::new(&photo.source_path) {
+                photo.source_path = rebased.to_string_lossy().into_owned();
+            }
+            if photo.is_missing && rebased.is_file() {
+                photo.is_missing = false;
+            }
+        }
+        Ok(())
     }
 
     /// Deletes a project's directory and all managed files under it.

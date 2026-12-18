@@ -53,6 +53,52 @@ final class ReviewTests: XCTestCase {
         XCTAssertEqual(store.photo(id: photos[1].id)?.isFlagged, true)
     }
 
+    func testRemovingPhotoUpdatesCatalogCountsAndDeletesManagedCopyOnly() throws {
+        let (store, photos) = try makeShoot(count: 3)
+        let target = photos[0]
+        let originalCardFile = root.appendingPathComponent("card/IMG_0001.JPG")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: originalCardFile.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: target.sourcePath))
+
+        XCTAssertTrue(try store.toggleFlag(photoId: target.id))
+        _ = try store.openTab(photoId: target.id)
+        store.setLastViewedPhoto(target.id)
+        store.ffiQueue.sync {}
+
+        let changed = expectation(forNotification: PhotoStore.projectsDidChange, object: store)
+        XCTAssertTrue(try store.removePhoto(id: target.id))
+        wait(for: [changed], timeout: 2)
+
+        XCTAssertFalse(try store.removePhoto(id: target.id), "Removing an already-removed photo is a no-op")
+        XCTAssertEqual(try store.listPhotos().map(\.id), [photos[1].id, photos[2].id])
+        XCTAssertEqual(store.catalogCounts()?.total, 2)
+        XCTAssertEqual(store.catalogCounts()?.selects, 0)
+        XCTAssertNil(store.photo(id: target.id))
+        XCTAssertTrue(store.listTabs().isEmpty)
+        XCTAssertNil(store.lastViewedPhotoId())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.sourcePath), "Project-managed copy is cleaned up")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: originalCardFile.path), "External original is never touched")
+    }
+
+    func testContextMenuIncludesDestructiveRemoveAction() throws {
+        let (store, photos) = try makeShoot(count: 1)
+        let project = try XCTUnwrap(store.activeProject())
+        let controller = ReviewViewController(store: store, project: project)
+
+        let menu = controller.makeContextMenu(for: photos[0], isPending: false)
+        XCTAssertEqual(menu.title, photos[0].fileName)
+        let destructiveSection = try XCTUnwrap(menu.children.last as? UIMenu)
+        XCTAssertTrue(destructiveSection.options.contains(.displayInline))
+        let removeAction = try XCTUnwrap(destructiveSection.children.first as? UIAction)
+        XCTAssertEqual(removeAction.title, "Remove")
+        XCTAssertTrue(removeAction.attributes.contains(.destructive))
+        XCTAssertFalse(removeAction.attributes.contains(.disabled))
+
+        let pendingMenu = controller.makeContextMenu(for: photos[0], isPending: true)
+        let pendingRemove = try XCTUnwrap((pendingMenu.children.last as? UIMenu)?.children.first as? UIAction)
+        XCTAssertTrue(pendingRemove.attributes.contains([.destructive, .disabled]))
+    }
+
     func testLastViewedPhotoPersistsAcrossRelaunch() throws {
         var expected = ""
         var projectId = ""
@@ -224,6 +270,20 @@ final class ReviewTests: XCTestCase {
 
         let rect = LoupeZoomMath.zoomRect(centeredOn: CGPoint(x: 100, y: 50), scale: 4, viewportSize: CGSize(width: 400, height: 800))
         XCTAssertEqual(rect, CGRect(x: 50, y: -50, width: 100, height: 200))
+    }
+
+    func testDoubleTapZoomAnimationGeometry() {
+        // Spring starts at rest, rises monotonically and settles by the end of the animation.
+        XCTAssertEqual(LoupeZoomMath.springProgress(elapsed: 0), 0)
+        let samples = stride(from: 0.0, through: LoupeZoomMath.zoomAnimationDuration, by: 1.0 / 120).map { LoupeZoomMath.springProgress(elapsed: $0) }
+        XCTAssertEqual(samples, samples.sorted())
+        XCTAssertGreaterThan(LoupeZoomMath.springProgress(elapsed: LoupeZoomMath.zoomAnimationDuration), 0.99)
+
+        // Content smaller than the viewport is centred; larger content can't scroll past its edges.
+        let viewport = CGSize(width: 400, height: 800)
+        XCTAssertEqual(LoupeZoomMath.clampedOffset(CGPoint(x: 999, y: 999), contentSize: CGSize(width: 400, height: 300), viewport: viewport), CGPoint(x: 0, y: -250))
+        XCTAssertEqual(LoupeZoomMath.clampedOffset(CGPoint(x: -50, y: 2000), contentSize: CGSize(width: 2000, height: 1500), viewport: viewport), CGPoint(x: 0, y: 700))
+        XCTAssertEqual(LoupeZoomMath.clampedOffset(CGPoint(x: 300, y: 200), contentSize: CGSize(width: 2000, height: 1500), viewport: viewport), CGPoint(x: 300, y: 200))
     }
 
     func testThumbnailPixelSizesAreBucketed() {

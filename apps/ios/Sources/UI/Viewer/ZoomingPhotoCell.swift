@@ -1,6 +1,6 @@
 import UIKit
 
-/// One full-screen loupe page: pinch/pan zoom via `UIScrollView`, double-tap toggles instantly
+/// One full-screen loupe page: pinch/pan zoom via `UIScrollView`, double-tap springs smoothly
 /// between Fit and true 100% (1:1 pixel) centred on the tap point.
 ///
 /// Image tiers, sharpest last: grid thumbnail (instant) → screen-sized display image →
@@ -26,6 +26,8 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
     private var hasDisplayImage = false
     private var lastLayoutSize: CGSize = .zero
     private var gestureDependenciesInstalled = false
+    private var zoomLink: CADisplayLink?
+    private var zoomAnimation: ZoomAnimation?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -57,6 +59,7 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        stopZoomAnimation()
         cancelLoads()
         releaseFullResolution()
         imageView.image = nil
@@ -192,28 +195,102 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
         LoupeZoomMath.readout(zoomScale: scrollView.zoomScale, oneToOne: oneToOneScale)
     }
 
-    /// Fit ↔ 100%, instantly. `point` is in `imageView` coordinates (defaults to the centre).
+    /// Fit ↔ 100% with a Photos-style spring: the tapped pixel glides to the middle of the
+    /// screen while the zoom scale animates. `point` is in `imageView` coordinates.
     func toggleFocusZoom(at point: CGPoint? = nil) {
+        let bounds = imageView.bounds
+        let viewport = scrollView.bounds.size
+        guard bounds.width > 0, bounds.height > 0, viewport.width > 0, viewport.height > 0 else { return }
+        stopZoomAnimation()
+        // Stop any deceleration so the animation owns the offset.
+        scrollView.setContentOffset(scrollView.contentOffset, animated: false)
+
+        let fromScale = scrollView.zoomScale
+        let toScale: CGFloat
+        var anchor: CGPoint
         if isZoomedIn {
-            scrollView.setZoomScale(scrollView.minimumZoomScale, animated: false)
+            toScale = scrollView.minimumZoomScale
+            // Zoom out around what's in the middle of the screen (or the tapped point).
+            anchor = point ?? CGPoint(
+                x: (scrollView.contentOffset.x + viewport.width / 2) / fromScale,
+                y: (scrollView.contentOffset.y + viewport.height / 2) / fromScale
+            )
+        } else {
+            loadFullResolution()
+            toScale = min(scrollView.maximumZoomScale, LoupeZoomMath.focusScale(oneToOne: oneToOneScale))
+            anchor = point ?? CGPoint(x: bounds.midX, y: bounds.midY)
+        }
+        anchor.x = min(max(anchor.x, bounds.minX), bounds.maxX)
+        anchor.y = min(max(anchor.y, bounds.minY), bounds.maxY)
+
+        let fromScreen = CGPoint(x: anchor.x * fromScale - scrollView.contentOffset.x, y: anchor.y * fromScale - scrollView.contentOffset.y)
+        // Where the anchor ends up: viewport centre, clamped so no empty space shows at the edges.
+        let endOffset = LoupeZoomMath.clampedOffset(
+            CGPoint(x: anchor.x * toScale - viewport.width / 2, y: anchor.y * toScale - viewport.height / 2),
+            contentSize: CGSize(width: bounds.width * toScale, height: bounds.height * toScale),
+            viewport: viewport
+        )
+        let toScreen = CGPoint(x: anchor.x * toScale - endOffset.x, y: anchor.y * toScale - endOffset.y)
+        let animation = ZoomAnimation(anchor: anchor, fromScale: fromScale, toScale: toScale, fromScreen: fromScreen, toScreen: toScreen)
+
+        if UIAccessibility.isReduceMotionEnabled {
+            apply(animation, progress: 1)
             return
         }
-        loadFullResolution()
-        let bounds = imageView.bounds
-        guard bounds.width > 0, bounds.height > 0 else { return }
-        let target = min(scrollView.maximumZoomScale, LoupeZoomMath.focusScale(oneToOne: oneToOneScale))
-        var center = point ?? CGPoint(x: bounds.midX, y: bounds.midY)
-        center.x = min(max(center.x, bounds.minX), bounds.maxX)
-        center.y = min(max(center.y, bounds.minY), bounds.maxY)
+        zoomAnimation = animation
+        let link = CADisplayLink(target: DisplayLinkProxy(self), selector: #selector(DisplayLinkProxy.tick(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        zoomLink = link
+    }
 
-        scrollView.setZoomScale(target, animated: false)
-        // Place the tapped pixel in the middle of the viewport, clamped to the content.
-        let viewport = scrollView.bounds.size
-        let inset = scrollView.contentInset
-        let content = scrollView.contentSize
-        let x = min(max(center.x * target - viewport.width / 2, -inset.left), max(-inset.left, content.width - viewport.width + inset.right))
-        let y = min(max(center.y * target - viewport.height / 2, -inset.top), max(-inset.top, content.height - viewport.height + inset.bottom))
-        scrollView.contentOffset = CGPoint(x: x, y: y)
+    private struct ZoomAnimation {
+        /// Image point (unscaled `imageView` coordinates) that travels from `fromScreen` to `toScreen`.
+        let anchor: CGPoint
+        let fromScale: CGFloat
+        let toScale: CGFloat
+        let fromScreen: CGPoint
+        let toScreen: CGPoint
+        var startTime: CFTimeInterval?
+    }
+
+    fileprivate func zoomAnimationTick(_ link: CADisplayLink) {
+        guard var animation = zoomAnimation else {
+            stopZoomAnimation()
+            return
+        }
+        let start = animation.startTime ?? link.timestamp
+        animation.startTime = start
+        zoomAnimation = animation
+        let elapsed = link.targetTimestamp - start
+        let progress = LoupeZoomMath.springProgress(elapsed: elapsed)
+        if elapsed >= LoupeZoomMath.zoomAnimationDuration {
+            apply(animation, progress: 1)
+            stopZoomAnimation()
+        } else {
+            apply(animation, progress: progress)
+        }
+    }
+
+    private func apply(_ animation: ZoomAnimation, progress: CGFloat) {
+        // Interpolate scale geometrically so the zoom speed feels uniform.
+        let scale = exp(log(animation.fromScale) + (log(animation.toScale) - log(animation.fromScale)) * progress)
+        scrollView.zoomScale = scale // Recentres insets via scrollViewDidZoom.
+        let screen = CGPoint(
+            x: animation.fromScreen.x + (animation.toScreen.x - animation.fromScreen.x) * progress,
+            y: animation.fromScreen.y + (animation.toScreen.y - animation.fromScreen.y) * progress
+        )
+        scrollView.contentOffset = LoupeZoomMath.clampedOffset(
+            CGPoint(x: animation.anchor.x * scale - screen.x, y: animation.anchor.y * scale - screen.y),
+            contentSize: scrollView.contentSize,
+            viewport: scrollView.bounds.size
+        )
+    }
+
+    private func stopZoomAnimation() {
+        zoomLink?.invalidate()
+        zoomLink = nil
+        zoomAnimation = nil
     }
 
     override func layoutSubviews() {
@@ -233,6 +310,7 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
         guard let image = imageView.image, image.size.width > 0, image.size.height > 0 else { return }
         let bounds = scrollView.bounds.size
         guard bounds.width > 0, bounds.height > 0 else { return }
+        stopZoomAnimation()
         scrollView.minimumZoomScale = 1
         scrollView.zoomScale = 1
         let fitScale = min(bounds.width / image.size.width, bounds.height / image.size.height)
@@ -260,7 +338,13 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
     }
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        stopZoomAnimation()
         loadFullResolution()
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        // A touch interrupts the double-tap zoom, like Photos.
+        stopZoomAnimation()
     }
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
@@ -277,6 +361,23 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
 
     @objc private func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
         toggleFocusZoom(at: gesture.location(in: imageView))
+    }
+}
+
+/// Breaks the CADisplayLink → target retain cycle.
+private final class DisplayLinkProxy {
+    weak var cell: ZoomingPhotoCell?
+
+    init(_ cell: ZoomingPhotoCell) {
+        self.cell = cell
+    }
+
+    @objc func tick(_ link: CADisplayLink) {
+        guard let cell else {
+            link.invalidate()
+            return
+        }
+        cell.zoomAnimationTick(link)
     }
 }
 

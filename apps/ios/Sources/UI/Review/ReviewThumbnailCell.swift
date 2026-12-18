@@ -9,14 +9,8 @@ final class ReviewThumbnailCell: UICollectionViewCell {
     private let flagBadge = UIView()
     private let flagIcon = UIImageView(image: UIImage(systemName: "flag.fill"))
     private let missingIcon = UIImageView(image: UIImage(systemName: "exclamationmark.triangle.fill"))
-    private let currentRing = UIView()
     private var photoId: String?
     private var ticket: RenditionTicket?
-
-    /// Highlights the photo last inspected, so returning from the loupe or Edit shows where you were.
-    var isCurrent = false {
-        didSet { currentRing.isHidden = !isCurrent }
-    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -37,12 +31,7 @@ final class ReviewThumbnailCell: UICollectionViewCell {
         missingIcon.tintColor = AppTheme.flagSelect
         missingIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
 
-        currentRing.isUserInteractionEnabled = false
-        currentRing.layer.borderColor = AppTheme.accentPrimary.cgColor
-        currentRing.layer.borderWidth = 2
-        currentRing.isHidden = true
-
-        [imageView, badge, flagBadge, missingIcon, currentRing].forEach {
+        [imageView, badge, flagBadge, missingIcon].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             contentView.addSubview($0)
         }
@@ -51,10 +40,6 @@ final class ReviewThumbnailCell: UICollectionViewCell {
             imageView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             imageView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
             imageView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
-            currentRing.topAnchor.constraint(equalTo: contentView.topAnchor),
-            currentRing.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            currentRing.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-            currentRing.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
             badge.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 6),
             badge.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -6),
             flagBadge.widthAnchor.constraint(equalToConstant: 22),
@@ -68,9 +53,6 @@ final class ReviewThumbnailCell: UICollectionViewCell {
         ])
         isAccessibilityElement = true
         accessibilityTraits = .image
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: Self, _) in
-            cell.currentRing.layer.borderColor = AppTheme.accentPrimary.resolvedColor(with: cell.traitCollection).cgColor
-        }
     }
 
     @available(*, unavailable)
@@ -82,7 +64,6 @@ final class ReviewThumbnailCell: UICollectionViewCell {
         ticket = nil
         imageView.image = nil
         photoId = nil
-        isCurrent = false
     }
 
     func configure(with photo: PhotoItemDto, pipeline: RenditionPipeline, pixelSize: CGFloat) {

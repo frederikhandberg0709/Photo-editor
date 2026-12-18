@@ -37,6 +37,26 @@ enum LoupeZoomMath {
         return "\(percent)%"
     }
 
+    /// Content offset clamped so the content (centred by insets when smaller than the viewport)
+    /// never scrolls past its edges.
+    static func clampedOffset(_ offset: CGPoint, contentSize: CGSize, viewport: CGSize) -> CGPoint {
+        let insetX = max(0, (viewport.width - contentSize.width) / 2)
+        let insetY = max(0, (viewport.height - contentSize.height) / 2)
+        let maxX = max(-insetX, contentSize.width - viewport.width + insetX)
+        let maxY = max(-insetY, contentSize.height - viewport.height + insetY)
+        return CGPoint(x: min(max(offset.x, -insetX), maxX), y: min(max(offset.y, -insetY), maxY))
+    }
+
+    /// Double-tap zoom length; the spring has visually settled well before this.
+    static let zoomAnimationDuration: CFTimeInterval = 0.42
+
+    /// Critically damped spring (no overshoot, Photos-like deceleration), 0 → 1.
+    static func springProgress(elapsed: CFTimeInterval) -> CGFloat {
+        let omega = 17.0
+        let t = max(0, elapsed)
+        return CGFloat(min(1, 1 - (1 + omega * t) * exp(-omega * t)))
+    }
+
     /// `CATiledLayer.levelsOfDetailBias` needed to draw full image detail at 1:1.
     static func tiledLevelsOfDetailBias(oneToOne: CGFloat) -> Int {
         max(0, Int(ceil(log2(max(1, oneToOne)))))

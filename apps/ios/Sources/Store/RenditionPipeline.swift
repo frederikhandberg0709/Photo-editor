@@ -148,6 +148,30 @@ final class RenditionPipeline {
         resolvedURLs.removeAll()
     }
 
+    /// Drops resolved paths and cancels any outstanding decode jobs for removed photos.
+    func invalidate(photoIds: [String]) {
+        let ids = Set(photoIds)
+        guard !ids.isEmpty else { return }
+        let clearResolved = {
+            self.resolvedURLs = self.resolvedURLs.filter { !ids.contains($0.key.photoId) }
+        }
+        if Thread.isMainThread {
+            clearResolved()
+        } else {
+            DispatchQueue.main.async(execute: clearResolved)
+        }
+        queue.async { [weak self] in
+            guard let self else { return }
+            for (key, job) in self.jobs where ids.contains(key.photoId) {
+                self.jobs[key] = nil
+                self.keyByJobId[job.jobId] = nil
+                for ticketId in job.waiters.keys { self.keyByTicket[ticketId] = nil }
+                _ = try? self.store?.requireController().cancelDecodeJob(jobId: job.jobId)
+            }
+            self.stopPollingIfIdle()
+        }
+    }
+
     fileprivate func cancel(ticketId: UInt64) {
         queue.async { [weak self] in
             guard let self, let key = self.keyByTicket.removeValue(forKey: ticketId), var job = self.jobs[key] else { return }

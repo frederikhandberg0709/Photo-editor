@@ -211,6 +211,33 @@ final class PhotoStore {
         (try? controller?.getPhoto(photoId: id)) ?? nil
     }
 
+    /// Removes photos from the active project catalog, deleting project-managed copies and edits
+    /// while never touching external original files.
+    @discardableResult
+    func removePhotos(photoIds: [String]) throws -> UInt32 {
+        guard !photoIds.isEmpty else { return 0 }
+        let removed = try requireController().removePhotos(photoIds: photoIds)
+        if removed > 0 {
+            let cleanup = {
+                self.renditions.invalidate(photoIds: photoIds)
+                self.loupeImages.cancelPrefetch(photoIds: photoIds)
+            }
+            if Thread.isMainThread {
+                cleanup()
+            } else {
+                DispatchQueue.main.async(execute: cleanup)
+            }
+            notifyProjectsChanged()
+        }
+        return removed
+    }
+
+    /// Removes a single photo from the active project catalog.
+    @discardableResult
+    func removePhoto(id: String) throws -> Bool {
+        try removePhotos(photoIds: [id]) > 0
+    }
+
     // MARK: - Review & Selects
 
     /// Flags or unflags a photo as a Select. Fast manifest mutation; safe on the main actor.

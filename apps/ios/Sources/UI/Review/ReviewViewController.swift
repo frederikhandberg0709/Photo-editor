@@ -5,7 +5,7 @@ import UIKit
 /// - Prefetching thumbnail grid fed by `photo-core`'s prioritized decode queue (`RenditionPipeline`).
 /// - Floating Liquid Glass **All Photos | Selects** filter with live counts.
 /// - Tap opens the full-screen focus loupe (`PhotoViewerViewController`); returning restores the
-///   exact grid position and highlights the photo last inspected.
+///   exact grid position.
 /// - The last-viewed photo is persisted in `photo-core`, so Review and Edit share one selection
 ///   and reopening the project scrolls back to it.
 final class ReviewViewController: UIViewController {
@@ -29,7 +29,7 @@ final class ReviewViewController: UIViewController {
     /// Long edge (pixels) thumbnails are decoded at; bucketed so prefetch and cells share cache keys.
     private var thumbnailPixelSize: CGFloat = 256
 
-    /// The photo last inspected (loupe or Edit); highlighted in the grid.
+    /// The photo last inspected (loupe or Edit); the grid scrolls back to it.
     private(set) var currentPhotoId: String?
     private weak var presentedViewer: PhotoViewerViewController?
     private var needsReloadAfterViewer = false
@@ -99,7 +99,6 @@ final class ReviewViewController: UIViewController {
             let cell = collectionView.dequeueReusableCell(withReuseIdentifier: ReviewThumbnailCell.reuseIdentifier, for: indexPath) as! ReviewThumbnailCell
             if let self, let photo = self.photos[photoId] {
                 cell.configure(with: photo, pipeline: self.store.renditions, pixelSize: self.thumbnailPixelSize)
-                cell.isCurrent = photoId == self.currentPhotoId
             }
             return cell
         }
@@ -320,10 +319,6 @@ final class ReviewViewController: UIViewController {
     private func setCurrentPhoto(_ photoId: String?, persist: Bool = true) {
         guard photoId != currentPhotoId else { return }
         currentPhotoId = photoId
-        for indexPath in collectionView.indexPathsForVisibleItems {
-            guard let cell = collectionView.cellForItem(at: indexPath) as? ReviewThumbnailCell else { continue }
-            cell.isCurrent = dataSource.itemIdentifier(for: indexPath) == photoId
-        }
         guard persist else { return }
         // Swiping through the loupe changes this rapidly; persist once it settles.
         lastViewedPersistWork?.cancel()
@@ -343,7 +338,7 @@ final class ReviewViewController: UIViewController {
         }
     }
 
-    // MARK: - Flag
+    // MARK: - Flag & Remove
 
     private func toggleFlag(photoId: String) {
         do {
@@ -355,6 +350,40 @@ final class ReviewViewController: UIViewController {
             reload(animated: true, keepingPositionOf: anchor)
         } catch {
             presentError(error, title: "Couldn’t update flag")
+        }
+    }
+
+    private func confirmRemove(photoId: String) {
+        guard let photo = photos[photoId] else { return }
+        let message = photo.hasEdits
+            ? "This removes the photo and its edits from the project. Original files on memory cards, drives, and in Photos are never touched."
+            : "This removes the photo from the project. Original files on memory cards, drives, and in Photos are never touched."
+        let alert = UIAlertController(
+            title: "Remove “\(photo.fileName)”?",
+            message: message,
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Remove", style: .destructive) { [weak self] _ in
+            self?.removePhoto(photoId: photoId)
+        })
+        present(alert, animated: true)
+    }
+
+    private func removePhoto(photoId: String) {
+        do {
+            isApplyingLocalChange = true
+            defer { isApplyingLocalChange = false }
+            guard try store.removePhoto(id: photoId) else { return }
+            if currentPhotoId == photoId {
+                lastViewedPersistWork?.cancel()
+                lastViewedPersistWork = nil
+                currentPhotoId = store.lastViewedPhotoId()
+            }
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            reload(animated: true)
+        } catch {
+            presentError(error, title: "Couldn’t remove photo")
         }
     }
 
@@ -447,19 +476,36 @@ extension ReviewViewController: UICollectionViewDelegate {
         guard indexPaths.count == 1, let photoId = dataSource.itemIdentifier(for: indexPaths[0]), let photo = photos[photoId] else { return nil }
         let isPending = pendingPhotoIds.contains(photoId)
         return UIContextMenuConfiguration(identifier: photoId as NSString, previewProvider: nil) { [weak self] _ in
-            let flag = UIAction(
-                title: photo.isFlagged ? "Unflag" : "Flag as Select",
-                image: UIImage(systemName: photo.isFlagged ? "flag.slash" : "flag"),
-                attributes: isPending ? .disabled : []
-            ) { _ in self?.toggleFlag(photoId: photoId) }
-            let inspect = UIAction(title: "Check Focus", image: UIImage(systemName: "plus.magnifyingglass"), attributes: photo.isMissing ? .disabled : []) { _ in
-                self?.presentViewer(photoId: photoId)
-            }
-            let edit = UIAction(title: "Edit", image: UIImage(systemName: "slider.horizontal.3"), attributes: isPending || photo.isMissing ? .disabled : []) { _ in
-                self?.openEdit(photoId: photoId)
-            }
-            return UIMenu(title: photo.fileName, children: [flag, inspect, edit])
+            self?.makeContextMenu(for: photo, isPending: isPending)
         }
+    }
+
+    func makeContextMenu(for photo: PhotoItemDto, isPending: Bool) -> UIMenu {
+        let photoId = photo.id
+        let flag = UIAction(
+            title: photo.isFlagged ? "Unflag" : "Flag as Select",
+            image: UIImage(systemName: photo.isFlagged ? "flag.slash" : "flag"),
+            attributes: isPending ? .disabled : []
+        ) { [weak self] _ in self?.toggleFlag(photoId: photoId) }
+        let inspect = UIAction(title: "Check Focus", image: UIImage(systemName: "plus.magnifyingglass"), attributes: photo.isMissing ? .disabled : []) { [weak self] _ in
+            self?.presentViewer(photoId: photoId)
+        }
+        let edit = UIAction(title: "Edit", image: UIImage(systemName: "slider.horizontal.3"), attributes: isPending || photo.isMissing ? .disabled : []) { [weak self] _ in
+            self?.openEdit(photoId: photoId)
+        }
+        let remove = UIAction(
+            title: "Remove",
+            image: UIImage(systemName: "trash"),
+            attributes: isPending ? [.destructive, .disabled] : .destructive
+        ) { [weak self] _ in
+            self?.confirmRemove(photoId: photoId)
+        }
+        return UIMenu(title: photo.fileName, children: [
+            flag,
+            inspect,
+            edit,
+            UIMenu(options: .displayInline, children: [remove]),
+        ])
     }
 }
 

@@ -13,7 +13,7 @@ protocol PhotoViewerDelegate: AnyObject {
 }
 
 /// Full-screen focus loupe: zooms out of the tapped grid cell, pages horizontally between
-/// photos, double-tap toggles instantly between Fit and true 100% (1:1 pixel), floating Liquid
+/// photos, double-tap springs smoothly between Fit and true 100% (1:1 pixel), floating Liquid
 /// Glass **Flag** / **Edit** pill, tap to hide chrome, swipe down to shrink back into the grid.
 ///
 /// Keyboard: ← / → previous/next, F flag, E edit, Z 100% zoom, Esc close.

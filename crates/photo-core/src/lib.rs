@@ -10,6 +10,7 @@ pub mod metadata;
 pub mod model;
 pub mod package;
 pub mod render;
+pub mod scan;
 pub mod store;
 pub mod worker;
 
@@ -86,6 +87,10 @@ pub use render::{
     FileOverlayAssetProvider, ImageParityMetrics, LightColorUniforms, MemoryOverlayAssetProvider,
     OverlayAssetProvider, OverlayImage, RenderOptions, RenderedImage, ResampleFilter,
     SafeCropTransform,
+};
+pub use scan::{
+    classify_import_files, scan_import_candidates, ImportCandidate, ImportScanOptions,
+    ImportScanReport, IMPORT_SCAN_DEFAULT_MAX_DEPTH, IMPORT_SCAN_MAX_CANDIDATES,
 };
 pub use worker::{
     DecodeEvent, DecodeJobStatus, DecodePriority, DecodeQueueStats, DecodeRequest, DecodeWorker,

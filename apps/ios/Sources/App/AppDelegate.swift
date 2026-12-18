@@ -11,6 +11,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         return true
     }
 
+    func applicationWillTerminate(_ application: UIApplication) {
+        PhotoStore.shared.flushPersistence()
+        PhotoStore.shared.bookmarks.waitForPendingWrites()
+    }
+
     // MARK: - UISceneSession Lifecycle
 
     func application(

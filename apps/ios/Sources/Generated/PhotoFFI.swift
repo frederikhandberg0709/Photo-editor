@@ -4888,6 +4888,82 @@ public func FfiConverterTypeImageParityMetricsDto_lift(_ buf: RustBuffer) throws
 }
 
 
+public struct ImportCandidateDto: Equatable, Hashable {
+    public var path: String
+    public var fileName: String
+    /**
+     * Folder relative to the scan root using `/` separators (empty for the root itself).
+     */
+    public var relativeDir: String
+    public var format: PhotoFormatDto
+    public var fileSizeBytes: UInt64
+    public var modifiedUnixSecs: Int64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(path: String, fileName: String, 
+        /**
+         * Folder relative to the scan root using `/` separators (empty for the root itself).
+         */relativeDir: String, format: PhotoFormatDto, fileSizeBytes: UInt64, modifiedUnixSecs: Int64?) {
+        self.path = path
+        self.fileName = fileName
+        self.relativeDir = relativeDir
+        self.format = format
+        self.fileSizeBytes = fileSizeBytes
+        self.modifiedUnixSecs = modifiedUnixSecs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ImportCandidateDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeImportCandidateDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ImportCandidateDto {
+        return
+            try ImportCandidateDto(
+                path: FfiConverterString.read(from: &buf), 
+                fileName: FfiConverterString.read(from: &buf), 
+                relativeDir: FfiConverterString.read(from: &buf), 
+                format: FfiConverterTypePhotoFormatDto.read(from: &buf), 
+                fileSizeBytes: FfiConverterUInt64.read(from: &buf), 
+                modifiedUnixSecs: FfiConverterOptionInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ImportCandidateDto, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterString.write(value.relativeDir, into: &buf)
+        FfiConverterTypePhotoFormatDto.write(value.format, into: &buf)
+        FfiConverterUInt64.write(value.fileSizeBytes, into: &buf)
+        FfiConverterOptionInt64.write(value.modifiedUnixSecs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeImportCandidateDto_lift(_ buf: RustBuffer) throws -> ImportCandidateDto {
+    return try FfiConverterTypeImportCandidateDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeImportCandidateDto_lower(_ value: ImportCandidateDto) -> RustBuffer {
+    return FfiConverterTypeImportCandidateDto.lower(value)
+}
+
+
 public struct ImportEventDto: Equatable, Hashable {
     public var jobId: UInt64
     public var kind: ImportEventKindDto
@@ -5157,6 +5233,76 @@ public func FfiConverterTypeImportReportDto_lift(_ buf: RustBuffer) throws -> Im
 #endif
 @Sendable public func FfiConverterTypeImportReportDto_lower(_ value: ImportReportDto) -> RustBuffer {
     return FfiConverterTypeImportReportDto.lower(value)
+}
+
+
+public struct ImportScanReportDto: Equatable, Hashable {
+    public var candidates: [ImportCandidateDto]
+    public var rawCount: UInt32
+    public var jpegCount: UInt32
+    public var skippedUnsupported: UInt32
+    public var unreadableDirs: [String]
+    public var truncated: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(candidates: [ImportCandidateDto], rawCount: UInt32, jpegCount: UInt32, skippedUnsupported: UInt32, unreadableDirs: [String], truncated: Bool) {
+        self.candidates = candidates
+        self.rawCount = rawCount
+        self.jpegCount = jpegCount
+        self.skippedUnsupported = skippedUnsupported
+        self.unreadableDirs = unreadableDirs
+        self.truncated = truncated
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ImportScanReportDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeImportScanReportDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ImportScanReportDto {
+        return
+            try ImportScanReportDto(
+                candidates: FfiConverterSequenceTypeImportCandidateDto.read(from: &buf), 
+                rawCount: FfiConverterUInt32.read(from: &buf), 
+                jpegCount: FfiConverterUInt32.read(from: &buf), 
+                skippedUnsupported: FfiConverterUInt32.read(from: &buf), 
+                unreadableDirs: FfiConverterSequenceString.read(from: &buf), 
+                truncated: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ImportScanReportDto, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeImportCandidateDto.write(value.candidates, into: &buf)
+        FfiConverterUInt32.write(value.rawCount, into: &buf)
+        FfiConverterUInt32.write(value.jpegCount, into: &buf)
+        FfiConverterUInt32.write(value.skippedUnsupported, into: &buf)
+        FfiConverterSequenceString.write(value.unreadableDirs, into: &buf)
+        FfiConverterBool.write(value.truncated, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeImportScanReportDto_lift(_ buf: RustBuffer) throws -> ImportScanReportDto {
+    return try FfiConverterTypeImportScanReportDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeImportScanReportDto_lower(_ value: ImportScanReportDto) -> RustBuffer {
+    return FfiConverterTypeImportScanReportDto.lower(value)
 }
 
 
@@ -10155,6 +10301,30 @@ fileprivate struct FfiConverterOptionTypeAspectRatioLockDto: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePhotoFormatDto: FfiConverterRustBuffer {
+    typealias SwiftType = PhotoFormatDto?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePhotoFormatDto.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePhotoFormatDto.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [String]?
 
@@ -10404,6 +10574,31 @@ fileprivate struct FfiConverterSequenceTypeExportPresetDto: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeImportCandidateDto: FfiConverterRustBuffer {
+    typealias SwiftType = [ImportCandidateDto]
+
+    public static func write(_ value: [ImportCandidateDto], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeImportCandidateDto.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ImportCandidateDto] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ImportCandidateDto]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeImportCandidateDto.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeImportEventDto: FfiConverterRustBuffer {
     typealias SwiftType = [ImportEventDto]
 
@@ -10626,6 +10821,28 @@ fileprivate struct FfiConverterSequenceTypeTabItemDto: FfiConverterRustBuffer {
     }
 }
 /**
+ * Classifies individually picked files for import, preserving input order.
+ */
+public func classifyImportFiles(paths: [String]) -> ImportScanReportDto  {
+    return try!  FfiConverterTypeImportScanReportDto_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_func_classify_import_files(
+        FfiConverterSequenceString.lower(paths),uniffiCallStatus
+    )
+})
+}
+/**
+ * Classifies a path as a supported RAW or JPEG photo from its extension (`None` if unsupported).
+ */
+public func classifyPhotoPath(path: String) -> PhotoFormatDto?  {
+    return try!  FfiConverterOptionTypePhotoFormatDto.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_func_classify_photo_path(
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+/**
  * Compares two identically-sized rendered buffers (e.g. Metal/Core Image live preview vs.
  * `photo-core` authoritative CPU render) and returns PSNR (dB) and CIE76 Lab ΔE metrics.
  */
@@ -10688,6 +10905,19 @@ public func readJpegFileMetadata(path: String)throws  -> EmbeddedJpegMetadataDto
     )
 })
 }
+/**
+ * Read-only listing of supported RAW/JPEG photos under a folder (e.g. a memory card's `DCIM`
+ * tree). Never reads or modifies file contents. Hidden files and symlinks are skipped.
+ */
+public func scanImportFolder(folderPath: String, recursive: Bool)throws  -> ImportScanReportDto  {
+    return try  FfiConverterTypeImportScanReportDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_func_scan_import_folder(
+        FfiConverterString.lower(folderPath),
+        FfiConverterBool.lower(recursive),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -10704,6 +10934,12 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_photo_ffi_checksum_func_classify_import_files() != 18815) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_func_classify_photo_path() != 35649) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_func_compare_image_buffers() != 31461) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -10717,6 +10953,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_func_read_jpeg_file_metadata() != 20205) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_func_scan_import_folder() != 10932) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_activate_tab() != 20583) {

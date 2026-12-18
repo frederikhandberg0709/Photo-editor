@@ -25,7 +25,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 | # | Milestone | Status | Summary |
 | --- | --- | --- | --- |
 | 1 | Project Scaffold & FFI Pipeline | ✅ | Universal UIKit Xcode project, automatic Rust FFI build phase, `PhotoStore`, Liquid Glass-ready shell, `PhotoEditorTests` |
-| 2 | Projects & Import (Device, SD Cards & External Drives) | ⬜ | Projects grid, New/Open/Rename/Share, security-scoped bookmarks, USB-C SD card & drive import with multi-select |
+| 2 | Projects & Import (Device, SD Cards & External Drives) | ✅ | Projects grid, New/Open/Rename/Share, security-scoped bookmarks, USB-C SD card & drive import with multi-select |
 | 3 | Review, 100% Focus Check & Selects | ⬜ | High-FPS thumbnail grid, All/Selects Liquid Glass filter, full-screen 100% zoom inspection, Flag/Unflag, scroll restoration |
 | 4 | Edit Shell, Multi-Photo Tabs & Metal/CI Viewport | ⬜ | Multi-photo tab strip (iPad) / tab pill + overview (iPhone), filmstrip, 120 Hz Metal/Core Image non-destructive preview, Undo/Redo, Before/After |
 | 5 | Crop, Straighten & Light/Color Controls | ⬜ | Interactive crop frame & straighten dial, collapsible Liquid Glass Light & Color inspector matching Rust export math |
@@ -52,7 +52,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 
 ---
 
-### Milestone 2 — Projects & Import (Device, Memory Cards & External Drives)
+### Milestone 2 — Projects & Import (Device, Memory Cards & External Drives) (✅ Done)
 
 **Dependency:** Backend Milestone 1 & 3.
 
@@ -65,6 +65,13 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 
 **Exit Criteria**
 - Importing a mix of RAW (DNG/CR3/NEF/ARW) and JPEG files from a USB-C SD card reader or Files folder succeeds without modifying source files, and projects persist cleanly across relaunches.
+
+**Implementation Notes**
+- **Projects:** `ProjectsViewController` + `ProjectCardCell` (cover from `get_or_generate_project_cover_thumbnail`). **Open Project** imports a `.photoproject` folder / `.photoproject.zip` from Files (`import_project_package`, conflict → copy); **Share Project** packages a `.photoproject.zip` via `export_project_package` and presents `UIActivityViewController`. `ProjectViewController` is a lightweight project home (photo grid + Import) that Milestone 3 replaces with the Review grid.
+- **Storage access:** `BookmarkManager` (`Sources/Store`) persists up to 12 recent card/drive/folder bookmarks in `<data>/import-locations.json`; `SecurityScopedAccess` tokens balance start/stop and are held by the background import job until it finishes.
+- **Import:** `ImportViewController` with source strip (Photos · Card / Drive / Folder · Files · recent locations), folder sections, tap / one-finger swipe (`SwipeSelectionModel`) / two-finger multi-select, iPad preview pane and iPhone long-press peek. Folder discovery and RAW/JPEG classification come from `photo-core` (`scan_import_folder`, `classify_import_files`, `classify_photo_path`); pre-import thumbnails use ImageIO downsampling (embedded RAW previews).
+- **Background import:** `ImportCoordinator` always uses `CopyToProject` (cards get ejected; Photos exports are temporary), polls `drain_import_events`, and keeps running when the Import screen is dismissed. `photo-core` de-duplicates copy-imports by SHA-256 content hash, so re-importing a card never duplicates frames.
+- **Photos library:** `PhotoLibraryStager` copies RAW/JPEG originals byte-for-byte; HEIC/PNG are transcoded to a JPEG copy with ImageIO (metadata preserved) because `photo-core` decodes RAW + JPEG only.
 
 ---
 

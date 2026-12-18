@@ -767,6 +767,10 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_photo_ffi_checksum_func_classify_import_files(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_func_classify_photo_path(
+    ): Int
     external fun uniffi_photo_ffi_checksum_func_compare_image_buffers(
     ): Int
     external fun uniffi_photo_ffi_checksum_func_compute_safe_crop_transform(
@@ -776,6 +780,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_photo_ffi_checksum_func_photo_core_version(
     ): Int
     external fun uniffi_photo_ffi_checksum_func_read_jpeg_file_metadata(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_func_scan_import_folder(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_activate_tab(
     ): Int
@@ -1391,6 +1397,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_init_callback_vtable_platformobjectdetector(`vtable`: UniffiVTableCallbackInterfacePlatformObjectDetector,
     ): Unit
+    external fun uniffi_photo_ffi_fn_func_classify_import_files(`paths`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_func_classify_photo_path(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_func_compare_image_buffers(`width`: Int,`height`: Int,`pixelFormat`: RustBuffer.ByValue,`pixelsA`: RustBuffer.ByValue,`pixelsB`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_func_compute_safe_crop_transform(`sourceWidth`: Int,`sourceHeight`: Int,`geometry`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1400,6 +1410,8 @@ internal object UniffiLib {
     external fun uniffi_photo_ffi_fn_func_photo_core_version(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_func_read_jpeg_file_metadata(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_func_scan_import_folder(`folderPath`: RustBuffer.ByValue,`recursive`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_photo_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1520,6 +1532,12 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_photo_ffi_checksum_func_classify_import_files() and 0xFFFF) != 18815) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_func_classify_photo_path() and 0xFFFF) != 35649) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_func_compare_image_buffers() and 0xFFFF) != 31461) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1533,6 +1551,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_func_read_jpeg_file_metadata() and 0xFFFF) != 20205) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_func_scan_import_folder() and 0xFFFF) != 10932) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_activate_tab() and 0xFFFF) != 20583) {
@@ -7147,6 +7168,67 @@ public object FfiConverterTypeImageParityMetricsDto: FfiConverterRustBuffer<Imag
 
 
 
+data class ImportCandidateDto (
+    var `path`: kotlin.String
+    , 
+    var `fileName`: kotlin.String
+    , 
+    /**
+     * Folder relative to the scan root using `/` separators (empty for the root itself).
+     */
+    var `relativeDir`: kotlin.String
+    , 
+    var `format`: PhotoFormatDto
+    , 
+    var `fileSizeBytes`: kotlin.ULong
+    , 
+    var `modifiedUnixSecs`: kotlin.Long?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeImportCandidateDto: FfiConverterRustBuffer<ImportCandidateDto> {
+    override fun read(buf: ByteBuffer): ImportCandidateDto {
+        return ImportCandidateDto(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypePhotoFormatDto.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ImportCandidateDto) = (
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterString.allocationSize(value.`fileName`) +
+            FfiConverterString.allocationSize(value.`relativeDir`) +
+            FfiConverterTypePhotoFormatDto.allocationSize(value.`format`) +
+            FfiConverterULong.allocationSize(value.`fileSizeBytes`) +
+            FfiConverterOptionalLong.allocationSize(value.`modifiedUnixSecs`)
+    )
+
+    override fun write(value: ImportCandidateDto, buf: ByteBuffer) {
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterString.write(value.`fileName`, buf)
+            FfiConverterString.write(value.`relativeDir`, buf)
+            FfiConverterTypePhotoFormatDto.write(value.`format`, buf)
+            FfiConverterULong.write(value.`fileSizeBytes`, buf)
+            FfiConverterOptionalLong.write(value.`modifiedUnixSecs`, buf)
+    }
+}
+
+
+
 data class ImportEventDto (
     var `jobId`: kotlin.ULong
     , 
@@ -7364,6 +7446,64 @@ public object FfiConverterTypeImportReportDto: FfiConverterRustBuffer<ImportRepo
             FfiConverterSequenceString.write(value.`skippedDuplicates`, buf)
             FfiConverterSequenceString.write(value.`skippedUnsupported`, buf)
             FfiConverterSequenceTypeImportFailureDto.write(value.`failed`, buf)
+    }
+}
+
+
+
+data class ImportScanReportDto (
+    var `candidates`: List<ImportCandidateDto>
+    , 
+    var `rawCount`: kotlin.UInt
+    , 
+    var `jpegCount`: kotlin.UInt
+    , 
+    var `skippedUnsupported`: kotlin.UInt
+    , 
+    var `unreadableDirs`: List<kotlin.String>
+    , 
+    var `truncated`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeImportScanReportDto: FfiConverterRustBuffer<ImportScanReportDto> {
+    override fun read(buf: ByteBuffer): ImportScanReportDto {
+        return ImportScanReportDto(
+            FfiConverterSequenceTypeImportCandidateDto.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ImportScanReportDto) = (
+            FfiConverterSequenceTypeImportCandidateDto.allocationSize(value.`candidates`) +
+            FfiConverterUInt.allocationSize(value.`rawCount`) +
+            FfiConverterUInt.allocationSize(value.`jpegCount`) +
+            FfiConverterUInt.allocationSize(value.`skippedUnsupported`) +
+            FfiConverterSequenceString.allocationSize(value.`unreadableDirs`) +
+            FfiConverterBoolean.allocationSize(value.`truncated`)
+    )
+
+    override fun write(value: ImportScanReportDto, buf: ByteBuffer) {
+            FfiConverterSequenceTypeImportCandidateDto.write(value.`candidates`, buf)
+            FfiConverterUInt.write(value.`rawCount`, buf)
+            FfiConverterUInt.write(value.`jpegCount`, buf)
+            FfiConverterUInt.write(value.`skippedUnsupported`, buf)
+            FfiConverterSequenceString.write(value.`unreadableDirs`, buf)
+            FfiConverterBoolean.write(value.`truncated`, buf)
     }
 }
 
@@ -12064,6 +12204,38 @@ public object FfiConverterOptionalTypeAspectRatioLockDto: FfiConverterRustBuffer
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypePhotoFormatDto: FfiConverterRustBuffer<PhotoFormatDto?> {
+    override fun read(buf: ByteBuffer): PhotoFormatDto? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePhotoFormatDto.read(buf)
+    }
+
+    override fun allocationSize(value: PhotoFormatDto?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePhotoFormatDto.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PhotoFormatDto?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePhotoFormatDto.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalSequenceString: FfiConverterRustBuffer<List<kotlin.String>?> {
     override fun read(buf: ByteBuffer): List<kotlin.String>? {
         if (buf.get().toInt() == 0) {
@@ -12348,6 +12520,34 @@ public object FfiConverterSequenceTypeExportPresetDto: FfiConverterRustBuffer<Li
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeImportCandidateDto: FfiConverterRustBuffer<List<ImportCandidateDto>> {
+    override fun read(buf: ByteBuffer): List<ImportCandidateDto> {
+        val len = buf.getInt()
+        return List<ImportCandidateDto>(len) {
+            FfiConverterTypeImportCandidateDto.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ImportCandidateDto>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeImportCandidateDto.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ImportCandidateDto>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeImportCandidateDto.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeImportEventDto: FfiConverterRustBuffer<List<ImportEventDto>> {
     override fun read(buf: ByteBuffer): List<ImportEventDto> {
         val len = buf.getInt()
@@ -12594,6 +12794,34 @@ public object FfiConverterSequenceTypeTabItemDto: FfiConverterRustBuffer<List<Ta
     }
 }
         /**
+         * Classifies individually picked files for import, preserving input order.
+         */ fun `classifyImportFiles`(`paths`: List<kotlin.String>): ImportScanReportDto {
+            return FfiConverterTypeImportScanReportDto.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_func_classify_import_files(
+    
+        
+        FfiConverterSequenceString.lower(`paths`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Classifies a path as a supported RAW or JPEG photo from its extension (`None` if unsupported).
+         */ fun `classifyPhotoPath`(`path`: kotlin.String): PhotoFormatDto? {
+            return FfiConverterOptionalTypePhotoFormatDto.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_func_classify_photo_path(
+    
+        
+        FfiConverterString.lower(`path`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Compares two identically-sized rendered buffers (e.g. Metal/Core Image live preview vs.
          * `photo-core` authoritative CPU render) and returns PSNR (dB) and CIE76 Lab ΔE metrics.
          */
@@ -12669,6 +12897,23 @@ public object FfiConverterSequenceTypeTabItemDto: FfiConverterRustBuffer<List<Ta
     
         
         FfiConverterString.lower(`path`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Read-only listing of supported RAW/JPEG photos under a folder (e.g. a memory card's `DCIM`
+         * tree). Never reads or modifies file contents. Hidden files and symlinks are skipped.
+         */
+    @Throws(PhotoFfiException::class) fun `scanImportFolder`(`folderPath`: kotlin.String, `recursive`: kotlin.Boolean): ImportScanReportDto {
+            return FfiConverterTypeImportScanReportDto.lift(
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_func_scan_import_folder(
+    
+        
+        FfiConverterString.lower(`folderPath`),
+        FfiConverterBoolean.lower(`recursive`),_status)
 }
     )
     }

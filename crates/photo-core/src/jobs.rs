@@ -41,6 +41,9 @@ pub struct ImportPreparation {
     pub project_id: String,
     pub store: ProjectStore,
     pub existing_source_paths: HashSet<String>,
+    /// SHA-256 content hashes of photos already in the project. `CopyToProject` imports skip
+    /// files whose content is already present, so re-importing a memory card never duplicates.
+    pub existing_content_hashes: HashSet<String>,
     pub imported_unix_secs: i64,
 }
 
@@ -135,6 +138,7 @@ where
     F: FnMut(u32, &ImportItemOutcome),
 {
     let mut existing_paths = prep.existing_source_paths.clone();
+    let mut existing_hashes = prep.existing_content_hashes.clone();
     let mut report = ImportReport::default();
 
     for (idx, raw_path) in paths.iter().enumerate() {
@@ -152,6 +156,7 @@ where
             &raw_display,
             mode,
             &mut existing_paths,
+            &mut existing_hashes,
             cancel,
         );
 
@@ -184,6 +189,7 @@ fn stage_single_photo(
     raw_display: &str,
     mode: ImportMode,
     existing_paths: &mut HashSet<String>,
+    existing_hashes: &mut HashSet<String>,
     cancel: Option<&Arc<AtomicBool>>,
 ) -> ImportItemOutcome {
     if !input_path.exists() {
@@ -238,6 +244,15 @@ fn stage_single_photo(
 
     if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
         return ImportItemOutcome::Cancelled {
+            path: raw_display.to_string(),
+        };
+    }
+
+    // Managed copies are de-duplicated by content: the same frame re-imported from a card (or
+    // picked twice in one batch) is skipped before any bytes are copied.
+    if mode == ImportMode::CopyToProject && !existing_hashes.insert(inspected.content_hash.clone())
+    {
+        return ImportItemOutcome::SkippedDuplicate {
             path: raw_display.to_string(),
         };
     }

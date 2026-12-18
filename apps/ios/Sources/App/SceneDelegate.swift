@@ -12,8 +12,18 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
         let window = UIWindow(windowScene: windowScene)
         window.overrideUserInterfaceStyle = .dark
-        window.rootViewController = RootViewController(store: .shared)
+        window.tintColor = AppTheme.accentPrimary
+
+        let navigationController = UINavigationController(rootViewController: ProjectsViewController(store: .shared))
+        navigationController.navigationBar.prefersLargeTitles = true
+        window.rootViewController = navigationController
         window.makeKeyAndVisible()
         self.window = window
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        // Persist catalog/project state promptly; the app may be suspended or terminated.
+        PhotoStore.shared.flushPersistence()
+        PhotoStore.shared.bookmarks.waitForPendingWrites()
     }
 }

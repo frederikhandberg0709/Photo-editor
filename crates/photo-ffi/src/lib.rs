@@ -14,7 +14,8 @@ use photo_core::{
     DetectionRunReport, DetectorSignature, EditTool, EmbeddedJpegMetadata, ExportCollisionPolicy,
     ExportEngine, ExportEvent, ExportEventKind, ExportItemResult, ExportItemStatus,
     ExportJobSummary, ExportOutcome, ExportPreset, ExportedFile, GestureUpdate, HistoryState,
-    ImageCache, ImageDecoder, ImageParityMetrics, ImageTier, ImportEngine, ImportEvent,
+    ImageCache, ImageDecoder, ImageParityMetrics, ImageTier, ImportCandidate, ImportEngine,
+    ImportEvent, ImportScanOptions, ImportScanReport,
     ImportEventKind, ImportFailure, ImportItemOutcome, ImportJobSummary, ImportMode, ImportReport,
     IptcMetadata, IptcMetadataPatch, Layer, LayerKind, LightAndColor, NormalizedRect,
     PackageEngine, PackageEvent, PackageExportOptions, PackageExportReport, PackageFormat,
@@ -1723,6 +1724,83 @@ pub fn read_jpeg_file_metadata(path: String) -> Result<EmbeddedJpegMetadataDto, 
         }
     })?;
     Ok(photo_core::read_jpeg_metadata(&bytes)?.into())
+}
+
+// -----------------------------------------------------------------------------
+// Import source discovery (memory cards, external drives, Files folders)
+// -----------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ImportCandidateDto {
+    pub path: String,
+    pub file_name: String,
+    /// Folder relative to the scan root using `/` separators (empty for the root itself).
+    pub relative_dir: String,
+    pub format: PhotoFormatDto,
+    pub file_size_bytes: u64,
+    pub modified_unix_secs: Option<i64>,
+}
+
+impl From<ImportCandidate> for ImportCandidateDto {
+    fn from(value: ImportCandidate) -> Self {
+        Self {
+            path: value.path.to_string_lossy().into_owned(),
+            file_name: value.file_name,
+            relative_dir: value.relative_dir,
+            format: value.format.into(),
+            file_size_bytes: value.file_size_bytes,
+            modified_unix_secs: value.modified_unix_secs,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ImportScanReportDto {
+    pub candidates: Vec<ImportCandidateDto>,
+    pub raw_count: u32,
+    pub jpeg_count: u32,
+    pub skipped_unsupported: u32,
+    pub unreadable_dirs: Vec<String>,
+    pub truncated: bool,
+}
+
+impl From<ImportScanReport> for ImportScanReportDto {
+    fn from(value: ImportScanReport) -> Self {
+        Self {
+            candidates: value.candidates.into_iter().map(Into::into).collect(),
+            raw_count: value.raw_count,
+            jpeg_count: value.jpeg_count,
+            skipped_unsupported: value.skipped_unsupported,
+            unreadable_dirs: value.unreadable_dirs,
+            truncated: value.truncated,
+        }
+    }
+}
+
+/// Classifies a path as a supported RAW or JPEG photo from its extension (`None` if unsupported).
+#[uniffi::export]
+pub fn classify_photo_path(path: String) -> Option<PhotoFormatDto> {
+    photo_core::metadata::classify_photo_format(Path::new(&path)).map(Into::into)
+}
+
+/// Read-only listing of supported RAW/JPEG photos under a folder (e.g. a memory card's `DCIM`
+/// tree). Never reads or modifies file contents. Hidden files and symlinks are skipped.
+#[uniffi::export]
+pub fn scan_import_folder(
+    folder_path: String,
+    recursive: bool,
+) -> Result<ImportScanReportDto, PhotoFfiError> {
+    let options = ImportScanOptions {
+        recursive,
+        ..ImportScanOptions::default()
+    };
+    Ok(photo_core::scan_import_candidates(Path::new(&folder_path), &options)?.into())
+}
+
+/// Classifies individually picked files for import, preserving input order.
+#[uniffi::export]
+pub fn classify_import_files(paths: Vec<String>) -> ImportScanReportDto {
+    photo_core::classify_import_files(&paths).into()
 }
 
 // -----------------------------------------------------------------------------
@@ -4087,6 +4165,43 @@ impl PhotoController {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ffi_scans_import_folder_and_classifies_picked_files() {
+        let root = std::env::temp_dir().join(format!("photo-ffi-scan-{}", uuid::Uuid::new_v4()));
+        let dcim = root.join("DCIM/100NIKON");
+        std::fs::create_dir_all(&dcim).unwrap();
+        std::fs::write(dcim.join("DSC_0002.NEF"), b"nef").unwrap();
+        std::fs::write(dcim.join("DSC_0001.JPG"), b"jpg").unwrap();
+        std::fs::write(dcim.join("._DSC_0001.JPG"), b"appledouble").unwrap();
+        std::fs::write(dcim.join("clip.mov"), b"mov").unwrap();
+
+        let report = scan_import_folder(root.to_string_lossy().into_owned(), true).unwrap();
+        let names: Vec<_> = report.candidates.iter().map(|c| c.file_name.as_str()).collect();
+        assert_eq!(names, vec!["DSC_0001.JPG", "DSC_0002.NEF"]);
+        assert_eq!(report.candidates[0].format, PhotoFormatDto::Jpeg);
+        assert_eq!(report.candidates[1].format, PhotoFormatDto::Raw);
+        assert_eq!(report.candidates[0].relative_dir, "DCIM/100NIKON");
+        assert_eq!((report.raw_count, report.jpeg_count), (1, 1));
+        assert_eq!(report.skipped_unsupported, 1);
+
+        let flat = scan_import_folder(root.to_string_lossy().into_owned(), false).unwrap();
+        assert!(flat.candidates.is_empty());
+
+        let picked = classify_import_files(vec![
+            dcim.join("DSC_0002.NEF").to_string_lossy().into_owned(),
+            dcim.join("clip.mov").to_string_lossy().into_owned(),
+        ]);
+        assert_eq!(picked.candidates.len(), 1);
+        assert_eq!(picked.skipped_unsupported, 1);
+
+        assert_eq!(classify_photo_path("IMG_1.CR3".into()), Some(PhotoFormatDto::Raw));
+        assert_eq!(classify_photo_path("IMG_1.jpeg".into()), Some(PhotoFormatDto::Jpeg));
+        assert_eq!(classify_photo_path("IMG_1.HEIC".into()), None);
+        assert!(scan_import_folder(root.join("missing").to_string_lossy().into_owned(), true).is_err());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn controller_exposes_summary_and_presets() {

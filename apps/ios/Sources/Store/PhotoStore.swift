@@ -3,22 +3,40 @@ import Foundation
 /// Single app-level owner of the Rust `PhotoController` over UniFFI.
 ///
 /// FFI dispatch policy:
-/// - Fast metadata reads and interactive state mutations may run synchronously on the main actor.
-/// - Heavy I/O, RAW decoding, thumbnail generation, and exports run on `ffiQueue`.
+/// - Fast metadata reads and interactive state mutations (project list, rename, counts) may run
+///   synchronously on the main actor; `photo-core` holds its lock only for microseconds.
+/// - Heavy I/O (folder scans, package export/import, RAW/JPEG thumbnail generation) runs on
+///   `ffiQueue` or `thumbnailQueue` via `run(_:)` / `runThumbnail(_:)`.
+/// - Background photo imports run inside `photo-core`'s `ImportEngine`; see `ImportCoordinator`.
 final class PhotoStore {
     static let shared: PhotoStore = {
         let dataDir = PhotoStore.defaultDataDirectory()
         return PhotoStore(dataDirectory: dataDir)
     }()
 
+    /// Posted on the main queue whenever the project list or a project's catalog changed.
+    static let projectsDidChange = Notification.Name("PhotoStore.projectsDidChange")
+
     let dataDirectory: URL
     let ffiQueue = DispatchQueue(label: "org.photoeditor.ffi", qos: .userInitiated)
+    /// Concurrent, width-limited queue for thumbnail decoding so the grid never waits on exports.
+    let thumbnailQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "org.photoeditor.thumbnails"
+        queue.qualityOfService = .userInitiated
+        queue.maxConcurrentOperationCount = 3
+        return queue
+    }()
 
     private let controller: PhotoController?
     let initializationError: Error?
 
+    let bookmarks: BookmarkManager
+    private(set) lazy var imports = ImportCoordinator(store: self)
+
     init(dataDirectory: URL) {
         self.dataDirectory = dataDirectory
+        self.bookmarks = BookmarkManager(storeURL: dataDirectory.appendingPathComponent("import-locations.json"))
         do {
             try FileManager.default.createDirectory(
                 at: dataDirectory,
@@ -32,6 +50,57 @@ final class PhotoStore {
         }
     }
 
+    enum StoreError: LocalizedError {
+        case unavailable(Error?)
+
+        var errorDescription: String? {
+            switch self {
+            case .unavailable(let underlying):
+                return "The photo engine failed to start" + (underlying.map { ": \($0.localizedDescription)" } ?? ".")
+            }
+        }
+    }
+
+    func requireController() throws -> PhotoController {
+        guard let controller else { throw StoreError.unavailable(initializationError) }
+        return controller
+    }
+
+    // MARK: - Async dispatch
+
+    /// Runs heavy FFI work on the serial `ffiQueue`, resuming on the caller's actor.
+    func run<T>(_ work: @escaping (PhotoController) throws -> T) async throws -> T {
+        let controller = try requireController()
+        return try await withCheckedThrowingContinuation { continuation in
+            ffiQueue.async {
+                continuation.resume(with: Result { try work(controller) })
+            }
+        }
+    }
+
+    /// Runs thumbnail generation on the concurrent thumbnail queue. Returns the operation so
+    /// callers (reused cells) can cancel it before it starts.
+    @discardableResult
+    func runThumbnail<T>(_ work: @escaping (PhotoController) throws -> T, completion: @escaping (Result<T, Error>) -> Void) -> Operation? {
+        guard let controller else {
+            completion(.failure(StoreError.unavailable(initializationError)))
+            return nil
+        }
+        let operation = BlockOperation()
+        operation.addExecutionBlock { [unowned operation] in
+            guard !operation.isCancelled else { return }
+            let result = Result { try work(controller) }
+            DispatchQueue.main.async {
+                guard !operation.isCancelled else { return }
+                completion(result)
+            }
+        }
+        thumbnailQueue.addOperation(operation)
+        return operation
+    }
+
+    // MARK: - Workspace
+
     var coreVersion: String {
         photoCoreVersion()
     }
@@ -42,6 +111,124 @@ final class PhotoStore {
 
     func exportPresets() -> [ExportPresetDto] {
         (try? controller?.exportPresets()) ?? []
+    }
+
+    func flushPersistence() {
+        try? controller?.flushPersistence()
+    }
+
+    // MARK: - Projects
+
+    func listProjects() throws -> [ProjectSummaryDto] {
+        try requireController().listProjects()
+    }
+
+    func activeProject() -> ProjectSummaryDto? {
+        (try? controller?.activeProject()) ?? nil
+    }
+
+    func project(id: String) -> ProjectSummaryDto? {
+        (try? listProjects())?.first { $0.id == id }
+    }
+
+    @discardableResult
+    func createProject(name: String) throws -> ProjectSummaryDto {
+        let project = try requireController().createProject(name: name)
+        notifyProjectsChanged()
+        return project
+    }
+
+    @discardableResult
+    func openProject(id: String) throws -> ProjectSummaryDto {
+        try requireController().openProject(projectId: id)
+    }
+
+    @discardableResult
+    func renameProject(id: String, to name: String) throws -> ProjectSummaryDto {
+        let project = try requireController().renameProject(projectId: id, newName: name)
+        notifyProjectsChanged()
+        return project
+    }
+
+    func deleteProject(id: String) throws {
+        try requireController().deleteProject(projectId: id)
+        notifyProjectsChanged()
+    }
+
+    /// Packages a project as a portable `.photoproject.zip` (edits, layers, source photos and
+    /// assets) for AirDrop / Files sharing. Heavy zipping runs on `ffiQueue`.
+    func exportProjectPackage(id: String, name: String) async throws -> URL {
+        let shareDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Share", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: shareDir, withIntermediateDirectories: true)
+        let destination = shareDir.appendingPathComponent("\(Self.sanitizedFileName(name)).photoproject.zip")
+        let options = PackageExportOptionsDto(
+            format: .zipArchive,
+            stagingMode: .copy,
+            includeWorkspacePresetOverrides: true,
+            allowMissingSources: true,
+            strictSourceIntegrity: false,
+            overwriteExisting: true,
+            compressMedia: false
+        )
+        let report = try await run { try $0.exportProjectPackage(projectId: id, destinationPath: destination.path, options: options) }
+        return URL(fileURLWithPath: report.packagePath)
+    }
+
+    /// Imports a `.photoproject` folder or `.photoproject.zip` archive picked from Files/AirDrop.
+    /// The caller must hold security-scoped access to `url` for the duration of the call.
+    func importProjectPackage(at url: URL) async throws -> ProjectSummaryDto {
+        let options = PackageImportOptionsDto(
+            integrityPolicy: .allowIncomplete,
+            conflictPolicy: .createCopy,
+            importExportPresetsToWorkspace: false,
+            openAfterImport: true
+        )
+        let report = try await run { try $0.importProjectPackage(packagePath: url.path, options: options) }
+        notifyProjectsChanged()
+        return report.project
+    }
+
+    // MARK: - Catalog
+
+    func listPhotos(filter: PhotoFilterDto = .all) throws -> [PhotoItemDto] {
+        try requireController().listPhotos(filter: filter)
+    }
+
+    func catalogCounts() -> CatalogCountsDto? {
+        try? controller?.catalogCounts()
+    }
+
+    // MARK: - Import source discovery (read-only; caller holds security-scoped access)
+
+    func scanImportFolder(_ url: URL, recursive: Bool = true) async throws -> ImportScanReportDto {
+        let path = url.path
+        return try await run { _ in try PhotoEditor.scanImportFolder(folderPath: path, recursive: recursive) }
+    }
+
+    func classifyImportFiles(_ urls: [URL]) async throws -> ImportScanReportDto {
+        let paths = urls.map(\.path)
+        return try await run { _ in PhotoEditor.classifyImportFiles(paths: paths) }
+    }
+
+    // MARK: - Helpers
+
+    func notifyProjectsChanged() {
+        if Thread.isMainThread {
+            NotificationCenter.default.post(name: Self.projectsDidChange, object: self)
+        } else {
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: Self.projectsDidChange, object: self)
+            }
+        }
+    }
+
+    static func sanitizedFileName(_ name: String) -> String {
+        let invalid = CharacterSet(charactersIn: "/\\:?%*|\"<>").union(.newlines).union(.controlCharacters)
+        let cleaned = name.components(separatedBy: invalid).joined(separator: "-")
+            .trimmingCharacters(in: .whitespaces)
+        return cleaned.isEmpty ? "Project" : String(cleaned.prefix(120))
     }
 
     private static func defaultDataDirectory() -> URL {

@@ -259,3 +259,73 @@ fn tab_view_state_sanitizes_invalid_floats_and_revisions_stay_monotonic() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn copy_import_dedupes_by_content_so_reimporting_a_card_never_duplicates() {
+    let root = temp_dir("photo-m1-copy-dedupe");
+    let data_dir = root.join("data");
+    let card = root.join("card/DCIM/100CANON");
+    std::fs::create_dir_all(&card).unwrap();
+    let a = card.join("IMG_0001.JPG");
+    let b = card.join("IMG_0002.JPG");
+    std::fs::write(&a, minimal_jpeg(1)).unwrap();
+    std::fs::write(&b, minimal_jpeg(2)).unwrap();
+    // Same bytes under a different name/path (e.g. a second card slot backup).
+    let a_backup = root.join("card/DCIM/100CANON_B/IMG_0001.JPG");
+    std::fs::create_dir_all(a_backup.parent().unwrap()).unwrap();
+    std::fs::write(&a_backup, minimal_jpeg(1)).unwrap();
+
+    let mut ctrl = AppController::new(&data_dir).unwrap();
+    ctrl.create_project("Card").unwrap();
+
+    // Within one batch the duplicate frame is skipped before copying.
+    let first = ctrl
+        .import_photos(
+            &[a.clone(), b.clone(), a_backup.clone()],
+            ImportMode::CopyToProject,
+        )
+        .unwrap();
+    assert_eq!(first.imported.len(), 2);
+    assert_eq!(
+        first.skipped_duplicates,
+        vec![a_backup.to_string_lossy().into_owned()]
+    );
+
+    // Re-inserting the card and importing again copies nothing new.
+    let second = ctrl
+        .import_photos(&[a.clone(), b.clone()], ImportMode::CopyToProject)
+        .unwrap();
+    assert!(second.imported.is_empty());
+    assert_eq!(second.skipped_duplicates.len(), 2);
+    assert_eq!(ctrl.list_photos(PhotoFilter::All).len(), 2);
+
+    // Only the two managed copies exist in the project's sources folder.
+    let source_dir = PathBuf::from(&first.imported[0].source_path)
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    assert_eq!(std::fs::read_dir(&source_dir).unwrap().count(), 2);
+    // Originals untouched.
+    assert_eq!(std::fs::read(&a).unwrap(), minimal_jpeg(1));
+
+    // Concurrent background jobs of the same card: commit-time guard keeps one copy each.
+    let c = root.join("card/IMG_0003.JPG");
+    std::fs::write(&c, minimal_jpeg(3)).unwrap();
+    let j1 = ctrl
+        .start_import_photos(std::slice::from_ref(&c), ImportMode::CopyToProject)
+        .unwrap();
+    let j2 = ctrl
+        .start_import_photos(std::slice::from_ref(&c), ImportMode::CopyToProject)
+        .unwrap();
+    for job in [j1, j2] {
+        let _ = ctrl
+            .import_engine()
+            .wait_for_job(job, std::time::Duration::from_secs(10));
+    }
+    let added = ctrl.commit_import_job(j1).unwrap() + ctrl.commit_import_job(j2).unwrap();
+    assert_eq!(added, 1);
+    assert_eq!(ctrl.list_photos(PhotoFilter::All).len(), 3);
+    assert_eq!(std::fs::read_dir(&source_dir).unwrap().count(), 3);
+
+    let _ = std::fs::remove_dir_all(&root);
+}

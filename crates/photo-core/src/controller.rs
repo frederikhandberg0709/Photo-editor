@@ -540,6 +540,11 @@ impl AppController {
             .iter()
             .map(|p| p.source_path.clone())
             .collect();
+        let existing_content_hashes: HashSet<String> = manifest
+            .photos
+            .iter()
+            .map(|p| p.content_hash.clone())
+            .collect();
         let imported_unix_secs = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs() as i64)
@@ -548,6 +553,7 @@ impl AppController {
             project_id: manifest.id.clone(),
             store: self.store.clone(),
             existing_source_paths,
+            existing_content_hashes,
             imported_unix_secs,
         })
     }
@@ -584,6 +590,11 @@ impl AppController {
                     .collect();
                 let existing_ids: HashSet<String> =
                     manifest.photos.iter().map(|p| p.id.clone()).collect();
+                let mut existing_hashes: HashSet<String> = manifest
+                    .photos
+                    .iter()
+                    .map(|p| p.content_hash.clone())
+                    .collect();
 
                 let mut added = 0u32;
                 for item in items {
@@ -591,6 +602,9 @@ impl AppController {
                         continue;
                     }
                     if !item.is_managed_copy && existing_paths.contains(&item.source_path) {
+                        continue;
+                    }
+                    if is_duplicate_managed_copy(item, &mut existing_hashes) {
                         continue;
                     }
                     let idx = manifest.photos.len();
@@ -626,10 +640,16 @@ impl AppController {
             .map(|p| p.source_path.clone())
             .collect();
         let existing_ids: HashSet<String> = manifest.photos.iter().map(|p| p.id.clone()).collect();
+        let mut existing_hashes: HashSet<String> = manifest
+            .photos
+            .iter()
+            .map(|p| p.content_hash.clone())
+            .collect();
         let mut added = 0u32;
         for item in items {
             if existing_ids.contains(&item.id)
                 || (!item.is_managed_copy && existing_paths.contains(&item.source_path))
+                || is_duplicate_managed_copy(item, &mut existing_hashes)
             {
                 continue;
             }
@@ -2612,6 +2632,16 @@ pub fn default_newsroom_presets() -> Vec<ExportPreset> {
         builtin("fast-field", "Fast Field (1600px / Q80)", 1600, 80),
         builtin("full-res", "Full Resolution (Q92)", 0, 92),
     ]
+}
+
+/// Guards against two concurrent copy-imports of the same card committing the same frame twice.
+/// A rejected managed copy is an orphan inside the project's `sources/` folder, so it is removed.
+fn is_duplicate_managed_copy(item: &PhotoItem, existing_hashes: &mut HashSet<String>) -> bool {
+    if !item.is_managed_copy || existing_hashes.insert(item.content_hash.clone()) {
+        return false;
+    }
+    let _ = std::fs::remove_file(&item.source_path);
+    true
 }
 
 #[cfg(test)]

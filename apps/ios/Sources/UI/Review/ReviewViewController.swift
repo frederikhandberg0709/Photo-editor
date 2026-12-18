@@ -21,6 +21,8 @@ final class ReviewViewController: UIViewController {
     private var photos: [String: PhotoItemDto] = [:]
     private var orderedIds: [String] = []
     private var filter: ReviewFilter = .all
+    /// Where each filter was scrolled when the user left it, restored on coming back.
+    private var filterPositions: [ReviewFilter: (id: String, offset: CGFloat)] = [:]
     private let filterBar = ReviewFilterBar()
     private let statusCapsule = StatusCapsuleView()
     private var emptyState: UIView?
@@ -678,20 +680,26 @@ final class ReviewViewController: UIViewController {
 
     private func setFilter(_ newFilter: ReviewFilter) {
         guard newFilter != filter else { return }
+        // A tab tap can arrive while the pinch is settling, when reloads are deferred.
+        finishGridSettle()
         defer { updateContentPopGesture() }
         let anchor = positionAnchor()
+        if let anchor { filterPositions[filter] = anchor }
         // Every filter is a subset of All in catalog order; map through All (plus pending imports)
         // so switching between two subsets (Selects ↔ Completed) still lands near the same moment.
         let fullOrder = filter == .all ? orderedIds : ((try? store.listPhotos(filter: .all)) ?? []).map(\.id)
         filter = newFilter
         filterBar.filter = newFilter
 
-        // Keep the same moment in the shoot on screen: the anchor itself, or the nearest photo
-        // that survives the filter.
+        // Coming back to a filter restores where it was left. A first visit (or one whose saved
+        // photo has left the filter) keeps the same moment in the shoot on screen: the anchor
+        // itself, or the nearest photo that survives the filter.
         var mapped: (id: String, offset: CGFloat)?
-        if let anchor {
-            let newList = (try? store.listPhotos(filter: newFilter.dto)) ?? []
-            let newIds = Set(newList.map(\.id))
+        let newIds = Set(((try? store.listPhotos(filter: newFilter.dto)) ?? []).map(\.id))
+        if let saved = filterPositions[newFilter],
+           newIds.contains(saved.id) || (newFilter == .all && pendingPhotoIds.contains(saved.id)) {
+            mapped = saved
+        } else if let anchor {
             if newFilter == .all || newIds.contains(anchor.id) {
                 mapped = anchor
             } else if let start = fullOrder.firstIndex(of: anchor.id) {

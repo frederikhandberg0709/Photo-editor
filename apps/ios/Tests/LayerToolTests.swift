@@ -563,13 +563,43 @@ final class LayerToolTests: XCTestCase {
         workspace.hideToolSheet(animated: false)
     }
 
+    func testBrushSliderPreviewsActualDiameterWithoutPainting() throws {
+        let (store, photo, workspace, window) = try makeWorkspace(width: 402, height: 874, compact: true)
+        defer { window.isHidden = true }
+        workspace.selectBlur(.brush(points: [], diameter: 1))
+        workspace.view.layoutIfNeeded()
+        let slider = workspace.brushSizeSlider
+        let preview = workspace.brushPreview
+        XCTAssertEqual(workspace.selectionButton.menu?.children.count, 4)
+        XCTAssertEqual(slider.value, 32)
+        XCTAssertTrue(preview.isHidden)
+        slider.sendActions(for: .touchDown)
+        XCTAssertFalse(preview.isHidden)
+        slider.value = 47.8
+        slider.sendActions(for: .valueChanged)
+        XCTAssertEqual(preview.bounds.size, CGSize(width: 48, height: 48))
+        XCTAssertEqual(preview.layer.cornerRadius, 24)
+        let frame = workspace.canvas.imageFrame
+        assertPoint(preview.center, CGPoint(x: frame.midX, y: frame.midY))
+        XCTAssertFalse(preview.isUserInteractionEnabled)
+        slider.sendActions(for: .touchUpOutside)
+        XCTAssertTrue(preview.isHidden)
+        XCTAssertTrue(try store.editGraph(photoId: photo.id).overlays.isEmpty)
+        workspace.selectBlur(.circle)
+        workspace.selectBlur(.brush(points: [], diameter: 1))
+        XCTAssertEqual(slider.value, 48)
+        slider.sendActions(for: .touchDown)
+        workspace.setDrawBlurArmed(false)
+        XCTAssertTrue(preview.isHidden)
+    }
+
     func testBrushStrokeAndTwoFingerHandoff() throws {
         let (store, photo, workspace, window) = try makeWorkspace(width: 402, height: 874, compact: true)
         defer { window.isHidden = true }
         workspace.selectBlur(.brush(points: [], diameter: 1))
         let tool = try XCTUnwrap(workspace.layerTool)
         XCTAssertNil(workspace.presentedViewController)
-        XCTAssertEqual(workspace.selectionButton.configuration?.title, "Brush · 32 pt")
+        XCTAssertEqual(workspace.selectionButton.configuration?.title, "Brush")
         let frame = workspace.canvas.imageFrame
         let a = CGPoint(x: frame.midX - 60, y: frame.midY - 40)
         let b = CGPoint(x: frame.midX + 60, y: a.y)

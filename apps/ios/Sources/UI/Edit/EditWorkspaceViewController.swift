@@ -81,6 +81,10 @@ final class EditWorkspaceViewController: UIViewController {
     private let topBar = UIView()
     private(set) var isSelectingBlur = false
     private let selectionBar = UIStackView()
+    private let brushBar = Glass.makeSurface(cornerRadius: 26)
+    let brushSizeSlider = UISlider()
+    private let brushReadout = UILabel()
+    let brushPreview = UIView()
     private let selectionUndo = Glass.makeButton(title: nil, systemImage: "arrow.uturn.backward")
     let selectionButton = Glass.makeButton(title: "Select", systemImage: "rectangle.dashed")
     private let selectionDone = Glass.makeButton(title: "Done", systemImage: nil, prominent: true)
@@ -257,6 +261,7 @@ final class EditWorkspaceViewController: UIViewController {
         canvas.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         canvas.onViewportChange = { [weak self] in
             self?.updateZoomChip()
+            self?.positionBrushPreview()
             self?.layerTool?.render()
             self?.detectionTool?.render()
         }
@@ -313,6 +318,7 @@ final class EditWorkspaceViewController: UIViewController {
         selectionBar.spacing = AppTheme.Spacing.s
         [selectionUndo, selectionButton, selectionDone].forEach { selectionBar.addArrangedSubview($0) }
         view.addSubview(selectionBar)
+        configureBrushSize()
         let actions = UIStackView(arrangedSubviews: [undoButton, redoButton, flagButton, beforeButton, selectBlurButton, detectButton, inspectorButton])
         actions.axis = .horizontal
         actions.spacing = 0
@@ -533,6 +539,9 @@ final class EditWorkspaceViewController: UIViewController {
         let bottomChromeTop = isFilmstripCollapsed ? filmstripExpandButton.frame.minY : filmstrip.frame.minY
         let bottom = max(view.safeAreaInsets.bottom, view.bounds.height - bottomChromeTop + AppTheme.Spacing.s)
         var bottomInset = isSelectingBlur ? view.safeAreaInsets.bottom : bottom
+        if !brushBar.isHidden {
+            bottomInset = max(bottomInset, view.bounds.height - brushBar.frame.minY + AppTheme.Spacing.s)
+        }
         var left = AppTheme.Spacing.s + view.safeAreaInsets.left
         var right = AppTheme.Spacing.s + view.safeAreaInsets.right
         if !isCompact, isInspectorVisible, !isSelectingBlur {
@@ -563,6 +572,7 @@ final class EditWorkspaceViewController: UIViewController {
             }
         }
         canvas.fitInsets = UIEdgeInsets(top: top, left: left, bottom: bottomInset, right: right)
+        positionBrushPreview()
         updateCropFitArea()
     }
 
@@ -1794,23 +1804,92 @@ extension EditWorkspaceViewController {
         }
     }
 
+    private func configureBrushSize() {
+        brushPreview.isUserInteractionEnabled = false
+        brushPreview.isHidden = true
+        brushPreview.backgroundColor = UIColor.white.withAlphaComponent(0.16)
+        brushPreview.layer.borderColor = UIColor.white.cgColor
+        brushPreview.layer.borderWidth = 1.5
+        brushPreview.layer.shadowColor = UIColor.black.cgColor
+        brushPreview.layer.shadowOpacity = 0.9
+        brushPreview.layer.shadowRadius = 2
+        brushPreview.layer.shadowOffset = .zero
+        view.insertSubview(brushPreview, aboveSubview: layerOverlay)
+
+        brushBar.isHidden = true
+        brushBar.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(brushBar)
+        let title = UILabel()
+        title.text = "Size"
+        title.font = AppTheme.Font.control
+        title.textColor = AppTheme.textPrimary
+        brushReadout.font = .monospacedDigitSystemFont(ofSize: 14, weight: .medium)
+        brushReadout.textColor = AppTheme.textPrimary
+        brushReadout.textAlignment = .right
+        brushReadout.isAccessibilityElement = false
+        brushSizeSlider.minimumValue = 4
+        brushSizeSlider.maximumValue = 100
+        brushSizeSlider.accessibilityLabel = "Brush size"
+        brushSizeSlider.addAction(UIAction { [weak self] _ in
+            self?.brushPreview.isHidden = false
+            self?.positionBrushPreview()
+        }, for: .touchDown)
+        brushSizeSlider.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            LayerToolController.brushWidth = CGFloat(self.brushSizeSlider.value.rounded())
+            self.updateBrushReadout()
+            self.positionBrushPreview()
+        }, for: .valueChanged)
+        brushSizeSlider.addAction(UIAction { [weak self] _ in
+            self?.brushPreview.isHidden = true
+        }, for: [.touchUpInside, .touchUpOutside, .touchCancel])
+
+        let row = UIStackView(arrangedSubviews: [title, brushSizeSlider, brushReadout])
+        row.translatesAutoresizingMaskIntoConstraints = false
+        row.spacing = AppTheme.Spacing.m
+        brushBar.contentView.addSubview(row)
+        let safe = view.safeAreaLayoutGuide
+        let width = brushBar.widthAnchor.constraint(equalToConstant: 380)
+        width.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            brushBar.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            brushBar.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
+            brushBar.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -AppTheme.Spacing.s),
+            brushBar.heightAnchor.constraint(equalToConstant: 52),
+            width,
+            row.leadingAnchor.constraint(equalTo: brushBar.contentView.leadingAnchor, constant: AppTheme.Spacing.l),
+            row.trailingAnchor.constraint(equalTo: brushBar.contentView.trailingAnchor, constant: -AppTheme.Spacing.l),
+            row.topAnchor.constraint(equalTo: brushBar.contentView.topAnchor),
+            row.bottomAnchor.constraint(equalTo: brushBar.contentView.bottomAnchor),
+            brushReadout.widthAnchor.constraint(equalToConstant: 54),
+        ])
+    }
+
+    private func updateBrushReadout() {
+        let width = Int(LayerToolController.brushWidth)
+        brushReadout.text = "\(width) pt"
+        brushSizeSlider.accessibilityValue = "\(width) points"
+    }
+
+    private func positionBrushPreview() {
+        guard !brushPreview.isHidden else { return }
+        let visible = canvas.imageFrame.intersection(canvas.bounds.inset(by: canvas.fitInsets))
+        guard !visible.isEmpty else { brushPreview.isHidden = true; return }
+        // Brush widths are measured in screen points, including when zoomed.
+        let diameter = min(LayerToolController.brushWidth, canvas.imageFrame.width, canvas.imageFrame.height)
+        brushPreview.bounds.size = CGSize(width: diameter, height: diameter)
+        brushPreview.center = canvas.convert(CGPoint(x: visible.midX, y: visible.midY), to: view)
+        brushPreview.layer.cornerRadius = diameter / 2
+    }
+
     private func selectionMenu() -> UIMenu {
         let options: [(String, String)] = [("Rectangle", "rectangle.dashed"), ("Circle", "circle.dashed"),
                                            ("Ellipse", "oval"), ("Brush", "paintbrush")]
-        var children: [UIMenuElement] = zip(LayerToolController.shapes, options).map { shape, option in
+        let children: [UIMenuElement] = zip(LayerToolController.shapes, options).map { shape, option in
             UIAction(title: option.0, image: UIImage(systemName: option.1),
                      state: isSelectingBlur && LayerToolController.defaultShape == shape ? .on : .off) { [weak self] _ in
                 self?.selectBlur(shape)
             }
-        }
-        if isSelectingBlur, LayerToolController.defaultShape.isBrush {
-            let sizes = [12, 24, 32, 48, 72, 100].map { width in
-                UIAction(title: "\(width) pt", state: LayerToolController.brushWidth == CGFloat(width) ? .on : .off) { [weak self] _ in
-                    LayerToolController.brushWidth = CGFloat(width)
-                    self?.refreshSelectionMenu()
-                }
-            }
-            children.append(UIMenu(title: "Brush Size", options: .displayInline, children: sizes))
         }
         return UIMenu(title: "Select to Blur", image: UIImage(systemName: "rectangle.dashed"), children: children)
     }
@@ -1819,12 +1898,17 @@ extension EditWorkspaceViewController {
         let menu = selectionMenu()
         let current = menu.children.compactMap { $0 as? UIAction }.first { $0.state == .on }
         var config = selectionButton.configuration
-        config?.title = LayerToolController.defaultShape.isBrush ? "Brush · \(Int(LayerToolController.brushWidth)) pt" : current?.title
+        config?.title = current?.title
         config?.image = current?.image
         config?.imagePadding = 6
         config?.indicator = .popup
         selectionButton.configuration = config
         selectionButton.menu = menu
+        brushBar.isHidden = !LayerToolController.defaultShape.isBrush
+        brushPreview.isHidden = true
+        brushSizeSlider.value = Float(LayerToolController.brushWidth)
+        updateBrushReadout()
+        updateFitInsets()
     }
 
     func selectBlur(_ shape: BlurShapeDto) {
@@ -1854,6 +1938,10 @@ extension EditWorkspaceViewController {
         }
         topBar.isHidden = armed
         selectionBar.isHidden = !armed
+        if !armed {
+            brushBar.isHidden = true
+            brushPreview.isHidden = true
+        }
         actionsSurface.isHidden = armed || isCompact
         filmstrip.isHidden = armed
         filmstripExpandButton.isHidden = armed

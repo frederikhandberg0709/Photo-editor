@@ -21,6 +21,9 @@ enum AppTheme {
     static let accentPrimary = UIColor.dynamic(dark: 0x0A84FF, light: 0x007AFF)
     static let flagSelect = UIColor.dynamic(dark: 0xFF9F0A, light: 0xE08600)
     static let destructive = UIColor.dynamic(dark: 0xFF453A, light: 0xD70015)
+    /// AI-detected face & license-plate outlines (unselected / selected).
+    static let aiDetected = UIColor.dynamic(dark: 0x30D158, light: 0x248A3D)
+    static let aiDetectedSelected = UIColor.dynamic(dark: 0x0A84FF, light: 0x007AFF)
 
     // MARK: Typography
 

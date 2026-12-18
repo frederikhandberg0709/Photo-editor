@@ -24,11 +24,16 @@ import UIKit
 ///   placed images directly on the canvas while pan/zoom keep working elsewhere. Every slider
 ///   drag, crop drag, straighten and layer manipulation is one `photo-core` gesture, i.e. one
 ///   undo step.
+/// - **Detect Faces & Plates** (`DetectionToolController`): on-device Apple Neural Engine
+///   detection with tappable canvas outlines, a floating Liquid Glass bar (All Faces / All
+///   Plates / Clear, live Border Radius & Blur Intensity preview, **Apply Blur (N)**) and one
+///   undo step per apply. The tab's `active_tool` is `ai_detect` while it is on.
 ///
 /// Keyboard: ⌘Z / ⇧⌘Z undo/redo, ⌘W close tab, ⌘1…9 tabs, ⌃⇥ / ⌃⇧⇥ next/previous tab,
 /// ←/→ previous/next photo, F flag, Z 100%, \ Before/After, ⌘I inspector, C crop,
-/// L layers, B draw blur, ⌘D duplicate layer, ⌫ delete layer, Return finish crop,
-/// Esc cancel drawing / deselect / leave crop / back.
+/// L layers, B draw blur, D detect faces & plates, ⌘D duplicate layer, ⌫ delete layer,
+/// Return finish crop / apply detected blur, Esc cancel drawing / deselect / clear detections /
+/// leave crop / leave detection / back.
 final class EditWorkspaceViewController: UIViewController {
     private enum SourceTier: Int, Comparable {
         case thumbnail, proxy, full
@@ -83,6 +88,7 @@ final class EditWorkspaceViewController: UIViewController {
     private let flagButton = EditChrome.iconButton(systemImage: "flag", accessibilityLabel: "Flag")
     private let beforeButton = EditChrome.iconButton(systemImage: "square.split.2x1", accessibilityLabel: "Before and After")
     private let inspectorButton = EditChrome.iconButton(systemImage: "sidebar.right", accessibilityLabel: "Inspector")
+    private let detectButton = EditChrome.iconButton(systemImage: "sparkles", accessibilityLabel: "Detect Faces and Plates")
     private let exportButton = Glass.makeButton(title: "Export", systemImage: "square.and.arrow.up", prominent: true)
     /// iPhone: Undo, Redo, Flag, Before/After, Info and Export in one native menu.
     private let moreButton = Glass.makeButton(title: nil, systemImage: "ellipsis")
@@ -103,6 +109,15 @@ final class EditWorkspaceViewController: UIViewController {
     let layerOverlay = LayerOverlayView()
     private(set) var layerTool: LayerToolController?
     private let imageImporter = PlacedImageImporter()
+    let detectionOverlay = DetectionOverlayView()
+    let detectionBar = DetectionBarView()
+    private(set) var detectionTool: DetectionToolController?
+    /// Detect Faces & Plates is on (follows the tab's `active_tool`).
+    private(set) var wantsDetection = false
+    /// The canvas area between the side chrome (the detection bar centres in it).
+    private let canvasAreaGuide = UILayoutGuide()
+    private var canvasAreaLeading: NSLayoutConstraint!
+    private var canvasAreaTrailing: NSLayoutConstraint!
     /// Photo whose Light & Color slider gesture is open.
     private var lightGesturePhotoId: String?
     private let statusCapsule = StatusCapsuleView()
@@ -200,6 +215,7 @@ final class EditWorkspaceViewController: UIViewController {
         if isMovingFromParent {
             exitCrop()
             exitLayers()
+            exitDetection()
         }
         navigationController?.setNavigationBarHidden(false, animated: animated)
         setInteractivePopEnabled(true)
@@ -236,6 +252,7 @@ final class EditWorkspaceViewController: UIViewController {
         canvas.onViewportChange = { [weak self] in
             self?.updateZoomChip()
             self?.layerTool?.render()
+            self?.detectionTool?.render()
         }
         canvas.onSingleTap = { [weak self] point in self?.canvasTapped(at: point) }
         canvas.onBeforePress = { [weak self] _ in self?.updateBeforeState() }
@@ -245,6 +262,10 @@ final class EditWorkspaceViewController: UIViewController {
         layerOverlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         layerOverlay.isHidden = true
         view.addSubview(layerOverlay)
+        detectionOverlay.frame = view.bounds
+        detectionOverlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        detectionOverlay.isHidden = true
+        view.addSubview(detectionOverlay)
         cropOverlay.frame = view.bounds
         cropOverlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         cropOverlay.isHidden = true
@@ -272,7 +293,8 @@ final class EditWorkspaceViewController: UIViewController {
         flagButton.addAction(UIAction { [weak self] _ in self?.toggleFlag() }, for: .primaryActionTriggered)
         beforeButton.addAction(UIAction { [weak self] _ in self?.toggleBefore() }, for: .primaryActionTriggered)
         inspectorButton.addAction(UIAction { [weak self] _ in self?.toggleInspector() }, for: .primaryActionTriggered)
-        let actions = UIStackView(arrangedSubviews: [undoButton, redoButton, flagButton, beforeButton, inspectorButton])
+        detectButton.addAction(UIAction { [weak self] _ in self?.toggleDetection() }, for: .primaryActionTriggered)
+        let actions = UIStackView(arrangedSubviews: [undoButton, redoButton, flagButton, beforeButton, detectButton, inspectorButton])
         actions.axis = .horizontal
         actions.spacing = 0
         actions.translatesAutoresizingMaskIntoConstraints = false
@@ -321,13 +343,17 @@ final class EditWorkspaceViewController: UIViewController {
         beforeBadge.isUserInteractionEnabled = false
 
         statusCapsule.translatesAutoresizingMaskIntoConstraints = false
+        wireDetectionBar()
 
         view.addLayoutGuide(bottomGuide)
+        view.addLayoutGuide(canvasAreaGuide)
         [backButton, tabStrip, tabPill, exportButton, moreButton, toolsButton].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             topBar.addSubview($0)
         }
-        [actionsSurface, toolPanel, filmstrip, filmstripExpandButton, zoomChip, beforeBadge, statusCapsule].forEach {
+        detectionBar.alpha = 0
+        detectionBar.isHidden = true
+        [actionsSurface, toolPanel, detectionBar, filmstrip, filmstripExpandButton, zoomChip, beforeBadge, statusCapsule].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview($0)
         }
@@ -337,6 +363,12 @@ final class EditWorkspaceViewController: UIViewController {
         bottomToExpandButton = bottomGuide.bottomAnchor.constraint(equalTo: filmstripExpandButton.topAnchor, constant: -AppTheme.Spacing.s)
         let filmstripWidth = filmstrip.widthAnchor.constraint(equalToConstant: 900)
         filmstripWidth.priority = .defaultHigh
+        canvasAreaLeading = canvasAreaGuide.leadingAnchor.constraint(equalTo: view.leadingAnchor)
+        canvasAreaTrailing = canvasAreaGuide.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        let detectionBarCentered = detectionBar.centerXAnchor.constraint(equalTo: canvasAreaGuide.centerXAnchor)
+        detectionBarCentered.priority = .defaultHigh
+        let detectionBarWidth = detectionBar.widthAnchor.constraint(equalToConstant: 420)
+        detectionBarWidth.priority = .defaultHigh - 1
 
         NSLayoutConstraint.activate([
             topBar.topAnchor.constraint(equalTo: safe.topAnchor, constant: AppTheme.Spacing.s),
@@ -379,6 +411,17 @@ final class EditWorkspaceViewController: UIViewController {
             filmstripExpandButton.heightAnchor.constraint(equalToConstant: AppTheme.minimumTouchTarget),
 
             bottomGuide.topAnchor.constraint(equalTo: topBar.bottomAnchor),
+            canvasAreaLeading,
+            canvasAreaTrailing,
+            canvasAreaGuide.topAnchor.constraint(equalTo: view.topAnchor),
+            canvasAreaGuide.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            detectionBar.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
+            detectionBarCentered,
+            detectionBar.leadingAnchor.constraint(greaterThanOrEqualTo: canvasAreaGuide.leadingAnchor, constant: AppTheme.Spacing.s),
+            detectionBar.trailingAnchor.constraint(lessThanOrEqualTo: canvasAreaGuide.trailingAnchor, constant: -AppTheme.Spacing.s),
+            detectionBar.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
+            detectionBar.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -AppTheme.Spacing.l),
+            detectionBarWidth,
 
             zoomLabel.leadingAnchor.constraint(equalTo: zoomChip.contentView.leadingAnchor, constant: 12),
             zoomLabel.trailingAnchor.constraint(equalTo: zoomChip.contentView.trailingAnchor, constant: -12),
@@ -479,6 +522,21 @@ final class EditWorkspaceViewController: UIViewController {
         }
         if isCompact, let toolSheetTop {
             bottomInset = max(bottomInset, view.bounds.height - toolSheetTop + AppTheme.Spacing.s)
+        }
+        // Only touch constraints that actually change: this runs inside layout passes.
+        if canvasAreaLeading.constant != left { canvasAreaLeading.constant = left }
+        if canvasAreaTrailing.constant != -right { canvasAreaTrailing.constant = -right }
+        if detectionTool != nil {
+            // Room for the bar with its selection controls, so selecting never moves the photo.
+            // Measured without changing the bar or forcing layout (this runs in layout passes).
+            let width = detectionBar.bounds.width > 0
+                ? detectionBar.bounds.width
+                : min(420, view.bounds.width - view.safeAreaInsets.left - view.safeAreaInsets.right - 2 * AppTheme.Spacing.l)
+            let barBottom = bottomGuide.layoutFrame.maxY
+            if width > 0, barBottom > 0 {
+                let barTop = barBottom - detectionBar.expandedHeight(width: width)
+                bottomInset = max(bottomInset, view.bounds.height - barTop + AppTheme.Spacing.s)
+            }
         }
         canvas.fitInsets = UIEdgeInsets(top: top, left: left, bottom: bottomInset, right: right)
         updateCropFitArea()
@@ -581,6 +639,10 @@ final class EditWorkspaceViewController: UIViewController {
         activeTabId = tabId
 
         // Each tab reopens on its own tool.
+        wantsDetection = tab.viewState.activeTool == .aiDetect
+        if wantsDetection, isCompact, toolSheet != nil {
+            hideToolSheet(animated: true)
+        }
         if panelPage != .info {
             let page = EditPanelPage(tool: tab.viewState.activeTool)
             panelPage = page
@@ -649,7 +711,9 @@ final class EditWorkspaceViewController: UIViewController {
     }
 
     private func makeContent(_ source: ActiveSource, photo: PhotoItemDto) -> CanvasContent? {
-        guard let graph else { return nil }
+        guard let base = graph else { return nil }
+        // Detect: the selection's blur previews live on the GPU until Apply.
+        let graph = detectionTool?.previewGraph(over: base) ?? base
         let image = CIImage(cgImage: source.image)
         let editImages = store.editImages
         let after = EditPreviewRenderer.render(source: image, graph: graph, mode: .after) { path in
@@ -816,6 +880,8 @@ final class EditWorkspaceViewController: UIViewController {
         inspectorButton.accessibilityTraits = isInspectorVisible ? [.button, .selected] : .button
         EditChrome.setIcon(toolsButton, systemImage: "slider.horizontal.3", color: toolSheet != nil ? AppTheme.accentPrimary : AppTheme.textPrimary)
         beforeButton.isEnabled = cropTool == nil
+        EditChrome.setIcon(detectButton, systemImage: "sparkles", color: wantsDetection ? AppTheme.accentPrimary : AppTheme.textPrimary)
+        detectButton.accessibilityTraits = wantsDetection ? [.button, .selected] : .button
     }
 
     private var activePhoto: PhotoItemDto? {
@@ -845,17 +911,19 @@ final class EditWorkspaceViewController: UIViewController {
         let showing = canvas.isShowingBefore
         beforeBadge.isHidden = !showing || isChromeHidden
         layerTool?.isEnabled = !showing && !isChromeHidden
-        zoomChip.isHidden = cropTool != nil
+        detectionTool?.isEnabled = !showing && !isChromeHidden
+        zoomChip.isHidden = cropTool != nil || detectionTool != nil
         EditChrome.setIcon(beforeButton, systemImage: canvas.showsBefore ? "square.split.2x1.fill" : "square.split.2x1", color: canvas.showsBefore ? AppTheme.accentPrimary : AppTheme.textPrimary)
         beforeButton.accessibilityValue = canvas.showsBefore ? "Showing Before" : "Showing After"
     }
 
     private func updateInspector() {
         let portrait = cropTool?.frameIsPortrait ?? cropFrameIsPortrait()
-        let selected = layerTool?.selectedLayerId ?? activeTabId.flatMap { tabItems[$0]?.viewState.selectedLayerId }
+        // While detecting, the layer tool is suspended: no layer controls.
+        let selected = wantsDetection ? nil : layerTool?.selectedLayerId ?? activeTabId.flatMap { tabItems[$0]?.viewState.selectedLayerId }
         let drawing = layerTool?.isDrawArmed ?? false
-        toolPanel.configure(photo: activePhoto, graph: graph, history: history, cropFrameIsPortrait: portrait, selectedLayerId: selected, isDrawArmed: drawing)
-        toolSheet?.panel.configure(photo: activePhoto, graph: graph, history: history, cropFrameIsPortrait: portrait, selectedLayerId: selected, isDrawArmed: drawing)
+        toolPanel.configure(photo: activePhoto, graph: graph, history: history, cropFrameIsPortrait: portrait, selectedLayerId: selected, isDrawArmed: drawing, isDetecting: wantsDetection)
+        toolSheet?.panel.configure(photo: activePhoto, graph: graph, history: history, cropFrameIsPortrait: portrait, selectedLayerId: selected, isDrawArmed: drawing, isDetecting: wantsDetection)
     }
 
     /// Orientation of the photo's current crop (what a newly picked fixed ratio follows).
@@ -872,10 +940,13 @@ final class EditWorkspaceViewController: UIViewController {
     private func setChromeHidden(_ hidden: Bool) {
         guard hidden != isChromeHidden else { return }
         isChromeHidden = hidden
-        let views: [UIView] = [topBar, actionsSurface, zoomChip, cropOverlay, layerOverlay]
+        let views: [UIView] = [topBar, actionsSurface, zoomChip, cropOverlay, layerOverlay, detectionOverlay]
         views.forEach { $0.isUserInteractionEnabled = !hidden }
+        detectionOverlay.isUserInteractionEnabled = false
+        detectionBar.isUserInteractionEnabled = !hidden
         UIView.animate(withDuration: 0.2) {
             views.forEach { $0.alpha = hidden ? 0 : 1 }
+            if self.detectionTool != nil { self.detectionBar.alpha = hidden ? 0 : 1 }
             self.setNeedsStatusBarAppearanceUpdate()
             self.setNeedsUpdateOfHomeIndicatorAutoHidden()
         }
@@ -1126,10 +1197,15 @@ final class EditWorkspaceViewController: UIViewController {
         let layers = UIAction(title: "Layers & Blur", image: UIImage(systemName: "square.3.layers.3d")) { [weak self] _ in
             self?.showToolSheet(page: .layers)
         }
+        let detect = UIAction(
+            title: "Detect Faces & Plates",
+            image: UIImage(systemName: "sparkles"),
+            state: wantsDetection ? .on : .off
+        ) { [weak self] _ in self?.toggleDetection() }
 
         return [
             UIMenu(options: .displayInline, preferredElementSize: .medium, children: [undo, redo]),
-            UIMenu(options: .displayInline, children: [light, crop, layers]),
+            UIMenu(options: .displayInline, children: [light, crop, layers, detect]),
             UIMenu(options: .displayInline, children: [flag, before, info]),
             UIMenu(options: .displayInline, children: [makeExportMenu(title: "Export", image: UIImage(systemName: "square.and.arrow.up"))]),
         ]
@@ -1170,7 +1246,8 @@ final class EditWorkspaceViewController: UIViewController {
             UIKeyCommand(title: "Zoom 100%", action: #selector(toggleFocusZoom), input: "z"),
             UIKeyCommand(title: "Before / After", action: #selector(keyBefore), input: "\\"),
             UIKeyCommand(title: "Crop & Straighten", action: #selector(keyCrop), input: "c"),
-            UIKeyCommand(title: "Finish Crop", action: #selector(keyFinishCrop), input: "\r"),
+            UIKeyCommand(title: detectionTool != nil ? "Apply Blur" : "Finish Crop", action: #selector(keyFinishCrop), input: "\r"),
+            UIKeyCommand(title: "Detect Faces & Plates", action: #selector(keyDetect), input: "d"),
             UIKeyCommand(title: "Layers", action: #selector(keyLayers), input: "l"),
             UIKeyCommand(title: "Draw Blur", action: #selector(keyDrawBlur), input: "b"),
             UIKeyCommand(title: "Duplicate Layer", action: #selector(keyDuplicateLayer), input: "d", modifierFlags: .command),
@@ -1197,6 +1274,8 @@ final class EditWorkspaceViewController: UIViewController {
     @objc private func keyBack() {
         if cropTool != nil {
             finishCrop()
+        } else if let detectionTool {
+            if detectionTool.selectedCount > 0 { detectionTool.clearSelection() } else { setDetecting(false) }
         } else if let layerTool, layerTool.isDrawArmed {
             layerTool.setDrawArmed(false)
         } else if let layerTool, layerTool.selectedLayerId != nil {
@@ -1227,8 +1306,14 @@ final class EditWorkspaceViewController: UIViewController {
     }
 
     @objc private func keyFinishCrop() {
-        if cropTool != nil { finishCrop() }
+        if cropTool != nil {
+            finishCrop()
+        } else if let detectionTool, detectionTool.selectedCount > 0 {
+            detectionTool.applyBlur()
+        }
     }
+
+    @objc private func keyDetect() { toggleDetection() }
     @objc private func keyPreviousPhoto() { filmstrip.neighbour(-1).map(openPhoto) }
     @objc private func keyNextPhoto() { filmstrip.neighbour(1).map(openPhoto) }
 
@@ -1293,7 +1378,10 @@ extension EditWorkspaceViewController {
 
         let layers = panel.layersPanel
         layers.thumbnailProvider = { [weak self] path in self?.store.editImages.placedAssetThumbnail(path: path) }
-        layers.onSelect = { [weak self] id in self?.layerTool?.select(id) }
+        layers.onSelect = { [weak self] id in
+            self?.setDetecting(false)
+            self?.layerTool?.select(id)
+        }
         layers.onToggleVisibility = { [weak self] id in self?.toggleLayerVisibility(id) }
         layers.onRename = { [weak self] id in self?.renameLayer(id) }
         layers.onDuplicate = { [weak self] id in self?.duplicateLayer(id) }
@@ -1306,6 +1394,7 @@ extension EditWorkspaceViewController {
         layers.onParameterEnd = { [weak self] in self?.layerTool?.endParameter() }
         layers.onParameterSet = { [weak self] parameter, value, label in self?.layerTool?.setParameter(parameter, value: value, label: label) }
         layers.onToggleAspectLock = { [weak self] in self?.layerTool?.toggleAspectLock() }
+        layers.onDetect = { [weak self] on in self?.setDetecting(on) }
     }
 
     // MARK: Pages
@@ -1325,6 +1414,8 @@ extension EditWorkspaceViewController {
 
     func selectPage(_ page: EditPanelPage) {
         finishLightGesture()
+        // Detection lives beside the Layers page; any other tool ends it.
+        if page != .layers { wantsDetection = false }
         panelPage = page
         toolPanel.show(page: page)
         if let toolSheet {
@@ -1332,7 +1423,8 @@ extension EditWorkspaceViewController {
             toolSheet.selectDetent(for: page, animated: true)
         }
         // The tab remembers its tool.
-        if let tool = page == .layers ? layersToolKind : page.tool, let tabId = activeTabId, let item = tabItems[tabId], item.viewState.activeTool != tool {
+        let pageTool: EditToolDto? = wantsDetection ? .aiDetect : (page == .layers ? layersToolKind : page.tool)
+        if let tool = pageTool, let tabId = activeTabId, let item = tabItems[tabId], item.viewState.activeTool != tool {
             var state = item.viewState
             state.activeTool = tool
             if let updated = try? store.updateTabViewState(id: tabId, viewState: state) {
@@ -1377,6 +1469,8 @@ extension EditWorkspaceViewController {
 
     func showToolSheet(page: EditPanelPage) {
         let page: EditPanelPage = page == .info ? .light : page
+        // iPhone: the detection bar and the tools sheet take turns.
+        if wantsDetection { setDetecting(false) }
         if let toolSheet {
             if toolSheet.panel.page != page { selectPage(page) }
             return
@@ -1444,6 +1538,7 @@ extension EditWorkspaceViewController {
 
     /// Crop & Straighten is on screen (iPad inspector or iPhone sheet showing it).
     private var wantsCrop: Bool {
+        if wantsDetection { return false }
         if isCompact { return toolSheet?.panel.page == .crop }
         return isInspectorVisible && toolPanel.page == .crop
     }
@@ -1452,6 +1547,7 @@ extension EditWorkspaceViewController {
     func updateToolMode() {
         updateCropMode()
         updateLayerMode()
+        updateDetectionMode()
     }
 
     private func updateCropMode() {
@@ -1577,6 +1673,7 @@ extension EditWorkspaceViewController {
 extension EditWorkspaceViewController {
     /// The Layers page is on screen (iPad inspector or iPhone sheet showing it).
     private var wantsLayers: Bool {
+        if wantsDetection { return false }
         if isCompact { return toolSheet?.panel.page == .layers }
         return isInspectorVisible && toolPanel.page == .layers
     }
@@ -1625,7 +1722,8 @@ extension EditWorkspaceViewController {
     /// none) showing, tapping a blur region or placed image selects it and opens Layers.
     private func canvasTapped(at point: CGPoint) {
         if let layerTool, layerTool.handleTap(at: point) { return }
-        if layerTool == nil, cropTool == nil, !isChromeHidden, !canvas.isShowingBefore, let graph {
+        if let detectionTool, detectionTool.handleTap(at: point) { return }
+        if layerTool == nil, cropTool == nil, detectionTool == nil, !isChromeHidden, !canvas.isShowingBefore, let graph {
             let frame = canvas.imageFrame
             if !frame.isNull, let layer = LayerToolController.visibleLayers(at: point, in: graph, space: LayerSpace(imageRect: frame)).first {
                 selectLayerFromCanvas(layer.id)
@@ -1667,6 +1765,7 @@ extension EditWorkspaceViewController {
 
     /// Arms (or disarms) drawing a new blur region, opening the Layers page if needed.
     func setDrawBlurArmed(_ armed: Bool) {
+        if armed { setDetecting(false) }
         if armed, layerTool == nil { openTool(.layers) }
         guard let layerTool else { return }
         layerTool.setDrawArmed(armed)
@@ -1769,6 +1868,7 @@ extension EditWorkspaceViewController {
 
     func placeImage(assetPath: String, name: String?) {
         guard activePhotoId != nil else { return }
+        setDetecting(false)
         if layerTool == nil { openTool(.layers) }
         let assetSize = store.editImages.placedAsset(path: assetPath)?.extent.size ?? .zero
         let canvasSize = canvas.content?.pixelSize ?? .zero
@@ -1791,5 +1891,128 @@ extension EditWorkspaceViewController {
         let work = DispatchWorkItem { [weak self] in self?.statusCapsule.apply(.hidden) }
         messageResetWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
+    }
+}
+
+// MARK: - Detect Faces & Plates (Apple Neural Engine)
+
+extension EditWorkspaceViewController {
+    func toggleDetection() {
+        setDetecting(!wantsDetection)
+    }
+
+    /// Turns Detect Faces & Plates on or off. On iPhone the tools sheet steps aside for the
+    /// detection bar; on iPad a visible inspector moves to Layers so new blur layers show up.
+    func setDetecting(_ on: Bool) {
+        guard on != wantsDetection else { return }
+        if on {
+            guard activePhotoId != nil else { return }
+            if isCompact, toolSheet != nil {
+                hideToolSheet(animated: true)
+            } else if !isCompact, isInspectorVisible, toolPanel.page != .layers, toolPanel.page != .info {
+                selectPage(.layers)
+            }
+            wantsDetection = true
+            persistActiveTool(.aiDetect)
+            UISelectionFeedbackGenerator().selectionChanged()
+        } else {
+            wantsDetection = false
+            let page = isCompact ? (toolSheet?.panel.page ?? .layers) : toolPanel.page
+            persistActiveTool(page == .layers ? layersToolKind : page.tool ?? .lightAndColor)
+        }
+        updateToolMode()
+        updateInspector()
+        updateActionButtons()
+    }
+
+    private func persistActiveTool(_ tool: EditToolDto) {
+        guard let tabId = activeTabId, let item = tabItems[tabId], item.viewState.activeTool != tool else { return }
+        var state = item.viewState
+        state.activeTool = tool
+        if let updated = try? store.updateTabViewState(id: tabId, viewState: state) {
+            tabItems[tabId] = updated
+        }
+    }
+
+    /// Enters, re-syncs or leaves detection to match `wantsDetection` and the active photo.
+    func updateDetectionMode() {
+        guard wantsDetection, cropTool == nil, let photoId = activePhotoId, let graph else {
+            exitDetection()
+            return
+        }
+        if let detectionTool {
+            detectionTool.sync(photoId: photoId, graph: graph)
+            return
+        }
+        canvas.showsBefore = false
+        let editImages = store.editImages
+        let tool = DetectionToolController(store: store, canvas: canvas, overlay: detectionOverlay, photoId: photoId, graph: graph) { id in
+            editImages.cachedProxy(photoId: id)
+        }
+        tool.onChange = { [weak self] in self?.updateDetectionBar(animated: true) }
+        tool.onPreviewChange = { [weak self] in self?.refreshCanvasContent() }
+        tool.onApplied = { [weak self] graph, _ in self?.applyToolGraph(graph, committed: true) }
+        tool.onError = { [weak self] error in self?.presentToolError(error) }
+        detectionTool = tool
+        detectionOverlay.alpha = isChromeHidden ? 0 : 1
+        updateDetectionBar(animated: false)
+        detectionBar.isHidden = false
+        detectionBar.isUserInteractionEnabled = !isChromeHidden
+        let show = { self.detectionBar.alpha = self.isChromeHidden ? 0 : 1 }
+        if UIAccessibility.isReduceMotionEnabled {
+            show()
+        } else {
+            detectionBar.transform = CGAffineTransform(translationX: 0, y: 12)
+            UIView.animate(withDuration: 0.22, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0) {
+                show()
+                self.detectionBar.transform = .identity
+            }
+        }
+        updateBeforeState()
+        updateFitInsets()
+        UIAccessibility.post(notification: .layoutChanged, argument: detectionBar)
+    }
+
+    /// Leaves detection: outlines and bar go, the canvas drops the blur preview. The selection
+    /// stays in `photo-core` for when detection is reopened on this photo.
+    func exitDetection() {
+        guard let detectionTool else { return }
+        detectionTool.finish()
+        self.detectionTool = nil
+        detectionBar.isUserInteractionEnabled = false
+        UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.18) {
+            self.detectionBar.alpha = 0
+        } completion: { _ in
+            if self.detectionTool == nil { self.detectionBar.isHidden = true }
+        }
+        refreshCanvasContent()
+        updateBeforeState()
+        updateFitInsets()
+    }
+
+    private func wireDetectionBar() {
+        detectionBar.onSelectAll = { [weak self] kind in self?.detectionTool?.selectAll(kind) }
+        detectionBar.onClear = { [weak self] in self?.detectionTool?.clearSelection() }
+        detectionBar.onBorderRadius = { [weak self] value in self?.detectionTool?.setBorderRadius(value) }
+        detectionBar.onIntensity = { [weak self] value in self?.detectionTool?.setIntensity(value) }
+        detectionBar.onApply = { [weak self] in self?.detectionTool?.applyBlur() }
+        detectionBar.onRescan = { [weak self] in self?.detectionTool?.detect(force: true) }
+        detectionBar.onDone = { [weak self] in self?.setDetecting(false) }
+    }
+
+    private func updateDetectionBar(animated: Bool) {
+        guard let detectionTool else { return }
+        var state = DetectionBarView.State()
+        switch detectionTool.phase {
+        case .detecting: state.isDetecting = true
+        case .ready: break
+        case .failed(let message): state.failure = message
+        }
+        state.faces = detectionTool.faceCount
+        state.plates = detectionTool.plateCount
+        state.selected = detectionTool.selectedCount
+        state.borderRadius = detectionTool.borderRadius
+        state.intensity = detectionTool.intensity
+        detectionBar.apply(state, animated: animated)
     }
 }

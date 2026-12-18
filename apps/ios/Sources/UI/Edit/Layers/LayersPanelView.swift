@@ -5,8 +5,9 @@ enum PlacedImageSource {
     case files, photos
 }
 
-/// The **Layers** page: **Draw Blur** / **Add Image**, the unified layer stack (topmost first,
-/// the fixed **Source Photo** at the bottom) and the selected layer's controls.
+/// The **Layers** page: **Draw Blur** / **Add Image**, **Detect Faces & Plates**, the unified
+/// layer stack (topmost first, the fixed **Source Photo** at the bottom) and the selected layer's
+/// controls.
 ///
 /// Rows: tap to select (synced with the canvas), the eye toggles visibility, long-press and
 /// drag to reorder, swipe for Duplicate / Delete, context menu for Rename / Duplicate /
@@ -32,6 +33,8 @@ final class LayersPanelView: UIView {
     var onMove: ((String, Int) -> Void)?
     var onDrawBlur: ((Bool) -> Void)?
     var onAddImage: ((PlacedImageSource) -> Void)?
+    /// Start (`true`) or finish AI detection of faces and license plates.
+    var onDetect: ((Bool) -> Void)?
     var onParameterBegin: ((LayerParameter) -> Void)?
     var onParameterChange: ((LayerParameter, Float) -> Void)?
     var onParameterEnd: (() -> Void)?
@@ -44,12 +47,14 @@ final class LayersPanelView: UIView {
     private(set) var rows: [Row] = []
     private(set) var selectedId: String?
     private(set) var isDrawArmed = false
+    private(set) var isDetecting = false
 
     let tableView = UITableView(frame: .zero, style: .plain)
     let scrollView = UIScrollView()
     private var tableHeight: NSLayoutConstraint!
     private let drawButton = UIButton(configuration: .gray())
     private let addImageButton = UIButton(configuration: .gray())
+    let detectButton = UIButton(configuration: .gray())
     private let controls = UIStackView()
     private let controlsTitle = UILabel()
     private let duplicateButton = EditChrome.iconButton(systemImage: "plus.square.on.square", accessibilityLabel: "Duplicate Layer")
@@ -78,10 +83,19 @@ final class LayersPanelView: UIView {
                 self?.onAddImage?(.photos)
             },
         ])
-        let actions = UIStackView(arrangedSubviews: [drawButton, addImageButton])
-        actions.axis = .horizontal
+        let actionRow = UIStackView(arrangedSubviews: [drawButton, addImageButton])
+        actionRow.axis = .horizontal
+        actionRow.spacing = AppTheme.Spacing.s
+        actionRow.distribution = .fillEqually
+        configureActionButton(detectButton, title: "Detect Faces & Plates", systemImage: "sparkles")
+        detectButton.accessibilityHint = "Finds faces and license plates on device to blur"
+        detectButton.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.onDetect?(!self.isDetecting)
+        }, for: .primaryActionTriggered)
+        let actions = UIStackView(arrangedSubviews: [actionRow, detectButton])
+        actions.axis = .vertical
         actions.spacing = AppTheme.Spacing.s
-        actions.distribution = .fillEqually
         actions.translatesAutoresizingMaskIntoConstraints = false
 
         tableView.backgroundColor = .clear
@@ -99,7 +113,7 @@ final class LayersPanelView: UIView {
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.accessibilityLabel = "Layers"
 
-        emptyLabel.text = "Tap Draw Blur, then drag on the photo to hide a face or plate. Add Image places a logo."
+        emptyLabel.text = "Detect finds faces and plates to blur in one step. Draw Blur hides any region you drag over; Add Image places a logo."
         emptyLabel.font = AppTheme.Font.readout
         emptyLabel.textColor = AppTheme.textSecondary
         emptyLabel.numberOfLines = 0
@@ -130,7 +144,8 @@ final class LayersPanelView: UIView {
             column.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
             column.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor),
             column.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor),
-            actions.heightAnchor.constraint(greaterThanOrEqualToConstant: AppTheme.minimumTouchTarget),
+            actionRow.heightAnchor.constraint(greaterThanOrEqualToConstant: AppTheme.minimumTouchTarget),
+            detectButton.heightAnchor.constraint(greaterThanOrEqualToConstant: AppTheme.minimumTouchTarget),
             tableHeight,
         ])
         updateControls()
@@ -209,7 +224,7 @@ final class LayersPanelView: UIView {
     // MARK: - State
 
     /// Shows `photo-core`'s stack (sliders mid-drag keep their own values).
-    func apply(graph: PhotoEditGraphDto?, selectedId: String?, isDrawArmed: Bool) {
+    func apply(graph: PhotoEditGraphDto?, selectedId: String?, isDrawArmed: Bool, isDetecting: Bool = false) {
         let layers = graph?.layers ?? []
         let newRows: [Row] = layers.reversed().map { layer in
             switch layer.kind {
@@ -235,6 +250,7 @@ final class LayersPanelView: UIView {
         }
         emptyLabel.isHidden = rows.count > 1
         setDrawArmed(isDrawArmed)
+        setDetecting(isDetecting)
         updateControls(layer: selectedId.flatMap { id in layers.first { $0.id == id } })
     }
 
@@ -246,6 +262,17 @@ final class LayersPanelView: UIView {
         config.title = armed ? "Drag on Photo" : "Draw Blur"
         drawButton.configuration = config
         drawButton.accessibilityValue = armed ? "On" : "Off"
+    }
+
+    private func setDetecting(_ detecting: Bool) {
+        isDetecting = detecting
+        guard var config = detectButton.configuration else { return }
+        config.baseBackgroundColor = detecting ? AppTheme.accentPrimary : nil
+        config.baseForegroundColor = detecting ? .white : AppTheme.textPrimary
+        config.title = detecting ? "Done Detecting" : "Detect Faces & Plates"
+        config.image = UIImage(systemName: detecting ? "checkmark" : "sparkles")
+        detectButton.configuration = config
+        detectButton.accessibilityValue = detecting ? "On" : "Off"
     }
 
     private func updateControls(layer: LayerDto? = nil) {

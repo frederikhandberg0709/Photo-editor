@@ -57,28 +57,27 @@ enum ReviewFilter: Int, CaseIterable {
     }
 }
 
-/// Native iOS 26 segmented control: **All Photos** | **Selects** | **Completed** with live counts. The system
-/// draws the track and the Liquid Glass thumb itself, so it isn't wrapped in a glass surface
-/// (that shows as a second background around the track) and keeps the system title colours.
+/// A native segmented control for the Review photo filters.
 final class ReviewFilterBar: UIView {
     static let height: CGFloat = 36
 
     var onChange: ((ReviewFilter) -> Void)?
 
     private let control = UISegmentedControl(items: ReviewFilter.allCases.map(\.title))
-    private let swipeThumb = UIView()
-    private var swipeOrigin: ReviewFilter?
+    private let backdrop = Glass.makeSurface(style: .clear, cornerRadius: ReviewFilterBar.height / 2)
     private var counts: ReviewFilter.Counts?
 
     var filter: ReviewFilter {
-        get { swipeOrigin ?? ReviewFilter(rawValue: control.selectedSegmentIndex) ?? .all }
+        get { ReviewFilter(rawValue: control.selectedSegmentIndex) ?? .all }
         set { control.selectedSegmentIndex = newValue.rawValue }
     }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        backdrop.isUserInteractionEnabled = false
+        addSubview(backdrop)
+
         control.selectedSegmentIndex = ReviewFilter.all.rawValue
-        // Three labels with counts: size segments to their titles so long counts don't truncate.
         control.apportionsSegmentWidthsByContent = false
         // Monospaced digits so the counts don't jiggle the segment widths as they change.
         let font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(
@@ -93,13 +92,6 @@ final class ReviewFilterBar: UIView {
         }, for: .valueChanged)
         control.translatesAutoresizingMaskIntoConstraints = false
         addSubview(control)
-        swipeThumb.isUserInteractionEnabled = false
-        swipeThumb.backgroundColor = UIColor { traits in
-            traits.userInterfaceStyle == .dark ? .white.withAlphaComponent(0.20) : .black.withAlphaComponent(0.10)
-        }
-        swipeThumb.layer.cornerCurve = .continuous
-        swipeThumb.isHidden = true
-        addSubview(swipeThumb)
 
         NSLayoutConstraint.activate([
             control.topAnchor.constraint(equalTo: topAnchor),
@@ -113,9 +105,9 @@ final class ReviewFilterBar: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    // Give UIKit and the interactive thumb the same content-aware segment boundaries.
     override func layoutSubviews() {
         super.layoutSubviews()
+        backdrop.frame = bounds
         guard bounds.width > 0 else { return }
         let attributes = control.titleTextAttributes(for: .normal)
         let widths = ReviewFilter.allCases.map {
@@ -127,45 +119,6 @@ final class ReviewFilterBar: UIView {
             if control.widthForSegment(at: index) != value {
                 control.setWidth(value, forSegmentAt: index)
             }
-        }
-    }
-
-    private func segmentFrame(_ filter: ReviewFilter) -> CGRect {
-        let index = filter.rawValue
-        let leading = (0..<index).reduce(CGFloat.zero) { $0 + control.widthForSegment(at: $1) }
-        let width = control.widthForSegment(at: index)
-        let x = effectiveUserInterfaceLayoutDirection == .rightToLeft ? bounds.width - leading - width : leading
-        return CGRect(x: x, y: 0, width: width, height: bounds.height).insetBy(dx: 2, dy: 2)
-    }
-
-    // UISegmentedControl has no fractional selection. Hand the highlight back to UIKit at rest.
-    func trackSwipe(to target: ReviewFilter, progress: CGFloat) {
-        if swipeOrigin == nil {
-            layoutIfNeeded()
-            swipeOrigin = filter
-            control.isUserInteractionEnabled = false
-            UIView.performWithoutAnimation {
-                control.selectedSegmentIndex = UISegmentedControl.noSegment
-                control.layoutIfNeeded()
-            }
-            swipeThumb.isHidden = false
-        }
-        let start = segmentFrame(filter)
-        let end = segmentFrame(target)
-        swipeThumb.layer.cornerRadius = start.height / 2
-        swipeThumb.frame = CGRect(x: start.minX + (end.minX - start.minX) * progress,
-                                  y: start.minY, width: start.width + (end.width - start.width) * progress,
-                                  height: start.height)
-    }
-
-    func finishSwipe(at selection: ReviewFilter) {
-        guard swipeOrigin != nil else { return }
-        swipeOrigin = nil
-        swipeThumb.isHidden = true
-        control.isUserInteractionEnabled = true
-        UIView.performWithoutAnimation {
-            filter = selection
-            control.layoutIfNeeded()
         }
     }
 

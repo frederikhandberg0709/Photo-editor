@@ -496,7 +496,6 @@ final class ReviewViewController: UIViewController, UIGestureRecognizerDelegate 
         guard let preview = filterPreview else { return }
         let direction: CGFloat = preview.filter.rawValue > filter.rawValue ? -1 : 1
         let distance = min(width, max(0, direction * x))
-        filterBar.trackSwipe(to: preview.filter, progress: distance / width)
         collectionView.transform = CGAffineTransform(translationX: direction * distance, y: 0)
         preview.grid.transform = CGAffineTransform(translationX: direction * (distance - width), y: 0)
     }
@@ -511,7 +510,6 @@ final class ReviewViewController: UIViewController, UIGestureRecognizerDelegate 
         let remaining = abs(end - collectionView.transform.tx)
         let duration = min(0.28, max(0.12, remaining / max(width * 3, abs(velocity))))
         let animator = UIViewPropertyAnimator(duration: duration, curve: .easeOut) {
-            self.filterBar.trackSwipe(to: preview.filter, progress: commit ? 1 : 0)
             self.collectionView.transform = CGAffineTransform(translationX: end, y: 0)
             preview.grid.transform = CGAffineTransform(translationX: end - direction * width, y: 0)
         }
@@ -519,7 +517,7 @@ final class ReviewViewController: UIViewController, UIGestureRecognizerDelegate 
         animator.addCompletion { [weak self] _ in
             guard let self else { return }
             self.filterAnimator = nil
-            self.resetFilterPan(selection: commit ? preview.filter : self.filter)
+            self.resetFilterPan()
             if commit {
                 UISelectionFeedbackGenerator().selectionChanged()
                 self.selectFilter(preview.filter)
@@ -532,8 +530,7 @@ final class ReviewViewController: UIViewController, UIGestureRecognizerDelegate 
         distance > 0 && distance + velocity * 0.18 >= width * 0.4
     }
 
-    private func resetFilterPan(selection: ReviewFilter? = nil) {
-        filterBar.finishSwipe(at: selection ?? filter)
+    private func resetFilterPan() {
         filterAnimator?.stopAnimation(true)
         filterAnimator = nil
         filterPreview?.grid.removeFromSuperview()

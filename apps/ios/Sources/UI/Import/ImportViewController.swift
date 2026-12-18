@@ -44,7 +44,6 @@ final class ImportViewController: UIViewController {
 
     // Import state
     private var activeJobId: UInt64?
-    private var isStagingPhotos = false
     private var messageResetWork: DispatchWorkItem?
 
     // Views
@@ -589,7 +588,7 @@ final class ImportViewController: UIViewController {
     // MARK: - Bottom bar & import
 
     private func updateBottomBar() {
-        let busy = activeJobId != nil || isStagingPhotos || statusCapsule.state != .hidden
+        let busy = activeJobId != nil || statusCapsule.state != .hidden
         let count = selectedPaths.count
         importButton.isHidden = busy || source == nil || orderedPaths.isEmpty
         importButton.isEnabled = count > 0
@@ -610,10 +609,9 @@ final class ImportViewController: UIViewController {
             access = urls.filter { selected.contains($0.path) }.map { store.bookmarks.beginAccess(to: $0) }
         }
         do {
-            let job = try store.imports.startImport(paths: paths, access: access)
-            activeJobId = job.id
-            deselectAll()
-            importJobsChanged()
+            try store.imports.startImport(paths: paths, access: access)
+            // Return to the project grid, where photos appear as they are copied.
+            closeImportScreen()
         } catch {
             access.forEach { $0.end() }
             presentError(error, title: "Couldn’t start import")
@@ -654,37 +652,14 @@ final class ImportViewController: UIViewController {
 
     private func importFromPhotos(_ results: [PHPickerResult]) {
         guard !results.isEmpty else { return }
-        isStagingPhotos = true
-        messageResetWork?.cancel()
-        statusCapsule.apply(.progress("Preparing \(results.count) from Photos…", fraction: 0, cancellable: false))
-        updateBottomBar()
-        let stager = PhotoLibraryStager()
-        Task { [weak self] in
-            let staged = await stager.stage(results) { done, total in
-                self?.statusCapsule.apply(.progress("Preparing \(done) of \(total) from Photos…", fraction: Float(done) / Float(max(total, 1)), cancellable: false))
-            }
-            guard let self else {
-                try? FileManager.default.removeItem(at: staged.stagingDirectory)
-                return
-            }
-            self.isStagingPhotos = false
-            guard !staged.files.isEmpty else {
-                try? FileManager.default.removeItem(at: staged.stagingDirectory)
-                self.statusCapsule.apply(.hidden)
-                self.showMessage("Couldn’t read the selected photos", isError: true)
-                return
-            }
-            do {
-                let job = try self.store.imports.startImport(paths: staged.files.map(\.path), cleanupURLs: [staged.stagingDirectory])
-                self.activeJobId = job.id
-                self.importJobsChanged()
-            } catch {
-                try? FileManager.default.removeItem(at: staged.stagingDirectory)
-                self.statusCapsule.apply(.hidden)
-                self.updateBottomBar()
-                self.presentError(error, title: "Couldn’t start import")
-            }
-        }
+        // Staging + import continue in the background; the project grid shows progress and photos.
+        store.imports.importFromPhotoLibrary(results, projectId: projectId)
+        closeImportScreen()
+    }
+
+    private func closeImportScreen() {
+        let presenter = navigationController?.presentingViewController ?? presentingViewController
+        presenter?.dismiss(animated: true)
     }
 }
 
@@ -747,7 +722,10 @@ extension ImportViewController: UICollectionViewDelegate {
 
 extension ImportViewController: PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-        picker.dismiss(animated: true)
+        guard !results.isEmpty else {
+            picker.dismiss(animated: true)
+            return
+        }
         importFromPhotos(results)
     }
 

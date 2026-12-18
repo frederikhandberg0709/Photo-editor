@@ -17,6 +17,7 @@ final class ProjectViewController: UIViewController {
     private var countsText = ""
     private var emptyState: UIView?
     private var messageResetWork: DispatchWorkItem?
+    private var pendingPhotoIds: [String] = []
 
     init(store: PhotoStore, project: ProjectSummaryDto) {
         self.store = store
@@ -55,6 +56,7 @@ final class ProjectViewController: UIViewController {
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.backgroundColor = .clear
         collectionView.alwaysBounceVertical = true
+        collectionView.delegate = self
         collectionView.register(PhotoThumbnailCell.self, forCellWithReuseIdentifier: PhotoThumbnailCell.reuseIdentifier)
         collectionView.register(
             FooterLabelView.self,
@@ -126,12 +128,17 @@ final class ProjectViewController: UIViewController {
             project = updated
             title = updated.name
         }
-        let list = (try? store.listPhotos()) ?? []
+        let catalog = (try? store.listPhotos()) ?? []
+        // Photos still being copied appear immediately; they are committed when the job finishes.
+        let catalogIds = Set(catalog.map(\.id))
+        let pending = store.imports.pendingPhotos(forProject: project.id).filter { !catalogIds.contains($0.id) }
+        pendingPhotoIds = pending.map(\.id)
+        let list = catalog + pending
         let previous = photos
         photos = Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0) })
 
         let counts = store.catalogCounts()
-        let total = counts?.total ?? UInt32(list.count)
+        let total = (counts?.total ?? UInt32(catalog.count)) + UInt32(pending.count)
         var text = "\(total.formatted()) \(total == 1 ? "photo" : "photos")"
         if let selects = counts?.selects, selects > 0 { text += "  ·  \(selects.formatted()) selects" }
         if let missing = counts?.missing, missing > 0 { text += "  ·  \(missing.formatted()) missing" }
@@ -177,12 +184,35 @@ final class ProjectViewController: UIViewController {
     }
 
     @objc private func importJobsChanged() {
+        let pendingIds = store.imports.pendingPhotos(forProject: project.id).map(\.id)
+        if pendingIds != pendingPhotoIds { reload() }
+
+        if let preparing = store.imports.preparing[project.id] {
+            messageResetWork?.cancel()
+            let fraction = Float(preparing.done) / Float(max(preparing.total, 1))
+            statusCapsule.apply(.progress("Preparing \(min(preparing.done + 1, preparing.total)) of \(preparing.total) from Photos…", fraction: fraction, cancellable: false))
+            return
+        }
         guard let job = store.imports.activeJob(forProject: project.id) else {
             if case .progress = statusCapsule.state { statusCapsule.apply(.hidden) }
             return
         }
         messageResetWork?.cancel()
         statusCapsule.apply(.progress(job.progressText, fraction: job.fraction, cancellable: true))
+    }
+
+    // MARK: - Viewer
+
+    private func presentViewer(at indexPath: IndexPath) {
+        let ids = dataSource.snapshot().itemIdentifiers
+        let list = ids.compactMap { photos[$0] }
+        guard let photoId = dataSource.itemIdentifier(for: indexPath),
+              let index = list.firstIndex(where: { $0.id == photoId })
+        else { return }
+        let placeholder = (collectionView.cellForItem(at: indexPath) as? PhotoThumbnailCell)?.imageView.image
+        let viewer = PhotoViewerViewController(store: store, photos: list, startIndex: index, placeholder: placeholder)
+        viewer.delegate = self
+        present(viewer, animated: true)
     }
 
     @objc private func importJobFinished(_ notification: Notification) {
@@ -198,17 +228,38 @@ final class ProjectViewController: UIViewController {
     }
 }
 
+extension ProjectViewController: UICollectionViewDelegate {
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        collectionView.deselectItem(at: indexPath, animated: false)
+        presentViewer(at: indexPath)
+    }
+}
+
+extension ProjectViewController: PhotoViewerDelegate {
+    func photoViewer(_ viewer: PhotoViewerViewController, sourceImageViewFor photoId: String) -> UIImageView? {
+        guard let indexPath = dataSource.indexPath(for: photoId) else { return nil }
+        // Keep the grid in step with paging so the photo shrinks back into a visible cell.
+        let visibleRect = collectionView.bounds.inset(by: collectionView.adjustedContentInset)
+        let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame ?? .zero
+        if !visibleRect.contains(frame) {
+            collectionView.scrollToItem(at: indexPath, at: .centeredVertically, animated: false)
+            collectionView.layoutIfNeeded()
+        }
+        guard let cell = collectionView.cellForItem(at: indexPath) as? PhotoThumbnailCell, cell.imageView.image != nil else { return nil }
+        return cell.imageView
+    }
+}
+
 /// Square photo thumbnail backed by `photo-core`'s cached thumbnail tier.
 final class PhotoThumbnailCell: UICollectionViewCell {
     static let reuseIdentifier = "PhotoThumbnailCell"
 
-    private let imageView = UIImageView()
+    let imageView = UIImageView()
     private let badge = FormatBadgeView()
     private let flagDot = UIView()
     private let missingIcon = UIImageView(image: UIImage(systemName: "exclamationmark.triangle.fill"))
     private var photoId: String?
-    private var thumbnailRequest: Operation?
-    private var imageRequest: Operation?
+    private var thumbnailRequest: RenditionRequest?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -250,7 +301,6 @@ final class PhotoThumbnailCell: UICollectionViewCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         thumbnailRequest?.cancel()
-        imageRequest?.cancel()
         imageView.image = nil
         photoId = nil
     }
@@ -267,11 +317,14 @@ final class PhotoThumbnailCell: UICollectionViewCell {
 
         let photoId = photo.id
         let pixelSize = max(bounds.width, 120) * (window?.screen.scale ?? UIScreen.main.scale)
-        thumbnailRequest = store.runThumbnail({ try $0.getOrGenerateRenditionInfo(photoId: photoId, tier: .thumbnail) }) { [weak self] result in
-            guard let self, self.photoId == photoId, case .success(let info) = result, let path = info.diskPath else { return }
-            self.imageRequest = ImageLoader.shared.load(url: URL(fileURLWithPath: path), maxPixelSize: pixelSize) { [weak self] image in
-                guard let self, self.photoId == photoId else { return }
-                self.imageView.image = image
+        thumbnailRequest?.cancel()
+        thumbnailRequest = RenditionLoader.load(photo, tier: .thumbnail, maxPixelSize: pixelSize, store: store) { [weak self] image in
+            guard let self, self.photoId == photoId, let image else { return }
+            let isFirst = self.imageView.image == nil
+            self.imageView.image = image
+            if isFirst {
+                self.imageView.alpha = 0
+                UIView.animate(withDuration: 0.15) { self.imageView.alpha = 1 }
             }
         }
     }

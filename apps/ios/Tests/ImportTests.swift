@@ -74,6 +74,10 @@ final class ImportTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(done.imported, 3, done.resultText)
             XCTAssertEqual(done.imported + done.failed + done.skippedUnsupported + done.skippedDuplicates, 4)
             XCTAssertNil(store.imports.activeJob(forProject: project.id))
+            // Each copied photo is reported as it lands so the grid can show it before commit.
+            XCTAssertEqual(done.importedPhotos.count, Int(done.imported))
+            XCTAssertTrue(done.importedPhotos.allSatisfy { FileManager.default.fileExists(atPath: $0.sourcePath) })
+            XCTAssertTrue(store.imports.pendingPhotos(forProject: project.id).isEmpty, "Finished jobs are no longer pending")
 
             let photos = try store.listPhotos()
             XCTAssertEqual(photos.count, Int(done.imported))

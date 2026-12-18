@@ -1,4 +1,5 @@
 import Foundation
+import PhotosUI
 
 /// Drives `photo-core`'s background `ImportEngine` for the iOS shell.
 ///
@@ -25,6 +26,9 @@ final class ImportCoordinator {
         var isFinished = false
         var wasCancelled = false
         var failures: [ImportFailureDto] = []
+        /// Photos copied so far (not yet committed to the catalog until the job finishes), so the
+        /// project grid can show them immediately.
+        var importedPhotos: [PhotoItemDto] = []
 
         var fraction: Float { total == 0 ? 1 : Float(processed) / Float(total) }
 
@@ -56,6 +60,9 @@ final class ImportCoordinator {
     /// All jobs started this session (finished ones are kept for result summaries). Main-thread only.
     private(set) var jobs: [UInt64: Job] = [:]
 
+    /// Photos-library exports being staged before their import job starts, keyed by project id.
+    private(set) var preparing: [String: (done: Int, total: Int)] = [:]
+
     init(store: PhotoStore) {
         self.store = store
     }
@@ -66,6 +73,42 @@ final class ImportCoordinator {
 
     func activeJob(forProject projectId: String) -> Job? {
         activeJobs.last { $0.projectId == projectId }
+    }
+
+    /// Photos copied by still-running jobs for `projectId`, in import order.
+    func pendingPhotos(forProject projectId: String) -> [PhotoItemDto] {
+        activeJobs.filter { $0.projectId == projectId }.flatMap(\.importedPhotos)
+    }
+
+    /// Stages Photos-library picks to temporary files, then copy-imports them into the active
+    /// project. Runs independently of the Import screen, which can close immediately.
+    func importFromPhotoLibrary(_ results: [PHPickerResult], projectId: String, stager: PhotoLibraryStager = PhotoLibraryStager()) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard !results.isEmpty else { return }
+        preparing[projectId] = (0, results.count)
+        NotificationCenter.default.post(name: Self.jobsDidChange, object: self)
+        Task { @MainActor [weak self] in
+            let staged = await stager.stage(results) { done, total in
+                self?.preparing[projectId] = (done, total)
+                NotificationCenter.default.post(name: Self.jobsDidChange, object: self)
+            }
+            guard let self else {
+                try? FileManager.default.removeItem(at: staged.stagingDirectory)
+                return
+            }
+            self.preparing[projectId] = nil
+            do {
+                guard !staged.files.isEmpty else { throw PhotoLibraryStager.StagingError.noImageRepresentation }
+                try self.startImport(paths: staged.files.map(\.path), cleanupURLs: [staged.stagingDirectory])
+            } catch {
+                try? FileManager.default.removeItem(at: staged.stagingDirectory)
+                var failed = Job(id: 0, projectId: projectId, total: UInt32(results.count))
+                failed.isFinished = true
+                failed.failed = UInt32(results.count)
+                NotificationCenter.default.post(name: Self.jobsDidChange, object: self)
+                NotificationCenter.default.post(name: Self.jobDidFinish, object: self, userInfo: [Self.jobUserInfoKey: failed])
+            }
+        }
     }
 
     /// Starts a background copy-import into the active project.
@@ -144,7 +187,9 @@ final class ImportCoordinator {
                 break
             case .photoProcessed(_, let outcome):
                 switch outcome {
-                case .imported: job.imported += 1
+                case .imported(let photo):
+                    job.imported += 1
+                    job.importedPhotos.append(photo)
                 case .skippedDuplicate: job.skippedDuplicates += 1
                 case .skippedUnsupported: job.skippedUnsupported += 1
                 case .failed(let path, let reason):

@@ -17,6 +17,8 @@ final class ReviewThumbnailCell: UICollectionViewCell {
     private var photoId: String?
     /// Edit generation the shown image was rendered for (`RenditionPipeline.editGeneration`).
     private var loadedEditGeneration: Int?
+    /// Pixel size of the request behind the current image; a bigger grid tile asks for more.
+    private var loadedPixelSize: CGFloat = 0
     private var ticket: RenditionTicket?
 
     /// Shows the selection check; set by the grid when it enters or leaves selection mode.
@@ -80,6 +82,17 @@ final class ReviewThumbnailCell: UICollectionViewCell {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    /// Below this tile width (the densest pinch levels) the format and flag badges would cover
+    /// the photo, so they're hidden, as in Photos.
+    static let compactTileWidth: CGFloat = 70
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let overlayAlpha: CGFloat = bounds.width < Self.compactTileWidth ? 0 : 1
+        badge.alpha = overlayAlpha
+        flagBadges.alpha = overlayAlpha
+    }
+
     override func prepareForReuse() {
         super.prepareForReuse()
         ticket?.cancel()
@@ -87,6 +100,7 @@ final class ReviewThumbnailCell: UICollectionViewCell {
         imageView.image = nil
         photoId = nil
         loadedEditGeneration = nil
+        loadedPixelSize = 0
     }
 
     func configure(with photo: PhotoItemDto, pipeline: RenditionPipeline, pixelSize: CGFloat) {
@@ -98,10 +112,11 @@ final class ReviewThumbnailCell: UICollectionViewCell {
         flagBadges.configure(flags)
         let parts = [photo.fileName, photo.format.badgeTitle] + flags.accessibilityParts + (photo.isMissing ? ["Missing"] : [])
         accessibilityLabel = parts.joined(separator: ", ")
-        // Reconfiguring (flag change) keeps the image that's already showing; committed edits
-        // re-render it (the old image stays up until the new one is ready).
+        // Reconfiguring (flag change) keeps the image that's already showing; committed edits and
+        // a bigger grid tile (pinch zoom) re-render it (the old image stays up until the new one
+        // is ready).
         let generation = pipeline.editGeneration(for: photo.id)
-        if isSamePhoto, imageView.image != nil, loadedEditGeneration == generation { return }
+        if isSamePhoto, imageView.image != nil, loadedEditGeneration == generation, pixelSize <= loadedPixelSize { return }
         guard !photo.isMissing else {
             imageView.image = nil
             return
@@ -109,6 +124,7 @@ final class ReviewThumbnailCell: UICollectionViewCell {
 
         let photoId = photo.id
         loadedEditGeneration = generation
+        loadedPixelSize = pixelSize
         ticket?.cancel()
         ticket = pipeline.requestEdited(photo, priority: .visible, maxPixelSize: pixelSize) { [weak self] image in
             guard let self, self.photoId == photoId, let image else { return }

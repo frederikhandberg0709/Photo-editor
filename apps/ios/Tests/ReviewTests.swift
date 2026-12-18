@@ -417,6 +417,29 @@ final class ReviewTests: XCTestCase {
         XCTAssertEqual(LoupeZoomMath.clampedOffset(CGPoint(x: 300, y: 200), contentSize: CGSize(width: 2000, height: 1500), viewport: viewport), CGPoint(x: 300, y: 200))
     }
 
+    func testGridZoomLevelsAndSnapping() {
+        let phone = ReviewGridZoom.columnLevels(forWidth: 402)
+        XCTAssertEqual(phone, [2, 3, 5, 7])
+        XCTAssertEqual(phone[ReviewGridZoom.defaultLevel], 3, "default matches the original phone grid")
+        let pad = ReviewGridZoom.columnLevels(forWidth: 1024)
+        XCTAssertEqual(pad[ReviewGridZoom.defaultLevel], 6, "default matches the original iPad grid")
+        XCTAssertEqual(pad, pad.sorted())
+        XCTAssertEqual(Set(pad).count, pad.count)
+
+        // Pinching 3 columns out to 2x → 1.5 columns: snaps to the sparsest level.
+        XCTAssertEqual(ReviewGridZoom.nearestLevel(toColumns: 1.5, levels: phone), 0)
+        // A small pinch stays put; halfway (on a log scale) between 3 and 5 moves on.
+        XCTAssertEqual(ReviewGridZoom.nearestLevel(toColumns: 3.4, levels: phone), 1)
+        XCTAssertEqual(ReviewGridZoom.nearestLevel(toColumns: 4.2, levels: phone), 2)
+        XCTAssertEqual(ReviewGridZoom.nearestLevel(toColumns: 40, levels: phone), 3)
+        XCTAssertEqual(ReviewGridZoom.clamp(9, levels: phone), 3)
+        XCTAssertEqual(ReviewGridZoom.clamp(-1, levels: phone), 0)
+
+        XCTAssertEqual(ReviewGridZoom.rubberBand(1.2, min: 0.5, max: 1.5), 1.2)
+        XCTAssertLessThan(ReviewGridZoom.rubberBand(3, min: 0.5, max: 1.5), 2)
+        XCTAssertGreaterThan(ReviewGridZoom.rubberBand(0.1, min: 0.5, max: 1.5), 0.3)
+    }
+
     func testThumbnailPixelSizesAreBucketed() {
         XCTAssertEqual(ReviewViewController.bucketedPixelSize(390), 448)
         XCTAssertEqual(ReviewViewController.bucketedPixelSize(10), 64)

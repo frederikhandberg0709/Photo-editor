@@ -31,12 +31,14 @@ pub enum PhotoFormat {
     Raw,
 }
 
-/// Review catalog filter mode (`All` photos vs flagged `Selects`).
+/// Review catalog filter mode: `All` photos, flagged `Selects`, or edit-`Completed` photos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum PhotoFilter {
     #[default]
     All,
     Selects,
+    /// Photos whose Completed workflow flag (editing finished) is set.
+    Completed,
 }
 
 /// Strategy used when importing source photos into a project.
@@ -488,6 +490,7 @@ pub struct ImportReport {
 pub struct CatalogCounts {
     pub total: u32,
     pub selects: u32,
+    pub completed: u32,
     pub missing: u32,
 }
 

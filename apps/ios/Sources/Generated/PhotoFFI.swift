@@ -3614,13 +3614,15 @@ public func FfiConverterTypeCaptureExifDto_lift(_ buf: RustBuffer) throws -> Cap
 public struct CatalogCountsDto: Equatable, Hashable {
     public var total: UInt32
     public var selects: UInt32
+    public var completed: UInt32
     public var missing: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(total: UInt32, selects: UInt32, missing: UInt32) {
+    public init(total: UInt32, selects: UInt32, completed: UInt32, missing: UInt32) {
         self.total = total
         self.selects = selects
+        self.completed = completed
         self.missing = missing
     }
 
@@ -3642,6 +3644,7 @@ public struct FfiConverterTypeCatalogCountsDto: FfiConverterRustBuffer {
             try CatalogCountsDto(
                 total: FfiConverterUInt32.read(from: &buf), 
                 selects: FfiConverterUInt32.read(from: &buf), 
+                completed: FfiConverterUInt32.read(from: &buf), 
                 missing: FfiConverterUInt32.read(from: &buf)
         )
     }
@@ -3649,6 +3652,7 @@ public struct FfiConverterTypeCatalogCountsDto: FfiConverterRustBuffer {
     public static func write(_ value: CatalogCountsDto, into buf: inout [UInt8]) {
         FfiConverterUInt32.write(value.total, into: &buf)
         FfiConverterUInt32.write(value.selects, into: &buf)
+        FfiConverterUInt32.write(value.completed, into: &buf)
         FfiConverterUInt32.write(value.missing, into: &buf)
     }
 }
@@ -9434,6 +9438,7 @@ public enum PhotoFilterDto: Equatable, Hashable {
     
     case all
     case selects
+    case completed
 
 
 
@@ -9459,6 +9464,8 @@ public struct FfiConverterTypePhotoFilterDto: FfiConverterRustBuffer {
         
         case 2: return .selects
         
+        case 3: return .completed
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -9473,6 +9480,10 @@ public struct FfiConverterTypePhotoFilterDto: FfiConverterRustBuffer {
         
         case .selects:
             writeInt(&buf, Int32(2))
+        
+        
+        case .completed:
+            writeInt(&buf, Int32(3))
         
         }
     }

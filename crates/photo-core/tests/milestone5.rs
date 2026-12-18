@@ -867,6 +867,15 @@ fn completed_flag_toggles_independently_and_persists() {
     ));
     assert!(!ctrl.toggle_edit_completed(&ids[1]).unwrap());
 
+    // The Completed filter and count follow the flag.
+    let completed: Vec<String> = ctrl
+        .list_photos(PhotoFilter::Completed)
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
+    assert_eq!(completed, vec![ids[0].clone()]);
+    assert_eq!(ctrl.catalog_counts().completed, 1);
+
     let project_id = ctrl.active_project_id().unwrap().to_string();
     drop(ctrl);
     let mut reopened = AppController::new(data_root.join("data")).unwrap();

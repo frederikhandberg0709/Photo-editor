@@ -6180,6 +6180,8 @@ data class CatalogCountsDto (
     , 
     var `selects`: kotlin.UInt
     , 
+    var `completed`: kotlin.UInt
+    , 
     var `missing`: kotlin.UInt
     
 ){
@@ -6200,18 +6202,21 @@ public object FfiConverterTypeCatalogCountsDto: FfiConverterRustBuffer<CatalogCo
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
         )
     }
 
     override fun allocationSize(value: CatalogCountsDto) = (
             FfiConverterUInt.allocationSize(value.`total`) +
             FfiConverterUInt.allocationSize(value.`selects`) +
+            FfiConverterUInt.allocationSize(value.`completed`) +
             FfiConverterUInt.allocationSize(value.`missing`)
     )
 
     override fun write(value: CatalogCountsDto, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`total`, buf)
             FfiConverterUInt.write(value.`selects`, buf)
+            FfiConverterUInt.write(value.`completed`, buf)
             FfiConverterUInt.write(value.`missing`, buf)
     }
 }
@@ -11558,7 +11563,8 @@ public object FfiConverterTypePhotoFfiError : FfiConverterRustBuffer<PhotoFfiExc
 enum class PhotoFilterDto {
     
     ALL,
-    SELECTS;
+    SELECTS,
+    COMPLETED;
 
     
 

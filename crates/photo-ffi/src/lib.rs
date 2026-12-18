@@ -237,6 +237,7 @@ impl From<PhotoFormat> for PhotoFormatDto {
 pub enum PhotoFilterDto {
     All,
     Selects,
+    Completed,
 }
 
 impl From<PhotoFilterDto> for PhotoFilter {
@@ -244,6 +245,7 @@ impl From<PhotoFilterDto> for PhotoFilter {
         match value {
             PhotoFilterDto::All => Self::All,
             PhotoFilterDto::Selects => Self::Selects,
+            PhotoFilterDto::Completed => Self::Completed,
         }
     }
 }
@@ -426,6 +428,7 @@ impl From<ImportReport> for ImportReportDto {
 pub struct CatalogCountsDto {
     pub total: u32,
     pub selects: u32,
+    pub completed: u32,
     pub missing: u32,
 }
 
@@ -434,6 +437,7 @@ impl From<CatalogCounts> for CatalogCountsDto {
         Self {
             total: value.total,
             selects: value.selects,
+            completed: value.completed,
             missing: value.missing,
         }
     }

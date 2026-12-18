@@ -722,7 +722,7 @@ impl AppController {
             .unwrap_or(&[])
     }
 
-    /// Queries photos in the active project filtered by `All` vs `Selects`.
+    /// Queries photos in the active project filtered by `All`, `Selects` or `Completed`.
     pub fn list_photos(&self, filter: PhotoFilter) -> Vec<PhotoItem> {
         let Some(manifest) = self.active_project.as_ref() else {
             return Vec::new();
@@ -733,6 +733,12 @@ impl AppController {
                 .photos
                 .iter()
                 .filter(|p| p.is_flagged)
+                .cloned()
+                .collect(),
+            PhotoFilter::Completed => manifest
+                .photos
+                .iter()
+                .filter(|p| p.is_edit_completed)
                 .cloned()
                 .collect(),
         }
@@ -755,10 +761,14 @@ impl AppController {
             return CatalogCounts::default();
         };
         let mut selects = 0u32;
+        let mut completed = 0u32;
         let mut missing = 0u32;
         for photo in &manifest.photos {
             if photo.is_flagged {
                 selects += 1;
+            }
+            if photo.is_edit_completed {
+                completed += 1;
             }
             if photo.is_missing {
                 missing += 1;
@@ -767,6 +777,7 @@ impl AppController {
         CatalogCounts {
             total: manifest.photos.len() as u32,
             selects,
+            completed,
             missing,
         }
     }

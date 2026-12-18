@@ -1,4 +1,5 @@
 import CoreImage
+import Metal
 import XCTest
 @testable import PhotoEditor
 
@@ -135,6 +136,37 @@ final class EditWorkspaceTests: XCTestCase {
         // Clockwise: the left (red) half ends up on top, the right (blue) half at the bottom.
         XCTAssertEqual(pixel(data, width: 20, x: 10, y: 5).0, 255)
         XCTAssertEqual(pixel(data, width: 20, x: 10, y: 35).2, 255)
+    }
+
+    /// Regression: the canvas drew photos mirrored vertically because the drawable destination
+    /// wasn't flipped. Renders a top-red / bottom-blue card through the canvas destination into a
+    /// Metal texture (top row first, like a drawable) and reads it back.
+    func testCanvasDestinationKeepsPhotoUpright() throws {
+        let context = RenderContext.shared
+        let device = try XCTUnwrap(context.device)
+        let queue = try XCTUnwrap(context.commandQueue)
+        let size = CGSize(width: 8, height: 8)
+        // CI y-up: blue bottom half, red top half.
+        let image = CIImage(color: CIColor(red: 1, green: 0, blue: 0)).cropped(to: CGRect(x: 0, y: 4, width: 8, height: 4))
+            .composited(over: CIImage(color: CIColor(red: 0, green: 0, blue: 1)).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 4)))
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 8, height: 8, mipmapped: false)
+        descriptor.usage = [.shaderRead, .shaderWrite, .renderTarget]
+        descriptor.storageMode = .shared
+        let texture = try XCTUnwrap(device.makeTexture(descriptor: descriptor))
+        let commandBuffer = try XCTUnwrap(queue.makeCommandBuffer())
+        let destination = PhotoCanvasView.makeDestination(size: size, pixelFormat: .bgra8Unorm, commandBuffer: commandBuffer) { texture }
+        _ = try context.ciContext.startTask(toRender: image, to: destination)
+        commandBuffer.commit()
+        commandBuffer.waitUntilCompleted()
+
+        var bytes = [UInt8](repeating: 0, count: 8 * 8 * 4)
+        texture.getBytes(&bytes, bytesPerRow: 8 * 4, from: MTLRegionMake2D(0, 0, 8, 8), mipmapLevel: 0)
+        // BGRA; texture row 0 is the top of the screen.
+        XCTAssertEqual(bytes[2], 255, "Top row is red")
+        XCTAssertEqual(bytes[0], 0)
+        let bottom = 7 * 8 * 4
+        XCTAssertEqual(bytes[bottom], 255, "Bottom row is blue")
+        XCTAssertEqual(bytes[bottom + 2], 0)
     }
 
     func testCropFramesTheRequestedRegion() {

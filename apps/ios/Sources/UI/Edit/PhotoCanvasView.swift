@@ -436,17 +436,35 @@ extension PhotoCanvasView: MTKViewDelegate {
             frame = sampled.transformed(by: transform).composited(over: frame).cropped(to: target)
         }
 
-        let destination = CIRenderDestination(
-            width: Int(drawableSize.width),
-            height: Int(drawableSize.height),
+        let destination = Self.makeDestination(
+            size: drawableSize,
             pixelFormat: view.colorPixelFormat,
             commandBuffer: commandBuffer
         ) { drawable.texture }
-        destination.colorSpace = context.sRGB
-        destination.isFlipped = false
         _ = try? context.ciContext.startTask(toRender: frame, to: destination)
         commandBuffer.present(drawable)
         commandBuffer.commit()
+    }
+
+    /// Render destination for a drawable texture. Metal textures store their **top** row first,
+    /// while Core Image's (and `CanvasViewportMath.drawTransform`'s) space is y-up, so the
+    /// destination must be flipped or the photo shows upside down (mirrored vertically).
+    static func makeDestination(
+        size: CGSize,
+        pixelFormat: MTLPixelFormat,
+        commandBuffer: MTLCommandBuffer,
+        texture: @escaping () -> MTLTexture
+    ) -> CIRenderDestination {
+        let destination = CIRenderDestination(
+            width: Int(size.width),
+            height: Int(size.height),
+            pixelFormat: pixelFormat,
+            commandBuffer: commandBuffer,
+            mtlTextureProvider: texture
+        )
+        destination.colorSpace = RenderContext.shared.sRGB
+        destination.isFlipped = true
+        return destination
     }
 }
 

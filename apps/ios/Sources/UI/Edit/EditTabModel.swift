@@ -47,6 +47,22 @@ enum EditChrome {
         return result
     }
 
+    static func toolButton(_ title: String, symbol: String) -> UIButton {
+        var config = UIButton.Configuration.plain()
+        config.image = UIImage(systemName: symbol)
+        config.preferredSymbolConfigurationForImage = .init(pointSize: 17, weight: .medium)
+        config.imagePlacement = .top
+        config.imagePadding = 3
+        config.contentInsets = .zero
+        config.baseForegroundColor = AppTheme.textPrimary
+        config.attributedTitle = AttributedString(title, attributes: AttributeContainer([
+            .font: UIFont.systemFont(ofSize: 12, weight: .medium)
+        ]))
+        let button = UIButton(configuration: config)
+        button.accessibilityLabel = title
+        return button
+    }
+
     /// Icon-only toolbar button for use inside a glass capsule (44 × 44 pt touch target).
     static func iconButton(systemImage: String, accessibilityLabel: String) -> UIButton {
         var config = UIButton.Configuration.plain()
@@ -57,8 +73,11 @@ enum EditChrome {
         let button = UIButton(configuration: config)
         button.accessibilityLabel = accessibilityLabel
         button.translatesAutoresizingMaskIntoConstraints = false
+        // A compact stack can collapse individual actions to zero width.
+        let width = button.widthAnchor.constraint(equalToConstant: AppTheme.minimumTouchTarget)
+        width.priority = .required - 1
         NSLayoutConstraint.activate([
-            button.widthAnchor.constraint(equalToConstant: AppTheme.minimumTouchTarget),
+            width,
             button.heightAnchor.constraint(equalToConstant: AppTheme.minimumTouchTarget),
         ])
         return button

@@ -35,7 +35,7 @@ final class EditFilmstripView: UIView {
         filterConfig.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 8)
         filterConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attrs in
             var attrs = attrs
-            attrs.font = UIFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+            attrs.font = UIFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
             return attrs
         }
         filterButton.configuration = filterConfig
@@ -56,9 +56,9 @@ final class EditFilmstripView: UIView {
         collectionView.translatesAutoresizingMaskIntoConstraints = false
 
         let leading = UIStackView(arrangedSubviews: [collapseButton, filterButton])
-        leading.axis = .vertical
-        leading.alignment = .leading
-        leading.spacing = -10
+        leading.axis = .horizontal
+        leading.alignment = .center
+        leading.spacing = 0
         leading.translatesAutoresizingMaskIntoConstraints = false
         [leading, collectionView].forEach { surface.contentView.addSubview($0) }
 
@@ -70,7 +70,8 @@ final class EditFilmstripView: UIView {
             surface.heightAnchor.constraint(equalToConstant: EditChrome.filmstripHeight),
             leading.leadingAnchor.constraint(equalTo: surface.contentView.leadingAnchor, constant: 6),
             leading.centerYAnchor.constraint(equalTo: surface.contentView.centerYAnchor),
-            leading.widthAnchor.constraint(equalToConstant: 64),
+            filterButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            filterButton.heightAnchor.constraint(equalToConstant: 52),
             collectionView.leadingAnchor.constraint(equalTo: leading.trailingAnchor, constant: 2),
             collectionView.trailingAnchor.constraint(equalTo: surface.contentView.trailingAnchor),
             collectionView.topAnchor.constraint(equalTo: surface.contentView.topAnchor),
@@ -134,8 +135,9 @@ final class EditFilmstripView: UIView {
     private func updateFilterButton() {
         let count = filter == .all ? counts.all : counts.selects
         var config = filterButton.configuration
-        config?.title = "\(filter == .all ? "All" : "Selects") \(count.formatted())"
-        config?.image = UIImage(systemName: filter == .all ? "photo.on.rectangle" : "flag.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9, weight: .semibold))
+        config?.title = count.formatted()
+        config?.imagePlacement = .top
+        config?.image = UIImage(systemName: filter == .all ? "photo.on.rectangle" : "flag.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold))
         config?.imagePadding = 4
         config?.baseForegroundColor = filter == .selects ? AppTheme.flagSelect : AppTheme.textSecondary
         filterButton.configuration = config

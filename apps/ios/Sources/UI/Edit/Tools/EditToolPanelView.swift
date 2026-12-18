@@ -68,6 +68,7 @@ final class EditToolPanelView: UIView {
 
     private(set) var page: EditPanelPage
     private let surface: UIVisualEffectView
+    private let heading = UILabel()
     private let segments: UISegmentedControl
     private let sideButton = EditChrome.iconButton(systemImage: "rectangle.lefthalf.inset.filled", accessibilityLabel: "Dock Left")
     private let collapseButton = EditChrome.iconButton(systemImage: "xmark", accessibilityLabel: "Hide Inspector")
@@ -90,7 +91,11 @@ final class EditToolPanelView: UIView {
         }, for: .valueChanged)
         segments.accessibilityLabel = "Inspector Tool"
 
-        let header = UIStackView(arrangedSubviews: [segments])
+        heading.font = .preferredFont(forTextStyle: .headline)
+        heading.adjustsFontForContentSizeCategory = true
+        heading.accessibilityTraits = .header
+        heading.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let header = UIStackView(arrangedSubviews: [floating ? heading : segments])
         header.axis = .horizontal
         header.alignment = .center
         header.spacing = AppTheme.Spacing.xs
@@ -98,6 +103,9 @@ final class EditToolPanelView: UIView {
         if floating {
             sideButton.addAction(UIAction { [weak self] _ in self?.onToggleSide?() }, for: .primaryActionTriggered)
             collapseButton.addAction(UIAction { [weak self] _ in self?.onCollapse?() }, for: .primaryActionTriggered)
+            let info = EditChrome.iconButton(systemImage: "info.circle", accessibilityLabel: "Photo Info")
+            info.addAction(UIAction { [weak self] _ in self?.onSelectPage?(.info) }, for: .primaryActionTriggered)
+            header.addArrangedSubview(info)
             header.addArrangedSubview(sideButton)
             header.addArrangedSubview(collapseButton)
         }
@@ -139,6 +147,7 @@ final class EditToolPanelView: UIView {
     func show(page newPage: EditPanelPage) {
         let target = pages.contains(newPage) ? newPage : (pages.first ?? .light)
         page = target
+        heading.text = target.accessibilityName
         segments.selectedSegmentIndex = pages.firstIndex(of: target) ?? 0
         lightPanel.isHidden = target != .light
         cropPanel.isHidden = target != .crop

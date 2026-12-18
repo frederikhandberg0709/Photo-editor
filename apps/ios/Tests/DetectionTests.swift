@@ -232,6 +232,11 @@ final class DetectionTests: XCTestCase {
         XCTAssertEqual(history.nextUndoLabel, "Blur Detected Objects")
         XCTAssertEqual(tool.selectedCount, 0, "The selection clears after Apply")
         XCTAssertFalse(workspace.detectionBar.showsSelectionControls)
+        XCTAssertTrue(workspace.isSelectingBlur, "Manual corrections are ready after Apply")
+        XCTAssertTrue(workspace.detectionOverlay.items.isEmpty)
+        workspace.setDetecting(true)
+        let reopenedTool = try XCTUnwrap(workspace.detectionTool)
+        waitUntil { reopenedTool.phase == .ready }
         XCTAssertEqual(workspace.detectionOverlay.items.filter { $0.state == .blurred }.count, 6)
 
         // One undo removes all six; redo brings them back.
@@ -340,9 +345,10 @@ final class DetectionTests: XCTestCase {
         let tool = try XCTUnwrap(workspace.detectionTool)
         waitUntil { tool.phase == .ready }
         XCTAssertFalse(workspace.detectionBar.isHidden)
-        XCTAssertEqual(workspace.detectionBar.frame.width, 402 - 2 * AppTheme.Spacing.l, accuracy: 1)
+        workspace.view.layoutIfNeeded()
+        XCTAssertEqual(workspace.detectionBar.frame.width, workspace.view.safeAreaLayoutGuide.layoutFrame.width - 2 * AppTheme.Spacing.l, accuracy: 1)
         XCTAssertFalse(workspace.detectionBar.facesChip.isEnabled)
-        let menuTitles = workspace.moreMenuElements().compactMap { $0 as? UIMenu }.flatMap(\.children).compactMap { ($0 as? UIAction)?.title }
+        let menuTitles = try XCTUnwrap(workspace.blurButton.menu).children.compactMap { $0 as? UIMenu }.flatMap(\.children).compactMap { ($0 as? UIAction)?.title }
         XCTAssertTrue(menuTitles.contains("Detect Faces & Plates"))
 
         // Opening the tools sheet ends detection.
@@ -381,7 +387,7 @@ final class DetectionTests: XCTestCase {
 
         let workspace = EditWorkspaceViewController(store: store)
         let navigation = UINavigationController(rootViewController: workspace)
-        if compact { workspace.traitOverrides.horizontalSizeClass = .compact }
+        workspace.traitOverrides.horizontalSizeClass = compact ? .compact : .regular
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: width, height: height)

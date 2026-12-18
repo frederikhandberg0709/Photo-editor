@@ -411,7 +411,7 @@ extension EditWorkspaceTests {
 
         let workspace = EditWorkspaceViewController(store: store)
         let navigation = UINavigationController(rootViewController: workspace)
-        navigation.traitOverrides.horizontalSizeClass = .compact
+        workspace.traitOverrides.horizontalSizeClass = .compact
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
@@ -428,11 +428,12 @@ extension EditWorkspaceTests {
             }
         }
         let elements = workspace.moreMenuElements()
-        XCTAssertEqual(titles(elements), ["Undo", "Redo", "Light & Color", "Crop & Straighten", "Layers", "Select to Blur", "Rectangle", "Circle", "Ellipse", "Brush", "Detect Faces & Plates", "Flag as Select", "Show Before", "Info", "Export"])
-        let undo = try XCTUnwrap(elements.compactMap { $0 as? UIMenu }.first?.children.first as? UIAction)
-        XCTAssertFalse(undo.attributes.contains(.disabled), "An edit exists, so Undo is enabled")
-        XCTAssertTrue(undo.attributes.contains(.keepsMenuPresented))
-
+        XCTAssertEqual(titles(elements), ["Redo", "Show Before", "Info", "Export"])
+        XCTAssertEqual(titles(try XCTUnwrap(workspace.blurButton.menu).children),
+                       ["Rectangle", "Circle", "Ellipse", "Brush", "Detect Faces & Plates"])
+        XCTAssertFalse(workspace.toolDock.isHidden)
+        XCTAssertTrue(workspace.undoButton.isEnabled, "An edit exists, so Undo is enabled")
+        XCTAssertFalse(workspace.undoButton.isHidden)
         workspace.showInfo()
         let sheet = try XCTUnwrap(workspace.presentedViewController as? UINavigationController)
         XCTAssertTrue(sheet.topViewController is EditInfoViewController)

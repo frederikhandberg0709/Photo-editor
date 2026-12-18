@@ -93,7 +93,7 @@ final class EditTabPillView: UIView {
     func configure(active: EditTabModel?, index: Int, count: Int) {
         tabCount = count
         activeIndex = index
-        titleLabel.attributedText = active.map { EditChrome.tabTitle($0.title) }
+        titleLabel.attributedText = active.map { EditChrome.tabTitle(($0.title as NSString).deletingPathExtension) }
         flagDot.isHidden = active?.isFlagged != true
         countLabel.text = "\(count)"
         accessibilityLabel = active.map { "\($0.accessibilityLabel), tab \(index + 1) of \(count)" } ?? "No tabs"

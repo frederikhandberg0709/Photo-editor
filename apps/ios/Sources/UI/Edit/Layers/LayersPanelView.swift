@@ -5,7 +5,7 @@ enum PlacedImageSource {
     case files, photos
 }
 
-/// The **Layers** page: **Add Blur** / **Add Image**, **Detect Faces & Plates**, the unified
+/// The **Layers** page: **Add Image**, the unified
 /// layer stack (topmost first, the fixed **Source Photo** at the bottom) and the selected layer's
 /// controls.
 ///
@@ -35,10 +35,7 @@ final class LayersPanelView: UIView {
     let stylePicker = UISegmentedControl(items: ["Gaussian", "Pixelated"])
     var onShape: ((BlurShapeDto) -> Void)?
     let shapePicker = UISegmentedControl(items: ["Rectangle", "Circle", "Ellipse"])
-    var selectionMenu: UIMenu? { didSet { drawButton.menu = selectionMenu } }
     var onAddImage: ((PlacedImageSource) -> Void)?
-    /// Start (`true`) or finish AI detection of faces and license plates.
-    var onDetect: ((Bool) -> Void)?
     var onParameterBegin: ((LayerParameter) -> Void)?
     var onParameterChange: ((LayerParameter, Float) -> Void)?
     var onParameterEnd: (() -> Void)?
@@ -51,13 +48,12 @@ final class LayersPanelView: UIView {
     private(set) var rows: [Row] = []
     private(set) var selectedId: String?
     private(set) var isDetecting = false
+    var isDrawing = false
 
     let tableView = UITableView(frame: .zero, style: .plain)
     let scrollView = UIScrollView()
     private var tableHeight: NSLayoutConstraint!
-    private let drawButton = UIButton(configuration: .gray())
     private let addImageButton = UIButton(configuration: .gray())
-    let detectButton = UIButton(configuration: .gray())
     private let controls = UIStackView()
     private let controlsTitle = UILabel()
     private let duplicateButton = EditChrome.iconButton(systemImage: "plus.square.on.square", accessibilityLabel: "Duplicate Layer")
@@ -69,9 +65,8 @@ final class LayersPanelView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
 
-        configureActionButton(drawButton, title: "Add Blur", systemImage: "rectangle.dashed")
-        drawButton.showsMenuAsPrimaryAction = true
         configureActionButton(addImageButton, title: "Add Image", systemImage: "photo.badge.plus")
+        addImageButton.configuration?.contentInsets = .init(top: 12, leading: 12, bottom: 12, trailing: 12)
         addImageButton.accessibilityHint = "Places a logo or overlay from Files or Photos"
         addImageButton.showsMenuAsPrimaryAction = true
         addImageButton.menu = UIMenu(title: "Add Image", children: [
@@ -82,16 +77,6 @@ final class LayersPanelView: UIView {
                 self?.onAddImage?(.photos)
             },
         ])
-        let actionRow = UIStackView(arrangedSubviews: [drawButton, addImageButton])
-        actionRow.axis = .horizontal
-        actionRow.spacing = AppTheme.Spacing.s
-        actionRow.distribution = .fillEqually
-        configureActionButton(detectButton, title: "Detect Faces & Plates", systemImage: "sparkles")
-        detectButton.accessibilityHint = "Finds faces and license plates on device to blur"
-        detectButton.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            self.onDetect?(!self.isDetecting)
-        }, for: .primaryActionTriggered)
         stylePicker.accessibilityLabel = "Blur style"
         stylePicker.addAction(UIAction { [weak self] _ in
             guard let self else { return }
@@ -101,11 +86,6 @@ final class LayersPanelView: UIView {
             guard let self, LayerToolController.shapes.indices.contains(self.shapePicker.selectedSegmentIndex) else { return }
             self.onShape?(LayerToolController.shapes[self.shapePicker.selectedSegmentIndex])
         }, for: .valueChanged)
-        let actions = UIStackView(arrangedSubviews: [actionRow, detectButton])
-        actions.axis = .vertical
-        actions.spacing = AppTheme.Spacing.s
-        actions.translatesAutoresizingMaskIntoConstraints = false
-
         tableView.backgroundColor = .clear
         tableView.separatorStyle = .none
         tableView.rowHeight = 48
@@ -121,7 +101,7 @@ final class LayersPanelView: UIView {
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.accessibilityLabel = "Layers"
 
-        emptyLabel.text = "Use Add Blur to draw or paint with one finger. Pan and zoom with two fingers."
+        emptyLabel.text = "Choose Blur in the toolbar to draw a region or find faces and plates."
         emptyLabel.font = AppTheme.Font.readout
         emptyLabel.textColor = AppTheme.textSecondary
         emptyLabel.numberOfLines = 0
@@ -135,7 +115,7 @@ final class LayersPanelView: UIView {
         scrollView.alwaysBounceVertical = true
         scrollView.showsVerticalScrollIndicator = false
         addSubview(scrollView)
-        let column = UIStackView(arrangedSubviews: [actions, controls, tableView, emptyLabel])
+        let column = UIStackView(arrangedSubviews: [controls, tableView, emptyLabel, addImageButton])
         column.axis = .vertical
         column.spacing = AppTheme.Spacing.m
         column.isLayoutMarginsRelativeArrangement = true
@@ -143,7 +123,6 @@ final class LayersPanelView: UIView {
         column.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(column)
         tableHeight = tableView.heightAnchor.constraint(equalToConstant: 48)
-        let detectHeight = detectButton.heightAnchor.constraint(greaterThanOrEqualToConstant: AppTheme.minimumTouchTarget)
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: topAnchor),
             scrollView.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -153,8 +132,6 @@ final class LayersPanelView: UIView {
             column.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
             column.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor),
             column.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor),
-            actionRow.heightAnchor.constraint(greaterThanOrEqualToConstant: AppTheme.minimumTouchTarget),
-            detectHeight,
             tableHeight,
         ])
         updateControls()
@@ -259,27 +236,17 @@ final class LayersPanelView: UIView {
                 cell.setCurrent(rows[indexPath.row].id == selectedId)
             }
         }
-        emptyLabel.isHidden = rows.count > 1
-        setDetecting(isDetecting)
+        emptyLabel.isHidden = rows.count > 1 || isDrawing || isDetecting
+        self.isDetecting = isDetecting
+        addImageButton.isHidden = isDetecting || isDrawing
         updateControls(layer: selectedId.flatMap { id in layers.first { $0.id == id } })
     }
 
-    private func setDetecting(_ detecting: Bool) {
-        isDetecting = detecting
-        guard var config = detectButton.configuration else { return }
-        config.baseBackgroundColor = detecting ? AppTheme.accentPrimary : nil
-        config.baseForegroundColor = detecting ? .white : AppTheme.textPrimary
-        config.title = detecting ? "Done Detecting" : "Detect Faces & Plates"
-        config.image = UIImage(systemName: detecting ? "checkmark" : "sparkles")
-        detectButton.configuration = config
-        detectButton.accessibilityValue = detecting ? "On" : "Off"
-    }
-
     private func updateControls(layer: LayerDto? = nil) {
-        stylePicker.isHidden = layer?.blur == nil
+        stylePicker.isHidden = isDrawing || layer?.blur == nil
         stylePicker.selectedSegmentIndex = layer?.blur?.pixelated == true ? 1 : 0
         let shape = layer?.blur?.shape
-        shapePicker.isHidden = shape == nil || shape?.isBrush == true
+        shapePicker.isHidden = isDrawing || shape == nil || shape?.isBrush == true
         shapePicker.accessibilityLabel = "Selected blur shape"
         shapePicker.selectedSegmentIndex = shape.flatMap { LayerToolController.shapes.firstIndex(of: $0) } ?? UISegmentedControl.noSegment
         controls.isHidden = layer == nil
@@ -288,7 +255,7 @@ final class LayersPanelView: UIView {
         let blur = layer.blur
         let placed = layer.placed
         sliders[.borderRadius]?.isHidden = blur?.shape != .rectangle
-        sliders[.intensity]?.isHidden = blur == nil
+        sliders[.intensity]?.isHidden = isDrawing || blur == nil
         sliders[.opacity]?.isHidden = placed == nil
         sliders[.rotation]?.isHidden = placed == nil
         aspectButton.isHidden = placed == nil

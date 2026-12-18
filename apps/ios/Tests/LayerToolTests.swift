@@ -214,13 +214,44 @@ final class LayerToolTests: XCTestCase {
         return url
     }
 
+    func testBlurDockEditsTheTappedRegionWithoutAddingAnotherLayer() throws {
+        let (store, photo, workspace, window) = try makeWorkspace()
+        defer { window.isHidden = true }
+        workspace.openTool(.layers)
+        XCTAssertNil(workspace.blurButton.menu)
+        workspace.blurButton.sendActions(for: .primaryActionTriggered)
+        XCTAssertTrue(workspace.isSelectingBlur)
+        XCTAssertFalse(workspace.toolPanel.layersPanel.isHidden)
+        let tool = try XCTUnwrap(workspace.layerTool)
+        let slider = workspace.intensitySlider
+        slider.accessibilityIncrement()
+        let frame = workspace.canvas.imageFrame
+        let first = CGPoint(x: frame.midX - frame.width / 4, y: frame.midY)
+        XCTAssertTrue(tool.handleTap(at: first))
+        let firstID = try XCTUnwrap(tool.selectedLayerId)
+        XCTAssertEqual(tool.selectedLayer?.blur?.intensity, 0.8)
+        XCTAssertTrue(tool.handleTap(at: CGPoint(x: frame.midX + frame.width / 4, y: frame.midY)))
+        XCTAssertTrue(tool.handleTap(at: first))
+        XCTAssertEqual(tool.selectedLayerId, firstID)
+        slider.accessibilityDecrement()
+        let graph = try store.editGraph(photoId: photo.id)
+        XCTAssertEqual(graph.overlays.count, 2)
+        XCTAssertEqual(graph.layer(id: firstID)?.blur?.intensity, 0.75)
+        XCTAssertEqual(store.historyState(photoId: photo.id)?.undoCount, 3)
+        workspace.undo()
+        XCTAssertEqual(slider.value, 0.8, accuracy: 0.001)
+        workspace.setDrawBlurArmed(false)
+        XCTAssertFalse(workspace.toolDock.isHidden)
+        XCTAssertFalse(workspace.toolPanel.layersPanel.stylePicker.isHidden)
+    }
+
     func testPixelationAppliesToNewAndSelectedBlursAndUndoesIndependently() throws {
         let (store, photo, workspace, window) = try makeWorkspace()
         defer { window.isHidden = true }
         workspace.openTool(.layers)
         workspace.selectBlur(.circle)
         let tool = try XCTUnwrap(workspace.layerTool)
-        let menu = try XCTUnwrap(workspace.selectionButton.menu?.children.last as? UIMenu)
+        let menu = try XCTUnwrap(workspace.styleButton.menu)
         XCTAssertEqual(menu.children.compactMap { ($0 as? UIAction)?.title }, ["Gaussian", "Pixelated"])
         tool.choosePixelation(true)
         let frame = workspace.canvas.imageFrame
@@ -271,7 +302,8 @@ final class LayerToolTests: XCTestCase {
         let tool = try XCTUnwrap(workspace.layerTool)
         let picker = workspace.toolPanel.layersPanel.shapePicker
         workspace.selectBlur(.circle)
-        XCTAssertEqual(workspace.toolPanel.alpha, 0)
+        XCTAssertEqual(workspace.toolPanel.alpha, 1)
+        XCTAssertTrue(workspace.toolDock.isHidden)
         XCTAssertEqual(workspace.selectionButton.configuration?.title, "Circle")
         XCTAssertEqual(LayerToolController.defaultShape, .circle)
 
@@ -334,7 +366,7 @@ final class LayerToolTests: XCTestCase {
         workspace.openTool(.layers)
         let tool = try XCTUnwrap(workspace.layerTool, "Layers page enters layers mode")
         XCTAssertFalse(workspace.layerOverlay.isHidden)
-        // The entire photo area expands when the inspector is out of the way.
+        // The regular-width inspector stays open while drawing.
         workspace.setDrawBlurArmed(true)
         var frame = workspace.canvas.imageFrame
         XCTAssertFalse(frame.isNull)

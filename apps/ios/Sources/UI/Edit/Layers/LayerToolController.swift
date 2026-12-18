@@ -123,8 +123,11 @@ final class LayerToolController: NSObject {
     private var stroke: [CGPoint] = []
     private var previousSelection: String?
     private var latestBlurId: String?
+    var hasDrawingSelection: Bool {
+        isDrawArmed && latestBlurId != nil && selectedLayerId == latestBlurId
+    }
     private var canManipulateSelection: Bool {
-        !isDrawArmed || (latestBlurId != nil && selectedLayerId == latestBlurId)
+        !isDrawArmed || hasDrawingSelection
     }
 
     static var defaultPixelated: Bool {
@@ -267,10 +270,22 @@ final class LayerToolController: NSObject {
         commitInteraction()
     }
 
+    func selectDrawingRegion(_ id: String) {
+        guard isDrawArmed, graph.layer(id: id)?.blur != nil else { return }
+        let wasSelected = selectedLayerId == id
+        latestBlurId = id
+        select(id)
+        if wasSelected { onSelectionChange?(id) }
+    }
+
     /// Handles a single tap on the canvas; `false` when the tap means nothing to the tool.
     func handleTap(at point: CGPoint) -> Bool {
         guard isEnabled, let space = currentSpace else { return false }
         if isDrawArmed, space.imageRect.contains(point) {
+            if let hit = Self.visibleLayers(at: point, in: graph, space: space).first(where: { $0.blur != nil }) {
+                selectDrawingRegion(hit.id)
+                return true
+            }
             let shape = Self.defaultShape
             if case .brush = shape {
                 stroke = [point]

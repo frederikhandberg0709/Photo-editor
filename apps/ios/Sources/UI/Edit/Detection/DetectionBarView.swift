@@ -5,7 +5,7 @@ import UIKit
 /// - Header: what was found ("3 faces · 1 plate", a spinner while detecting), **Scan Again**
 ///   and **Done**.
 /// - Quick chips: **All Faces**, **All Plates**, **Clear**.
-/// - While detections are selected: live **Border Radius** and **Blur Intensity** sliders and
+/// - While detections are selected: live **Corner Radius** and **Blur Intensity** sliders and
 ///   the screen's one prominent action, **Apply Blur (N)**.
 ///
 /// Like the tool panels it only reports intent; `DetectionToolController` does the work.
@@ -47,7 +47,7 @@ final class DetectionBarView: UIView {
     override init(frame: CGRect) {
         let percent = { (value: Float) in "\(Int((value * 100).rounded()))%" }
         let spokenPercent = { (value: Float) in "\(Int((value * 100).rounded())) percent" }
-        radiusSlider = AdjustmentSlider(spec: AdjustmentSlider.Spec(title: "Border Radius", range: 0...1, defaultValue: 0.35, format: percent, spokenFormat: spokenPercent, step: 0.05, fillOrigin: 0))
+        radiusSlider = AdjustmentSlider(spec: AdjustmentSlider.Spec(title: "Corner Radius", range: 0...1, defaultValue: 0.35, format: percent, spokenFormat: spokenPercent, step: 0.05, fillOrigin: 0))
         intensitySlider = AdjustmentSlider(spec: AdjustmentSlider.Spec(title: "Blur Intensity", range: 0...1, defaultValue: 0.75, format: percent, spokenFormat: spokenPercent, step: 0.05, fillOrigin: 0))
         super.init(frame: frame)
 
@@ -117,7 +117,7 @@ final class DetectionBarView: UIView {
             column.leadingAnchor.constraint(equalTo: surface.contentView.leadingAnchor, constant: AppTheme.Spacing.l),
             column.trailingAnchor.constraint(equalTo: surface.contentView.trailingAnchor, constant: -AppTheme.Spacing.xs),
             header.heightAnchor.constraint(equalToConstant: AppTheme.minimumTouchTarget),
-            chips.heightAnchor.constraint(greaterThanOrEqualToConstant: 34),
+            chips.heightAnchor.constraint(greaterThanOrEqualToConstant: AppTheme.minimumTouchTarget),
             selectionControls.trailingAnchor.constraint(equalTo: column.trailingAnchor, constant: -(AppTheme.Spacing.l - AppTheme.Spacing.xs)),
             applyButton.heightAnchor.constraint(greaterThanOrEqualToConstant: AppTheme.minimumTouchTarget),
         ])
@@ -216,7 +216,7 @@ final class DetectionBarView: UIView {
         }
         let spacing = AppTheme.Spacing.m
         let header = AppTheme.minimumTouchTarget
-        let chips = max(34, facesChip.intrinsicContentSize.height)
+        let chips = max(AppTheme.minimumTouchTarget, facesChip.intrinsicContentSize.height)
         let sliders = fitting(radiusSlider) + fitting(intensitySlider)
         let apply = max(AppTheme.minimumTouchTarget, applyButton.intrinsicContentSize.height)
         let height = AppTheme.Spacing.xs + header + spacing + chips + spacing

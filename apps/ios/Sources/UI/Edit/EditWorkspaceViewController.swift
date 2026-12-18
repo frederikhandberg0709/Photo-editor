@@ -13,12 +13,12 @@ import UIKit
 ///   graph, pinch/pan, double-tap 100%, press-and-hold Before. Zooming past the proxy's pixel
 ///   density swaps in the full-resolution original.
 /// - **Chrome**: Undo, Redo, Flag, Before/After, Inspector toggle and Export. On iPad they sit
-///   in the top bar with a floating inspector panel; on iPhone they live in a native **⋯** menu
-///   at the top right and Info opens as a native sheet. A collapsible filmstrip is synced with
+///   in the top bar. Compact widths keep Undo and Flag visible and put secondary actions
+///   under More. A collapsible filmstrip is synced with
 ///   Review's filter, and a single tap on the photo hides all chrome.
 /// - **Tools** (`EditToolPanelView`): Light & Color, Crop & Straighten and Layers (plus Info on
 ///   iPad) in the floating glass inspector on iPad (dock left/right, collapse) or a detent
-///   bottom sheet on iPhone (the sliders button next to ⋯). The tab's `active_tool` picks the
+///   bottom sheet on iPhone. The floating toolbar also opens Blur directly. The tab's `active_tool` picks the
 ///   page. Crop mode (`CropToolController`) shows the whole photo under an interactive crop
 ///   frame. Layers mode (`LayerToolController`) draws, selects and manipulates blur regions and
 ///   placed images directly on the canvas while pan/zoom keep working elsewhere. Every slider
@@ -88,19 +88,35 @@ final class EditWorkspaceViewController: UIViewController {
     private let selectionUndo = Glass.makeButton(title: nil, systemImage: "arrow.uturn.backward")
     let selectionButton = Glass.makeButton(title: "Select", systemImage: "rectangle.dashed")
     private let selectionDone = Glass.makeButton(title: nil, systemImage: "checkmark", prominent: true)
-    private let selectBlurButton = EditChrome.iconButton(systemImage: "rectangle.dashed", accessibilityLabel: "Select to Blur")
+    let toolDock = Glass.makeSurface(cornerRadius: 28)
+    let blurButton = EditChrome.toolButton("Blur", symbol: "drop.halffull")
+    private let adjustButton = EditChrome.toolButton("Adjust", symbol: "slider.horizontal.3")
+    private let cropButton = EditChrome.toolButton("Crop", symbol: "crop")
+    private let layersButton = EditChrome.toolButton("Layers", symbol: "square.3.layers.3d")
+    private let shapeBar = Glass.makeSurface(cornerRadius: 22)
+    private let selectionLayers = Glass.makeButton(title: nil, systemImage: "square.3.layers.3d")
+    let styleButton = UIButton(configuration: .plain())
+    let intensitySlider = AdjustmentSlider(spec: .init(
+        title: "Intensity", range: 0...1, defaultValue: 0.75,
+        format: { "\(Int(($0 * 100).rounded()))%" },
+        spokenFormat: { "\(Int(($0 * 100).rounded())) percent" }, step: 0.05, fillOrigin: 0
+    ))
+    private let sizeRow = UIStackView()
+    private static let shapeOptions = [("Rectangle", "rectangle.dashed"), ("Circle", "circle.dashed"),
+                                       ("Ellipse", "oval"), ("Brush", "paintbrush")]
+    private let shapeButtons = EditWorkspaceViewController.shapeOptions.map { EditChrome.iconButton(systemImage: $0.1, accessibilityLabel: $0.0) }
     private let backButton = Glass.makeButton(title: nil, systemImage: "chevron.left")
     private lazy var tabStrip = EditTabStripView(pipeline: store.renditions)
     private lazy var tabPill = EditTabPillView(pipeline: store.renditions)
     private let actionsSurface = Glass.makeSurface(cornerRadius: EditChrome.barHeight / 2)
-    private let undoButton = EditChrome.iconButton(systemImage: "arrow.uturn.backward", accessibilityLabel: "Undo")
+    let undoButton = EditChrome.iconButton(systemImage: "arrow.uturn.backward", accessibilityLabel: "Undo")
     private let redoButton = EditChrome.iconButton(systemImage: "arrow.uturn.forward", accessibilityLabel: "Redo")
     private let flagButton = EditChrome.iconButton(systemImage: "flag", accessibilityLabel: "Flag")
     private let beforeButton = EditChrome.iconButton(systemImage: "square.split.2x1", accessibilityLabel: "Before and After")
     private let inspectorButton = EditChrome.iconButton(systemImage: "sidebar.right", accessibilityLabel: "Inspector")
     private let detectButton = EditChrome.iconButton(systemImage: "sparkles", accessibilityLabel: "Detect Faces and Plates")
     private let exportButton = Glass.makeButton(title: "Export", systemImage: "square.and.arrow.up", prominent: true)
-    /// iPhone: Undo, Redo, Flag, Before/After, Info and Export in one native menu.
+    /// Secondary actions on compact screens.
     private let moreButton = Glass.makeButton(title: nil, systemImage: "ellipsis")
     private weak var infoSheet: EditInfoViewController?
     private lazy var filmstrip = EditFilmstripView(pipeline: store.renditions)
@@ -109,8 +125,6 @@ final class EditWorkspaceViewController: UIViewController {
     private let zoomLabel = UILabel()
     private let beforeBadge = Glass.makeSurface(style: .clear, cornerRadius: 15)
     let toolPanel = EditToolPanelView(floating: true)
-    /// iPhone: opens the tools sheet.
-    private let toolsButton = Glass.makeButton(title: nil, systemImage: "slider.horizontal.3")
     private weak var toolSheet: EditToolSheetViewController?
     /// Top of the iPhone tools sheet in view coordinates (`nil` when it is not up).
     private var toolSheetTop: CGFloat?
@@ -124,7 +138,8 @@ final class EditWorkspaceViewController: UIViewController {
     private(set) var detectionTool: DetectionToolController?
     /// Detect Faces & Plates is on (follows the tab's `active_tool`).
     private(set) var wantsDetection = false
-    /// The canvas area between the side chrome (the detection bar centres in it).
+    private var detectionSideConstraints: [NSLayoutConstraint] = []
+    /// Horizontal space available between the safe area and the inspector.
     private let canvasAreaGuide = UILayoutGuide()
     private var canvasAreaLeading: NSLayoutConstraint!
     private var canvasAreaTrailing: NSLayoutConstraint!
@@ -154,7 +169,7 @@ final class EditWorkspaceViewController: UIViewController {
 
     private var isCompact: Bool { traitCollection.horizontalSizeClass == .compact }
 
-    /// The inspector page last chosen (Light & Color, Crop or Info).
+    /// The last selected inspector page.
     private var panelPage: EditPanelPage {
         get { UserDefaults.standard.string(forKey: DefaultsKey.panelPage).flatMap(EditPanelPage.init(rawValue:)) ?? .light }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: DefaultsKey.panelPage) }
@@ -194,6 +209,7 @@ final class EditWorkspaceViewController: UIViewController {
         applyInspectorState(animated: false)
         registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (controller: EditWorkspaceViewController, _: UITraitCollection) in
             controller.applySizeClassLayout()
+            controller.updateToolMode()
         }
 
         let center = NotificationCenter.default
@@ -305,8 +321,8 @@ final class EditWorkspaceViewController: UIViewController {
         beforeButton.addAction(UIAction { [weak self] _ in self?.toggleBefore() }, for: .primaryActionTriggered)
         inspectorButton.addAction(UIAction { [weak self] _ in self?.toggleInspector() }, for: .primaryActionTriggered)
         detectButton.addAction(UIAction { [weak self] _ in self?.toggleDetection() }, for: .primaryActionTriggered)
-        selectBlurButton.showsMenuAsPrimaryAction = true
-        selectBlurButton.menu = selectionMenu()
+        view.addLayoutGuide(canvasAreaGuide)
+        configureToolDock()
         selectionUndo.accessibilityLabel = "Undo"
         selectionUndo.addAction(UIAction { [weak self] _ in self?.undo() }, for: .primaryActionTriggered)
         selectionDone.accessibilityLabel = "Done"
@@ -317,10 +333,10 @@ final class EditWorkspaceViewController: UIViewController {
         selectionBar.isHidden = true
         selectionBar.distribution = .equalSpacing
         selectionBar.spacing = AppTheme.Spacing.s
-        [selectionUndo, selectionButton, selectionDone].forEach { selectionBar.addArrangedSubview($0) }
+        [selectionUndo, selectionButton, shapeBar, selectionLayers, selectionDone].forEach { selectionBar.addArrangedSubview($0) }
         view.addSubview(selectionBar)
         configureBrushSize()
-        let actions = UIStackView(arrangedSubviews: [undoButton, redoButton, flagButton, beforeButton, selectBlurButton, detectButton, inspectorButton])
+        let actions = UIStackView(arrangedSubviews: [undoButton, redoButton, flagButton, beforeButton, inspectorButton])
         actions.axis = .horizontal
         actions.spacing = 0
         actions.translatesAutoresizingMaskIntoConstraints = false
@@ -332,9 +348,6 @@ final class EditWorkspaceViewController: UIViewController {
         moreButton.accessibilityLabel = "More"
         moreButton.showsMenuAsPrimaryAction = true
         moreButton.menu = makeMoreMenu()
-        toolsButton.accessibilityLabel = "Edit Tools"
-        toolsButton.addAction(UIAction { [weak self] _ in self?.toggleToolSheet() }, for: .primaryActionTriggered)
-
         wireTools(toolPanel)
         toolPanel.onSelectPage = { [weak self] page in self?.selectPage(page) }
         toolPanel.onToggleSide = { [weak self] in self?.togglePanelSide() }
@@ -372,14 +385,13 @@ final class EditWorkspaceViewController: UIViewController {
         wireDetectionBar()
 
         view.addLayoutGuide(bottomGuide)
-        view.addLayoutGuide(canvasAreaGuide)
-        [backButton, tabStrip, tabPill, exportButton, moreButton, toolsButton].forEach {
+        [backButton, tabStrip, tabPill, exportButton, moreButton].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             topBar.addSubview($0)
         }
         detectionBar.alpha = 0
         detectionBar.isHidden = true
-        [actionsSurface, toolPanel, detectionBar, filmstrip, filmstripExpandButton, zoomChip, beforeBadge, statusCapsule].forEach {
+        [actionsSurface, toolDock, toolPanel, detectionBar, filmstrip, filmstripExpandButton, zoomChip, beforeBadge, statusCapsule].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview($0)
         }
@@ -391,10 +403,20 @@ final class EditWorkspaceViewController: UIViewController {
         filmstripWidth.priority = .defaultHigh
         canvasAreaLeading = canvasAreaGuide.leadingAnchor.constraint(equalTo: view.leadingAnchor)
         canvasAreaTrailing = canvasAreaGuide.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        let dockCenter = toolDock.centerXAnchor.constraint(equalTo: canvasAreaGuide.centerXAnchor)
+        dockCenter.priority = .defaultHigh
+        let dockWidth = toolDock.widthAnchor.constraint(equalToConstant: 276)
+        dockWidth.priority = .defaultHigh + 1
+        let dockClearance = toolDock.leadingAnchor.constraint(greaterThanOrEqualTo: zoomChip.trailingAnchor, constant: 8)
+        dockClearance.priority = .required - 1
         let detectionBarCentered = detectionBar.centerXAnchor.constraint(equalTo: canvasAreaGuide.centerXAnchor)
         detectionBarCentered.priority = .defaultHigh
         let detectionBarWidth = detectionBar.widthAnchor.constraint(equalToConstant: 420)
-        detectionBarWidth.priority = .defaultHigh - 1
+        detectionBarWidth.priority = .required - 2
+        detectionSideConstraints = [
+            detectionBar.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -AppTheme.Spacing.l),
+            detectionBar.widthAnchor.constraint(equalToConstant: 320),
+        ]
 
         NSLayoutConstraint.activate([
             topBar.topAnchor.constraint(equalTo: safe.topAnchor, constant: AppTheme.Spacing.s),
@@ -408,6 +430,12 @@ final class EditWorkspaceViewController: UIViewController {
             selectionBar.trailingAnchor.constraint(equalTo: topBar.trailingAnchor),
             selectionUndo.widthAnchor.constraint(equalToConstant: EditChrome.barHeight),
             selectionDone.widthAnchor.constraint(equalTo: selectionUndo.widthAnchor),
+
+            toolDock.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
+            dockCenter, dockWidth, dockClearance,
+            toolDock.leadingAnchor.constraint(greaterThanOrEqualTo: canvasAreaGuide.leadingAnchor),
+            toolDock.trailingAnchor.constraint(lessThanOrEqualTo: canvasAreaGuide.trailingAnchor),
+            toolDock.heightAnchor.constraint(equalToConstant: 56),
             backButton.leadingAnchor.constraint(equalTo: topBar.leadingAnchor),
             backButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             backButton.widthAnchor.constraint(equalToConstant: EditChrome.barHeight),
@@ -419,10 +447,6 @@ final class EditWorkspaceViewController: UIViewController {
             moreButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             moreButton.widthAnchor.constraint(equalToConstant: EditChrome.barHeight),
             moreButton.heightAnchor.constraint(equalToConstant: EditChrome.barHeight),
-            toolsButton.trailingAnchor.constraint(equalTo: moreButton.leadingAnchor, constant: -AppTheme.Spacing.s),
-            toolsButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-            toolsButton.widthAnchor.constraint(equalToConstant: EditChrome.barHeight),
-            toolsButton.heightAnchor.constraint(equalToConstant: EditChrome.barHeight),
             tabStrip.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             tabPill.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
 
@@ -447,7 +471,7 @@ final class EditWorkspaceViewController: UIViewController {
             canvasAreaTrailing,
             canvasAreaGuide.topAnchor.constraint(equalTo: view.topAnchor),
             canvasAreaGuide.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            detectionBar.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
+            detectionBar.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -AppTheme.Spacing.s),
             detectionBarCentered,
             detectionBar.leadingAnchor.constraint(greaterThanOrEqualTo: canvasAreaGuide.leadingAnchor, constant: AppTheme.Spacing.s),
             detectionBar.trailingAnchor.constraint(lessThanOrEqualTo: canvasAreaGuide.trailingAnchor, constant: -AppTheme.Spacing.s),
@@ -492,14 +516,15 @@ final class EditWorkspaceViewController: UIViewController {
         ]
         panelLeadingConstraints = [
             toolPanel.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: AppTheme.Spacing.m),
-            zoomChip.leadingAnchor.constraint(equalTo: toolPanel.trailingAnchor, constant: AppTheme.Spacing.m),
+            zoomChip.leadingAnchor.constraint(equalTo: canvasAreaGuide.leadingAnchor, constant: 8),
         ]
         let pillWidth = tabPill.widthAnchor.constraint(equalToConstant: 240)
         pillWidth.priority = .defaultHigh
         compactConstraints = [
-            tabPill.centerXAnchor.constraint(equalTo: topBar.centerXAnchor),
-            tabPill.leadingAnchor.constraint(greaterThanOrEqualTo: backButton.trailingAnchor, constant: AppTheme.Spacing.s),
-            tabPill.trailingAnchor.constraint(lessThanOrEqualTo: toolsButton.leadingAnchor, constant: -AppTheme.Spacing.s),
+            actionsSurface.trailingAnchor.constraint(equalTo: moreButton.leadingAnchor, constant: -AppTheme.Spacing.s),
+            actionsSurface.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            tabPill.leadingAnchor.constraint(equalTo: backButton.trailingAnchor, constant: AppTheme.Spacing.s),
+            tabPill.trailingAnchor.constraint(lessThanOrEqualTo: actionsSurface.leadingAnchor, constant: -AppTheme.Spacing.s),
             pillWidth,
             zoomChip.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
             zoomChip.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
@@ -513,11 +538,16 @@ final class EditWorkspaceViewController: UIViewController {
         if !compact { applyPanelSideConstraints() }
         tabStrip.isHidden = compact
         tabPill.isHidden = !compact
-        // iPhone: the toolbar actions and Export move into the ⋯ menu, tools and Info into sheets.
+        // Compact widths use a menu. Regular widths open the last shape immediately.
+        blurButton.showsMenuAsPrimaryAction = compact
+        blurButton.menu = compact ? selectionMenu() : nil
         exportButton.isHidden = compact
-        actionsSurface.isHidden = compact || isSelectingBlur
+        actionsSurface.isHidden = isSelectingBlur
         moreButton.isHidden = !compact
-        toolsButton.isHidden = !compact
+        [redoButton, beforeButton, inspectorButton].forEach { $0.isHidden = compact }
+        selectionButton.isHidden = !compact
+        shapeBar.isHidden = compact
+        selectionLayers.isHidden = compact
         if !compact {
             if let infoSheet, infoSheet.presentingViewController != nil { infoSheet.dismiss(animated: false) }
             if let toolSheet, toolSheet.presentingViewController != nil { toolSheet.dismiss(animated: false) }
@@ -540,13 +570,16 @@ final class EditWorkspaceViewController: UIViewController {
         let top = topBar.frame.maxY + AppTheme.Spacing.s
         let bottomChromeTop = isFilmstripCollapsed ? filmstripExpandButton.frame.minY : filmstrip.frame.minY
         let bottom = max(view.safeAreaInsets.bottom, view.bounds.height - bottomChromeTop + AppTheme.Spacing.s)
-        var bottomInset = isSelectingBlur ? view.safeAreaInsets.bottom : bottom
+        var bottomInset = isSelectingBlur || wantsDetection ? view.safeAreaInsets.bottom : bottom
+        if !toolDock.isHidden {
+            bottomInset = max(bottomInset, view.bounds.height - toolDock.frame.minY + AppTheme.Spacing.s)
+        }
         if !brushBar.isHidden {
             bottomInset = max(bottomInset, view.bounds.height - brushBar.frame.minY + AppTheme.Spacing.s)
         }
         var left = AppTheme.Spacing.s + view.safeAreaInsets.left
         var right = AppTheme.Spacing.s + view.safeAreaInsets.right
-        if !isCompact, isInspectorVisible, !isSelectingBlur {
+        if !isCompact, isInspectorVisible {
             // `center`/`bounds` ignore the slide-in transform.
             let panelFrame = CGRect(x: toolPanel.center.x - toolPanel.bounds.width / 2, y: 0, width: toolPanel.bounds.width, height: 0)
             if panelSide == .leading {
@@ -561,13 +594,21 @@ final class EditWorkspaceViewController: UIViewController {
         // Only touch constraints that actually change: this runs inside layout passes.
         if canvasAreaLeading.constant != left { canvasAreaLeading.constant = left }
         if canvasAreaTrailing.constant != -right { canvasAreaTrailing.constant = -right }
-        if detectionTool != nil {
+        // On a landscape phone the expanded detection controls would obscure the photo.
+        let sideBySide = isCompact && view.bounds.height < 500 && view.safeAreaLayoutGuide.layoutFrame.width >= 580
+        if detectionSideConstraints.first?.isActive != sideBySide {
+            if sideBySide { NSLayoutConstraint.activate(detectionSideConstraints) }
+            else { NSLayoutConstraint.deactivate(detectionSideConstraints) }
+        }
+        if detectionTool != nil, sideBySide {
+            right = view.safeAreaInsets.right + AppTheme.Spacing.l + 320 + AppTheme.Spacing.s
+        } else if detectionTool != nil {
             // Room for the bar with its selection controls, so selecting never moves the photo.
             // Measured without changing the bar or forcing layout (this runs in layout passes).
             let width = detectionBar.bounds.width > 0
                 ? detectionBar.bounds.width
                 : min(420, view.bounds.width - view.safeAreaInsets.left - view.safeAreaInsets.right - 2 * AppTheme.Spacing.l)
-            let barBottom = bottomGuide.layoutFrame.maxY
+            let barBottom = view.safeAreaLayoutGuide.layoutFrame.maxY - AppTheme.Spacing.s
             if width > 0, barBottom > 0 {
                 let barTop = barBottom - detectionBar.expandedHeight(width: width)
                 bottomInset = max(bottomInset, view.bounds.height - barTop + AppTheme.Spacing.s)
@@ -894,7 +935,7 @@ final class EditWorkspaceViewController: UIViewController {
         updateFilmstrip()
         updateZoomChip()
         updateBeforeState()
-        if isInspectorVisible || toolSheet != nil { updateInspector() }
+        if isInspectorVisible || toolSheet != nil || isSelectingBlur { updateInspector() }
         infoSheet?.configure(photo: activePhoto, graph: graph, history: history)
     }
 
@@ -916,7 +957,7 @@ final class EditWorkspaceViewController: UIViewController {
         flagButton.accessibilityLabel = isFlagged ? "Unflag" : "Flag"
         EditChrome.setIcon(inspectorButton, systemImage: panelSide == .leading ? "sidebar.left" : "sidebar.right", color: isInspectorVisible ? AppTheme.accentPrimary : AppTheme.textPrimary)
         inspectorButton.accessibilityTraits = isInspectorVisible ? [.button, .selected] : .button
-        EditChrome.setIcon(toolsButton, systemImage: "slider.horizontal.3", color: toolSheet != nil ? AppTheme.accentPrimary : AppTheme.textPrimary)
+        updateDock()
         beforeButton.isEnabled = cropTool == nil
         EditChrome.setIcon(detectButton, systemImage: "sparkles", color: wantsDetection ? AppTheme.accentPrimary : AppTheme.textPrimary)
         detectButton.accessibilityTraits = wantsDetection ? [.button, .selected] : .button
@@ -956,9 +997,16 @@ final class EditWorkspaceViewController: UIViewController {
     }
 
     private func updateInspector() {
+        if isSelectingBlur { updateBlurSettings() }
         let portrait = cropTool?.frameIsPortrait ?? cropFrameIsPortrait()
         // While detecting, the layer tool is suspended: no layer controls.
-        let selected = wantsDetection ? nil : layerTool?.selectedLayerId ?? activeTabId.flatMap { tabItems[$0]?.viewState.selectedLayerId }
+        let selected: String?
+        if isSelectingBlur {
+            selected = layerTool?.hasDrawingSelection == true ? layerTool?.selectedLayerId : nil
+        } else {
+            selected = wantsDetection ? nil : layerTool?.selectedLayerId ?? activeTabId.flatMap { tabItems[$0]?.viewState.selectedLayerId }
+        }
+        toolPanel.layersPanel.isDrawing = isSelectingBlur
         toolPanel.configure(photo: activePhoto, graph: graph, history: history, cropFrameIsPortrait: portrait, selectedLayerId: selected, isDetecting: wantsDetection)
         toolSheet?.panel.configure(photo: activePhoto, graph: graph, history: history, cropFrameIsPortrait: portrait, selectedLayerId: selected, isDetecting: wantsDetection)
     }
@@ -977,7 +1025,7 @@ final class EditWorkspaceViewController: UIViewController {
     private func setChromeHidden(_ hidden: Bool) {
         guard hidden != isChromeHidden else { return }
         isChromeHidden = hidden
-        let views: [UIView] = [topBar, actionsSurface, zoomChip, cropOverlay, layerOverlay, detectionOverlay]
+        let views: [UIView] = [topBar, actionsSurface, toolDock, zoomChip, cropOverlay, layerOverlay, detectionOverlay]
         views.forEach { $0.isUserInteractionEnabled = !hidden }
         detectionOverlay.isUserInteractionEnabled = false
         detectionBar.isUserInteractionEnabled = !hidden
@@ -1018,8 +1066,11 @@ final class EditWorkspaceViewController: UIViewController {
     }
 
     private func toggleInspector() {
-        if isSelectingBlur { setDrawBlurArmed(false) }
-        if isCompact {
+        if isSelectingBlur && !isCompact {
+            panelPage = .layers
+            toolPanel.show(page: .layers)
+        } else if isCompact {
+            if isSelectingBlur { setDrawBlurArmed(false) }
             showInfo()
             return
         }
@@ -1053,8 +1104,8 @@ final class EditWorkspaceViewController: UIViewController {
     }
 
     private func applyInspectorState(animated: Bool) {
-        // The floating panel is the regular-width inspector; iPhone uses the Info sheet.
-        let visible = isInspectorVisible && !isCompact && !isSelectingBlur
+        // Drawing and the regular-width inspector can remain active together.
+        let visible = isInspectorVisible && !isCompact
         if visible { updateInspector() }
         toolPanel.isUserInteractionEnabled = visible && !isChromeHidden
         let hiddenOffset: CGFloat = panelSide == .leading ? -24 : 24
@@ -1200,50 +1251,21 @@ final class EditWorkspaceViewController: UIViewController {
     /// Built each time the menu opens so titles and enabled states are current.
     func moreMenuElements() -> [UIMenuElement] {
         if let activePhotoId { history = store.historyState(photoId: activePhotoId) }
-        let canUndo = history?.canUndo == true
         let canRedo = history?.canRedo == true
-        // Undo/Redo keep the menu open so several steps can be taken in a row.
-        let undo = UIAction(
-            title: "Undo",
-            image: UIImage(systemName: "arrow.uturn.backward"),
-            attributes: canUndo ? .keepsMenuPresented : [.disabled, .keepsMenuPresented]
-        ) { [weak self] _ in self?.undo() }
         let redo = UIAction(
             title: "Redo",
             image: UIImage(systemName: "arrow.uturn.forward"),
             attributes: canRedo ? .keepsMenuPresented : [.disabled, .keepsMenuPresented]
         ) { [weak self] _ in self?.redo() }
 
-        let isFlagged = activePhoto?.isFlagged == true
-        let flag = UIAction(
-            title: isFlagged ? "Unflag" : "Flag as Select",
-            image: UIImage(systemName: isFlagged ? "flag.slash" : "flag")
-        ) { [weak self] _ in self?.toggleFlag() }
         let before = UIAction(
             title: "Show Before",
             image: UIImage(systemName: "square.split.2x1"),
             state: canvas.showsBefore ? .on : .off
         ) { [weak self] _ in self?.toggleBefore() }
         let info = UIAction(title: "Info", image: UIImage(systemName: "info.circle")) { [weak self] _ in self?.showInfo() }
-        let light = UIAction(title: "Light & Color", image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in
-            self?.showToolSheet(page: .light)
-        }
-        let crop = UIAction(title: "Crop & Straighten", image: UIImage(systemName: "crop.rotate")) { [weak self] _ in
-            self?.showToolSheet(page: .crop)
-        }
-        let layers = UIAction(title: "Layers", image: UIImage(systemName: "square.3.layers.3d")) { [weak self] _ in
-            self?.showToolSheet(page: .layers)
-        }
-        let detect = UIAction(
-            title: "Detect Faces & Plates",
-            image: UIImage(systemName: "sparkles"),
-            state: wantsDetection ? .on : .off
-        ) { [weak self] _ in self?.toggleDetection() }
-
         return [
-            UIMenu(options: .displayInline, preferredElementSize: .medium, children: [undo, redo]),
-            UIMenu(options: .displayInline, children: [light, crop, layers, selectionMenu(), detect]),
-            UIMenu(options: .displayInline, children: [flag, before, info]),
+            UIMenu(options: .displayInline, children: [redo, before, info]),
             UIMenu(options: .displayInline, children: [makeExportMenu(title: "Export", image: UIImage(systemName: "square.and.arrow.up"))]),
         ]
     }
@@ -1346,7 +1368,7 @@ final class EditWorkspaceViewController: UIViewController {
         if cropTool != nil {
             finishCrop()
         } else if let detectionTool, detectionTool.selectedCount > 0 {
-            detectionTool.applyBlur()
+            applyDetectedBlur()
         }
     }
 
@@ -1417,7 +1439,13 @@ extension EditWorkspaceViewController {
         layers.thumbnailProvider = { [weak self] path in self?.store.editImages.placedAssetThumbnail(path: path) }
         layers.onSelect = { [weak self] id in
             self?.setDetecting(false)
-            self?.layerTool?.select(id)
+            guard let self else { return }
+            if self.isSelectingBlur, let id, self.graph?.layer(id: id)?.blur != nil {
+                self.layerTool?.selectDrawingRegion(id)
+            } else {
+                if self.isSelectingBlur { self.setDrawBlurArmed(false) }
+                self.layerTool?.select(id)
+            }
         }
         layers.onToggleVisibility = { [weak self] id in self?.toggleLayerVisibility(id) }
         layers.onRename = { [weak self] id in self?.renameLayer(id) }
@@ -1426,14 +1454,12 @@ extension EditWorkspaceViewController {
         layers.onMove = { [weak self] id, index in self?.moveLayer(id, toOverlayIndex: index) }
         layers.onPixelation = { [weak self] enabled in self?.layerTool?.choosePixelation(enabled) }
         layers.onShape = { [weak self] shape in self?.layerTool?.chooseShape(shape) }
-        layers.selectionMenu = selectionMenu()
         layers.onAddImage = { [weak self] source in self?.presentImagePicker(source) }
         layers.onParameterBegin = { [weak self] parameter in self?.layerTool?.beginParameter(parameter) }
         layers.onParameterChange = { [weak self] parameter, value in self?.layerTool?.changeParameter(parameter, value: value) }
         layers.onParameterEnd = { [weak self] in self?.layerTool?.endParameter() }
         layers.onParameterSet = { [weak self] parameter, value, label in self?.layerTool?.setParameter(parameter, value: value, label: label) }
         layers.onToggleAspectLock = { [weak self] in self?.layerTool?.toggleAspectLock() }
-        layers.onDetect = { [weak self] on in self?.setDetecting(on) }
     }
 
     // MARK: Pages
@@ -1499,14 +1525,6 @@ extension EditWorkspaceViewController {
     }
 
     // MARK: iPhone tools sheet
-
-    private func toggleToolSheet() {
-        if toolSheet != nil {
-            hideToolSheet(animated: true)
-        } else {
-            showToolSheet(page: panelPage == .info ? .light : panelPage)
-        }
-    }
 
     func showToolSheet(page: EditPanelPage) {
         if isSelectingBlur { setDrawBlurArmed(false) }
@@ -1590,6 +1608,7 @@ extension EditWorkspaceViewController {
         updateCropMode()
         updateLayerMode()
         updateDetectionMode()
+        updateDock()
     }
 
     private func updateCropMode() {
@@ -1695,6 +1714,7 @@ extension EditWorkspaceViewController {
         let changes = {
             self.topBar.alpha = alpha
             self.actionsSurface.alpha = alpha
+            self.toolDock.alpha = alpha
             if self.isFilmstripCollapsed {
                 self.filmstripExpandButton.alpha = alpha
             } else {
@@ -1806,6 +1826,102 @@ extension EditWorkspaceViewController {
         }
     }
 
+    private func configureToolDock() {
+        for (button, page) in [(adjustButton, EditPanelPage.light), (cropButton, .crop), (layersButton, .layers)] {
+            button.addAction(UIAction { [weak self] _ in
+                guard let self else { return }
+                if !self.isCompact, self.isInspectorVisible, self.toolPanel.page == page {
+                    self.toggleInspector()
+                } else {
+                    self.openTool(page)
+                }
+            }, for: .primaryActionTriggered)
+        }
+        blurButton.addAction(UIAction { [weak self] _ in
+            guard let self, !self.isCompact else { return }
+            self.setDrawBlurArmed(true)
+        }, for: .primaryActionTriggered)
+        let layersWidth = selectionLayers.widthAnchor.constraint(equalToConstant: EditChrome.barHeight)
+        layersWidth.priority = .required - 1
+        layersWidth.isActive = true
+        selectionLayers.accessibilityLabel = "Toggle Layers"
+        selectionLayers.addAction(UIAction { [weak self] _ in self?.toggleInspector() }, for: .primaryActionTriggered)
+        for (index, button) in shapeButtons.enumerated() {
+            button.addAction(UIAction { [weak self] _ in
+                self?.selectBlur(LayerToolController.shapes[index])
+            }, for: .primaryActionTriggered)
+        }
+        func fill(_ surface: UIVisualEffectView, with buttons: [UIButton]) {
+            let stack = UIStackView(arrangedSubviews: buttons)
+            stack.distribution = .fillEqually
+            stack.translatesAutoresizingMaskIntoConstraints = false
+            let content = surface.contentView
+            content.addSubview(stack)
+            NSLayoutConstraint.activate([
+                stack.topAnchor.constraint(equalTo: content.topAnchor),
+                stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+                stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 6),
+                stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -6),
+            ])
+        }
+        fill(toolDock, with: [adjustButton, cropButton, blurButton, layersButton])
+        fill(shapeBar, with: shapeButtons + [detectButton])
+        styleButton.setContentHuggingPriority(.required, for: .horizontal)
+        styleButton.showsMenuAsPrimaryAction = true
+        styleButton.configuration?.indicator = .popup
+        styleButton.configuration?.contentInsets = .zero
+        styleButton.configuration?.baseForegroundColor = AppTheme.textPrimary
+        styleButton.accessibilityLabel = "Blur style"
+        intensitySlider.onBegin = { [weak self] in
+            guard let tool = self?.layerTool, tool.hasDrawingSelection else { return }
+            tool.beginParameter(.intensity)
+        }
+        intensitySlider.onChange = { [weak self] value in
+            LayerToolController.defaultIntensity = value
+            self?.layerTool?.changeParameter(.intensity, value: value)
+        }
+        intensitySlider.onEnd = { [weak self] in self?.layerTool?.endParameter() }
+        intensitySlider.onReset = { [weak self] in
+            LayerToolController.defaultIntensity = 0.75
+            if let tool = self?.layerTool, tool.hasDrawingSelection {
+                tool.setParameter(.intensity, value: 0.75, label: "Reset Intensity")
+            }
+            self?.updateBlurSettings()
+        }
+    }
+
+    private func updateDock() {
+        let focused = isSelectingBlur || wantsDetection
+        filmstrip.isHidden = focused
+        filmstripExpandButton.isHidden = focused
+        toolDock.isHidden = focused || (isCompact && toolSheet != nil)
+        let active = isInspectorVisible && !isCompact ? toolPanel.page : nil
+        for (button, page) in [(adjustButton, EditPanelPage.light), (cropButton, .crop), (layersButton, .layers)] {
+            button.configuration?.baseForegroundColor = page == active ? AppTheme.accentPrimary : AppTheme.textPrimary
+            button.accessibilityTraits = page == active ? [.button, .selected] : .button
+        }
+        selectionLayers.accessibilityValue = isInspectorVisible ? "Open" : "Closed"
+        selectionLayers.configuration?.baseForegroundColor = isInspectorVisible ? AppTheme.accentPrimary : AppTheme.textPrimary
+    }
+
+    private func updateBlurSettings() {
+        let pixelated = layerTool?.usesPixelation ?? LayerToolController.defaultPixelated
+        let title = pixelated ? "Pixelated" : "Gaussian"
+        if styleButton.configuration?.title != title {
+            styleButton.configuration?.title = title
+            styleButton.accessibilityValue = title
+            let styles = [("Gaussian", "drop", false), ("Pixelated", "square.grid.3x3.fill", true)]
+            styleButton.menu = UIMenu(options: .singleSelection, children: styles.map { name, icon, enabled in
+                UIAction(title: name, image: UIImage(systemName: icon), state: pixelated == enabled ? .on : .off) { [weak self] _ in
+                    self?.layerTool?.choosePixelation(enabled)
+                    self?.updateBlurSettings()
+                }
+            })
+        }
+        let selected = layerTool?.hasDrawingSelection == true ? layerTool?.selectedLayer?.blur : nil
+        intensitySlider.setValue(selected?.intensity ?? LayerToolController.defaultIntensity)
+    }
+
     private func configureBrushSize() {
         brushPreview.isUserInteractionEnabled = false
         brushPreview.isHidden = true
@@ -1846,23 +1962,31 @@ extension EditWorkspaceViewController {
             self?.brushPreview.isHidden = true
         }, for: [.touchUpInside, .touchUpOutside, .touchCancel])
 
-        let row = UIStackView(arrangedSubviews: [title, brushSizeSlider, brushReadout])
+        [title, brushSizeSlider, brushReadout].forEach { sizeRow.addArrangedSubview($0) }
+        sizeRow.spacing = AppTheme.Spacing.s
+        let strength = UIStackView(arrangedSubviews: [styleButton, intensitySlider])
+        strength.spacing = AppTheme.Spacing.m
+        strength.alignment = .center
+        let row = UIStackView(arrangedSubviews: [strength, sizeRow])
+        row.axis = .vertical
         row.translatesAutoresizingMaskIntoConstraints = false
         row.spacing = AppTheme.Spacing.m
         brushBar.contentView.addSubview(row)
         let safe = view.safeAreaLayoutGuide
-        let width = brushBar.widthAnchor.constraint(equalToConstant: 380)
+        let width = brushBar.widthAnchor.constraint(equalToConstant: 360)
         width.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            brushBar.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            brushBar.centerXAnchor.constraint(equalTo: canvasAreaGuide.centerXAnchor),
+            brushBar.widthAnchor.constraint(lessThanOrEqualTo: canvasAreaGuide.widthAnchor),
             brushBar.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
             brushBar.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -AppTheme.Spacing.s),
-            brushBar.heightAnchor.constraint(equalToConstant: 52),
+            styleButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+
             width,
             row.leadingAnchor.constraint(equalTo: brushBar.contentView.leadingAnchor, constant: AppTheme.Spacing.l),
             row.trailingAnchor.constraint(equalTo: brushBar.contentView.trailingAnchor, constant: -AppTheme.Spacing.l),
-            row.topAnchor.constraint(equalTo: brushBar.contentView.topAnchor),
-            row.bottomAnchor.constraint(equalTo: brushBar.contentView.bottomAnchor),
+            row.topAnchor.constraint(equalTo: brushBar.contentView.topAnchor, constant: 8),
+            row.bottomAnchor.constraint(equalTo: brushBar.contentView.bottomAnchor, constant: -8),
             brushReadout.widthAnchor.constraint(equalToConstant: 54),
         ])
     }
@@ -1885,27 +2009,17 @@ extension EditWorkspaceViewController {
     }
 
     private func selectionMenu() -> UIMenu {
-        let options: [(String, String)] = [("Rectangle", "rectangle.dashed"), ("Circle", "circle.dashed"),
-                                           ("Ellipse", "oval"), ("Brush", "paintbrush")]
-        var children: [UIMenuElement] = zip(LayerToolController.shapes, options).map { shape, option in
+        var children: [UIMenuElement] = zip(LayerToolController.shapes, Self.shapeOptions).map { shape, option in
             UIAction(title: option.0, image: UIImage(systemName: option.1),
                      state: isSelectingBlur && LayerToolController.defaultShape == shape ? .on : .off) { [weak self] _ in
                 self?.selectBlur(shape)
             }
         }
-        if isSelectingBlur {
-            let pixelated = layerTool?.usesPixelation ?? LayerToolController.defaultPixelated
-            let styles = [("Gaussian", "drop", false), ("Pixelated", "square.grid.3x3.fill", true)]
-            let actions = styles.map { title, symbol, enabled in
-                UIAction(title: title, image: UIImage(systemName: symbol),
-                         state: pixelated == enabled ? .on : .off) { [weak self] _ in
-                    self?.layerTool?.choosePixelation(enabled)
-                    self?.refreshSelectionMenu()
-                }
-            }
-            children.append(UIMenu(title: "Blur Style", options: [.displayInline, .singleSelection], children: actions))
+        let detect = UIAction(title: "Detect Faces & Plates", image: UIImage(systemName: "sparkles")) { [weak self] _ in
+            self?.setDetecting(true)
         }
-        return UIMenu(title: "Select to Blur", image: UIImage(systemName: "rectangle.dashed"), children: children)
+        children.append(UIMenu(options: .displayInline, children: [detect]))
+        return UIMenu(title: "Blur", children: children)
     }
 
     private func refreshSelectionMenu() {
@@ -1918,8 +2032,14 @@ extension EditWorkspaceViewController {
         config?.indicator = .popup
         selectionButton.configuration = config
         selectionButton.menu = menu
-        selectionButton.accessibilityValue = (layerTool?.usesPixelation ?? LayerToolController.defaultPixelated) ? "Pixelated" : "Gaussian"
-        brushBar.isHidden = !LayerToolController.defaultShape.isBrush
+        for (index, button) in shapeButtons.enumerated() {
+            let active = LayerToolController.shapes[index] == LayerToolController.defaultShape
+            button.configuration?.baseForegroundColor = active ? AppTheme.accentPrimary : AppTheme.textPrimary
+            button.accessibilityTraits = active ? [.button, .selected] : .button
+        }
+        brushBar.isHidden = false
+        sizeRow.isHidden = !LayerToolController.defaultShape.isBrush
+        updateBlurSettings()
         brushPreview.isHidden = true
         brushSizeSlider.value = Float(LayerToolController.brushWidth)
         updateBrushReadout()
@@ -1956,9 +2076,7 @@ extension EditWorkspaceViewController {
             brushBar.isHidden = true
             brushPreview.isHidden = true
         }
-        actionsSurface.isHidden = armed || isCompact
-        filmstrip.isHidden = armed
-        filmstripExpandButton.isHidden = armed
+        actionsSurface.isHidden = armed
         applyInspectorState(animated: false)
         updateToolMode()
         layerTool?.setDrawArmed(armed)
@@ -2186,12 +2304,18 @@ extension EditWorkspaceViewController {
         updateFitInsets()
     }
 
+    /// Leave the applied regions visible and ready for manual corrections.
+    private func applyDetectedBlur() {
+        guard detectionTool?.applyBlur() != nil else { return }
+        setDrawBlurArmed(true)
+    }
+
     private func wireDetectionBar() {
         detectionBar.onSelectAll = { [weak self] kind in self?.detectionTool?.selectAll(kind) }
         detectionBar.onClear = { [weak self] in self?.detectionTool?.clearSelection() }
         detectionBar.onBorderRadius = { [weak self] value in self?.detectionTool?.setBorderRadius(value) }
         detectionBar.onIntensity = { [weak self] value in self?.detectionTool?.setIntensity(value) }
-        detectionBar.onApply = { [weak self] in self?.detectionTool?.applyBlur() }
+        detectionBar.onApply = { [weak self] in self?.applyDetectedBlur() }
         detectionBar.onRescan = { [weak self] in self?.detectionTool?.detect(force: true) }
         detectionBar.onDone = { [weak self] in self?.setDetecting(false) }
     }

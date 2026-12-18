@@ -11,10 +11,12 @@ use photo_core::{
     ExportEventKind, ExportItemResult, ExportItemStatus, ExportJobSummary, ExportOutcome,
     ExportPreset, ExportedFile, CaptureExif, IptcMetadataPatch, GestureUpdate, HistoryState, ImageDecoder,
     ImageParityMetrics, ImageTier, ImportFailure, ImportMode, ImportReport, IptcMetadata, Layer,
-    LayerKind, LightAndColor, NormalizedRect, PhotoAdjustments, PhotoEditGraph, PhotoFilter,
-    PhotoFormat, PhotoItem, PixelFormat, PlacedImageLayer, ProjectSummary, RenderOptions,
-    RenderedImage, ResampleFilter, ResizeAnchor, SafeCropTransform, TabItem, TabViewState,
-    WorkspaceSummary,
+    LayerKind, LightAndColor, NormalizedRect, PackageExportOptions, PackageExportReport,
+    PackageFormat, PackageImportConflictPolicy, PackageImportOptions, PackageImportReport,
+    PackageInspectionReport, PackageIntegrityIssue, PackageIntegrityPolicy, PackageIssueKind,
+    PhotoAdjustments, PhotoEditGraph, PhotoFilter, PhotoFormat, PhotoItem, PixelFormat,
+    PlacedImageLayer, ProjectSummary, RenderOptions, RenderedImage, ResampleFilter, ResizeAnchor,
+    SafeCropTransform, SourceStagingMode, TabItem, TabViewState, WorkspaceSummary,
 };
 
 uniffi::setup_scaffolding!();
@@ -35,6 +37,10 @@ pub enum PhotoFfiError {
     UnsupportedSchemaVersion { found: u32, supported: u32 },
     #[error("Image decode error: {detail}")]
     Decode { detail: String },
+    #[error("Invalid project package: {detail}")]
+    InvalidPackage { detail: String },
+    #[error("Integrity error: {detail}")]
+    IntegrityError { detail: String },
     #[error("Operation cancelled")]
     Cancelled,
     #[error("Internal error: {detail}")]
@@ -55,6 +61,8 @@ impl From<CoreError> for PhotoFfiError {
                 Self::UnsupportedSchemaVersion { found, supported }
             }
             CoreError::Decode(detail) => Self::Decode { detail },
+            CoreError::InvalidPackage(detail) => Self::InvalidPackage { detail },
+            CoreError::IntegrityError(detail) => Self::IntegrityError { detail },
             CoreError::Cancelled => Self::Cancelled,
         }
     }
@@ -1686,6 +1694,303 @@ pub fn read_jpeg_file_metadata(path: String) -> Result<EmbeddedJpegMetadataDto, 
     Ok(photo_core::read_jpeg_metadata(&bytes)?.into())
 }
 
+// -----------------------------------------------------------------------------
+// Milestone 6 DTOs: Cross-Platform Project Sharing & Portable Bundles
+// -----------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PackageFormatDto {
+    Directory,
+    ZipArchive,
+}
+
+impl From<PackageFormat> for PackageFormatDto {
+    fn from(value: PackageFormat) -> Self {
+        match value {
+            PackageFormat::Directory => Self::Directory,
+            PackageFormat::ZipArchive => Self::ZipArchive,
+        }
+    }
+}
+
+impl From<PackageFormatDto> for PackageFormat {
+    fn from(value: PackageFormatDto) -> Self {
+        match value {
+            PackageFormatDto::Directory => Self::Directory,
+            PackageFormatDto::ZipArchive => Self::ZipArchive,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SourceStagingModeDto {
+    Copy,
+    HardlinkOrCopy,
+}
+
+impl From<SourceStagingModeDto> for SourceStagingMode {
+    fn from(value: SourceStagingModeDto) -> Self {
+        match value {
+            SourceStagingModeDto::Copy => Self::Copy,
+            SourceStagingModeDto::HardlinkOrCopy => Self::HardlinkOrCopy,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PackageIntegrityPolicyDto {
+    Strict,
+    AllowIncomplete,
+}
+
+impl From<PackageIntegrityPolicyDto> for PackageIntegrityPolicy {
+    fn from(value: PackageIntegrityPolicyDto) -> Self {
+        match value {
+            PackageIntegrityPolicyDto::Strict => Self::Strict,
+            PackageIntegrityPolicyDto::AllowIncomplete => Self::AllowIncomplete,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PackageImportConflictPolicyDto {
+    CreateCopy,
+    ReplaceExisting,
+    FailIfExists,
+}
+
+impl From<PackageImportConflictPolicyDto> for PackageImportConflictPolicy {
+    fn from(value: PackageImportConflictPolicyDto) -> Self {
+        match value {
+            PackageImportConflictPolicyDto::CreateCopy => Self::CreateCopy,
+            PackageImportConflictPolicyDto::ReplaceExisting => Self::ReplaceExisting,
+            PackageImportConflictPolicyDto::FailIfExists => Self::FailIfExists,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PackageExportOptionsDto {
+    pub format: PackageFormatDto,
+    pub staging_mode: SourceStagingModeDto,
+    pub include_workspace_preset_overrides: bool,
+    pub allow_missing_sources: bool,
+    pub strict_source_integrity: bool,
+    pub overwrite_existing: bool,
+    pub compress_media: bool,
+}
+
+impl Default for PackageExportOptionsDto {
+    fn default() -> Self {
+        let d = PackageExportOptions::default();
+        Self {
+            format: d.format.into(),
+            staging_mode: SourceStagingModeDto::Copy,
+            include_workspace_preset_overrides: d.include_workspace_preset_overrides,
+            allow_missing_sources: d.allow_missing_sources,
+            strict_source_integrity: d.strict_source_integrity,
+            overwrite_existing: d.overwrite_existing,
+            compress_media: d.compress_media,
+        }
+    }
+}
+
+impl From<PackageExportOptionsDto> for PackageExportOptions {
+    fn from(value: PackageExportOptionsDto) -> Self {
+        Self {
+            format: value.format.into(),
+            staging_mode: value.staging_mode.into(),
+            include_workspace_preset_overrides: value.include_workspace_preset_overrides,
+            allow_missing_sources: value.allow_missing_sources,
+            strict_source_integrity: value.strict_source_integrity,
+            overwrite_existing: value.overwrite_existing,
+            compress_media: value.compress_media,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PackageImportOptionsDto {
+    pub integrity_policy: PackageIntegrityPolicyDto,
+    pub conflict_policy: PackageImportConflictPolicyDto,
+    pub import_export_presets_to_workspace: bool,
+    pub open_after_import: bool,
+}
+
+impl Default for PackageImportOptionsDto {
+    fn default() -> Self {
+        Self {
+            integrity_policy: PackageIntegrityPolicyDto::Strict,
+            conflict_policy: PackageImportConflictPolicyDto::CreateCopy,
+            import_export_presets_to_workspace: false,
+            open_after_import: false,
+        }
+    }
+}
+
+impl From<PackageImportOptionsDto> for PackageImportOptions {
+    fn from(value: PackageImportOptionsDto) -> Self {
+        Self {
+            integrity_policy: value.integrity_policy.into(),
+            conflict_policy: value.conflict_policy.into(),
+            import_export_presets_to_workspace: value.import_export_presets_to_workspace,
+            open_after_import: value.open_after_import,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PackageIssueKindDto {
+    MissingSourceFile,
+    CorruptSourceFile,
+    MissingAssetFile,
+    CorruptAssetFile,
+}
+
+impl From<PackageIssueKind> for PackageIssueKindDto {
+    fn from(value: PackageIssueKind) -> Self {
+        match value {
+            PackageIssueKind::MissingSourceFile => Self::MissingSourceFile,
+            PackageIssueKind::CorruptSourceFile => Self::CorruptSourceFile,
+            PackageIssueKind::MissingAssetFile => Self::MissingAssetFile,
+            PackageIssueKind::CorruptAssetFile => Self::CorruptAssetFile,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PackageIntegrityIssueDto {
+    pub kind: PackageIssueKindDto,
+    pub relative_path: String,
+    pub photo_id: Option<String>,
+    pub expected_sha256: Option<String>,
+    pub actual_sha256: Option<String>,
+    pub detail: String,
+}
+
+impl From<PackageIntegrityIssue> for PackageIntegrityIssueDto {
+    fn from(value: PackageIntegrityIssue) -> Self {
+        Self {
+            kind: value.kind.into(),
+            relative_path: value.relative_path,
+            photo_id: value.photo_id,
+            expected_sha256: value.expected_sha256,
+            actual_sha256: value.actual_sha256,
+            detail: value.detail,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PackageExportReportDto {
+    pub package_path: String,
+    pub format: PackageFormatDto,
+    pub project_id: String,
+    pub project_name: String,
+    pub photo_count: u32,
+    pub bundled_source_count: u32,
+    pub bundled_asset_count: u32,
+    pub deduplicated_asset_references: u32,
+    pub export_preset_override_count: u32,
+    pub total_bytes: u64,
+    pub missing_source_photo_ids: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+impl From<PackageExportReport> for PackageExportReportDto {
+    fn from(value: PackageExportReport) -> Self {
+        Self {
+            package_path: value.package_path.to_string_lossy().into_owned(),
+            format: value.format.into(),
+            project_id: value.project_id,
+            project_name: value.project_name,
+            photo_count: value.photo_count,
+            bundled_source_count: value.bundled_source_count,
+            bundled_asset_count: value.bundled_asset_count,
+            deduplicated_asset_references: value.deduplicated_asset_references,
+            export_preset_override_count: value.export_preset_override_count,
+            total_bytes: value.total_bytes,
+            missing_source_photo_ids: value.missing_source_photo_ids,
+            warnings: value.warnings,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PackageInspectionReportDto {
+    pub package_path: String,
+    pub format: PackageFormatDto,
+    pub schema_version: u32,
+    pub package_format_version: u32,
+    pub project_id: String,
+    pub project_name: String,
+    pub photo_count: u32,
+    pub select_count: u32,
+    pub open_tab_count: u32,
+    pub asset_count: u32,
+    pub export_preset_override_count: u32,
+    pub total_bytes: u64,
+    pub is_valid: bool,
+    pub issues: Vec<PackageIntegrityIssueDto>,
+}
+
+impl From<PackageInspectionReport> for PackageInspectionReportDto {
+    fn from(value: PackageInspectionReport) -> Self {
+        Self {
+            package_path: value.package_path.to_string_lossy().into_owned(),
+            format: value.format.into(),
+            schema_version: value.schema_version,
+            package_format_version: value.package_format_version,
+            project_id: value.project_id,
+            project_name: value.project_name,
+            photo_count: value.photo_count,
+            select_count: value.select_count,
+            open_tab_count: value.open_tab_count,
+            asset_count: value.asset_count,
+            export_preset_override_count: value.export_preset_override_count,
+            total_bytes: value.total_bytes,
+            is_valid: value.is_valid,
+            issues: value.issues.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PackageImportReportDto {
+    pub project: ProjectSummaryDto,
+    pub original_project_id: String,
+    pub reassigned_project_id: bool,
+    pub imported_photo_count: u32,
+    pub missing_photo_count: u32,
+    pub imported_asset_count: u32,
+    pub export_preset_override_count: u32,
+    pub integrity_issues: Vec<PackageIntegrityIssueDto>,
+}
+
+impl From<PackageImportReport> for PackageImportReportDto {
+    fn from(value: PackageImportReport) -> Self {
+        Self {
+            project: value.project.into(),
+            original_project_id: value.original_project_id,
+            reassigned_project_id: value.reassigned_project_id,
+            imported_photo_count: value.imported_photo_count,
+            missing_photo_count: value.missing_photo_count,
+            imported_asset_count: value.imported_asset_count,
+            export_preset_override_count: value.export_preset_override_count,
+            integrity_issues: value.integrity_issues.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+/// Inspects and SHA-256 verifies a `.photoproject` directory or `.photoproject.zip` archive
+/// without needing a controller lock or modifying any workspace state.
+#[uniffi::export]
+pub fn inspect_project_package(
+    package_path: String,
+) -> Result<PackageInspectionReportDto, PhotoFfiError> {
+    Ok(photo_core::inspect_project_package(std::path::Path::new(&package_path))?.into())
+}
+
 /// Thread-safe UniFFI facade over `photo_core::AppController`.
 #[derive(uniffi::Object)]
 pub struct PhotoController {
@@ -2574,6 +2879,107 @@ impl PhotoController {
             .wait_for_job(job_id, Duration::from_millis(timeout_ms))
             .map(Into::into))
     }
+
+    // -------------------------------------------------------------------------
+    // Milestone 6: Project Export Preset Overrides & Portable Bundles
+    // -------------------------------------------------------------------------
+
+    pub fn project_export_preset_overrides(&self) -> Result<Vec<ExportPresetDto>, PhotoFfiError> {
+        let guard = self.lock()?;
+        Ok(guard
+            .project_export_preset_overrides()
+            .iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    pub fn set_project_export_preset_overrides(
+        &self,
+        presets: Vec<ExportPresetDto>,
+    ) -> Result<Vec<ExportPresetDto>, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        let core_presets = presets.into_iter().map(Into::into).collect();
+        Ok(guard
+            .set_project_export_preset_overrides(core_presets)?
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    pub fn effective_export_presets(&self) -> Result<Vec<ExportPresetDto>, PhotoFfiError> {
+        let guard = self.lock()?;
+        Ok(guard
+            .effective_export_presets()
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    /// Exports any project in the workspace to a portable `.photoproject` directory or
+    /// `.photoproject.zip` archive. Heavy file copying and zipping run outside the controller lock.
+    pub fn export_project_package(
+        &self,
+        project_id: String,
+        destination_path: String,
+        options: PackageExportOptionsDto,
+    ) -> Result<PackageExportReportDto, PhotoFfiError> {
+        let core_options: PackageExportOptions = options.into();
+        let inputs = {
+            let guard = self.lock()?;
+            guard.prepare_project_package_inputs(&project_id, &core_options)?
+        };
+        Ok(photo_core::write_project_package(
+            &inputs,
+            std::path::Path::new(&destination_path),
+            &core_options,
+        )?
+        .into())
+    }
+
+    /// Exports the active project to a portable `.photoproject` directory or `.photoproject.zip`
+    /// archive. Heavy file copying and zipping run outside the controller lock.
+    pub fn export_active_project_package(
+        &self,
+        destination_path: String,
+        options: PackageExportOptionsDto,
+    ) -> Result<PackageExportReportDto, PhotoFfiError> {
+        let core_options: PackageExportOptions = options.into();
+        let inputs = {
+            let guard = self.lock()?;
+            let active_id = guard
+                .active_project_id()
+                .ok_or(CoreError::NoActiveProject)?
+                .to_string();
+            guard.prepare_project_package_inputs(&active_id, &core_options)?
+        };
+        Ok(photo_core::write_project_package(
+            &inputs,
+            std::path::Path::new(&destination_path),
+            &core_options,
+        )?
+        .into())
+    }
+
+    /// Read-only inspection and SHA-256 verification of a portable project package.
+    pub fn inspect_project_package(
+        &self,
+        package_path: String,
+    ) -> Result<PackageInspectionReportDto, PhotoFfiError> {
+        Ok(photo_core::inspect_project_package(std::path::Path::new(&package_path))?.into())
+    }
+
+    /// Verifies and transactionally imports a `.photoproject` directory or `.photoproject.zip`
+    /// archive into this workspace.
+    pub fn import_project_package(
+        &self,
+        package_path: String,
+        options: PackageImportOptionsDto,
+    ) -> Result<PackageImportReportDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .import_project_package(&package_path, &options.into())?
+            .into())
+    }
 }
 
 impl PhotoController {
@@ -3251,6 +3657,207 @@ mod tests {
         assert!(!ctrl.cancel_export(9_999).unwrap());
         ctrl.delete_export_preset(custom.id).unwrap();
         assert!(ctrl.reset_export_preset("wire-standard".into()).unwrap().is_builtin);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn ffi_milestone6_portable_bundle_roundtrip_and_integrity() {
+        let root = std::env::temp_dir().join(format!("photo-ffi-m6-{}", uuid::Uuid::new_v4()));
+        let src_dir = root.join("card");
+        std::fs::create_dir_all(&src_dir).unwrap();
+
+        let (w, h) = (120u32, 80u32);
+        let jpeg = DecodedImage {
+            width: w,
+            height: h,
+            pixel_format: PixelFormat::Rgb8,
+            pixels: vec![135u8; (w * h * 3) as usize],
+            original_width: w,
+            original_height: h,
+            exif_orientation: 1,
+            icc_profile: None,
+            used_embedded_preview: false,
+        }
+        .encode_jpeg(90)
+        .unwrap();
+        let photo_path = src_dir.join("FFI_M6.jpg");
+        std::fs::write(&photo_path, &jpeg).unwrap();
+        let logo_path = src_dir.join("logo.png");
+        std::fs::write(&logo_path, build_minimal_rgba_png_2x2()).unwrap();
+
+        let ctrl_a = PhotoController::new(root.join("ws_a").to_string_lossy().into_owned()).unwrap();
+        let proj = ctrl_a.create_project("FFI Handoff".into()).unwrap();
+        let report = ctrl_a
+            .import_photos(
+                vec![photo_path.to_string_lossy().into_owned()],
+                ImportModeDto::ReferenceInPlace,
+            )
+            .unwrap();
+        let photo_id = report.imported[0].id.clone();
+        ctrl_a.toggle_flag(photo_id.clone()).unwrap();
+        let tab = ctrl_a.open_tab(photo_id.clone()).unwrap();
+        let asset = ctrl_a
+            .import_project_asset(logo_path.to_string_lossy().into_owned())
+            .unwrap();
+        ctrl_a
+            .add_blur_region(
+                photo_id.clone(),
+                Some("Face".into()),
+                BlurRegionLayerDto {
+                    bounds: NormalizedRectDto {
+                        x: 0.2,
+                        y: 0.2,
+                        width: 0.25,
+                        height: 0.25,
+                    },
+                    border_radius: 1.0,
+                    intensity: 0.8,
+                    rotation_deg: 0.0,
+                    source_detection_id: None,
+                },
+            )
+            .unwrap();
+        ctrl_a
+            .add_placed_image(
+                photo_id.clone(),
+                Some("Logo".into()),
+                PlacedImageLayerDto {
+                    asset_path: asset,
+                    bounds: NormalizedRectDto {
+                        x: 0.7,
+                        y: 0.7,
+                        width: 0.2,
+                        height: 0.2,
+                    },
+                    rotation_deg: 0.0,
+                    opacity: 0.9,
+                    aspect_locked: true,
+                },
+            )
+            .unwrap();
+        ctrl_a
+            .update_photo_metadata(
+                photo_id.clone(),
+                IptcMetadataDto {
+                    caption: "Field handoff caption".into(),
+                    byline: "Maja Lind".into(),
+                    credit: "DR".into(),
+                    headline: String::new(),
+                    city: "Aarhus".into(),
+                    country: "Danmark".into(),
+                    keywords: vec!["news".into()],
+                },
+            )
+            .unwrap();
+        ctrl_a
+            .set_project_export_preset_overrides(vec![ExportPresetDto {
+                id: "wire-standard".into(),
+                name: "Wire Q89".into(),
+                max_long_edge_px: 100,
+                jpeg_quality: 89,
+                embed_iptc: true,
+                allow_upscale: false,
+                preserve_camera_exif: true,
+                is_builtin: true,
+            }])
+            .unwrap();
+
+        let render_opts = RenderOptionsDto {
+            pixel_format: PixelFormatDto::Rgba8,
+            max_long_edge: None,
+            resample_filter: ResampleFilterDto::Lanczos3,
+            apply_edits: true,
+        };
+        let ref_render = ctrl_a.render_photo(photo_id.clone(), render_opts).unwrap();
+
+        let zip_path = root.join("FFI_Handoff.photoproject.zip");
+        let dir_path = root.join("FFI_Handoff.photoproject");
+        let export_zip = ctrl_a
+            .export_active_project_package(
+                zip_path.to_string_lossy().into_owned(),
+                PackageExportOptionsDto::default(),
+            )
+            .unwrap();
+        assert_eq!(export_zip.bundled_source_count, 1);
+        assert_eq!(export_zip.bundled_asset_count, 1);
+        assert_eq!(export_zip.export_preset_override_count, 1);
+
+        ctrl_a
+            .export_project_package(
+                proj.id.clone(),
+                dir_path.to_string_lossy().into_owned(),
+                PackageExportOptionsDto {
+                    format: PackageFormatDto::Directory,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        let inspected = inspect_project_package(zip_path.to_string_lossy().into_owned()).unwrap();
+        assert!(inspected.is_valid);
+        assert_eq!(inspected.select_count, 1);
+        assert_eq!(inspected.open_tab_count, 1);
+
+        // Delete original source card + workspace A, then import into fresh workspace B.
+        drop(ctrl_a);
+        std::fs::remove_dir_all(&src_dir).unwrap();
+        std::fs::remove_dir_all(root.join("ws_a")).unwrap();
+
+        let ctrl_b = PhotoController::new(root.join("ws_b").to_string_lossy().into_owned()).unwrap();
+        let imported = ctrl_b
+            .import_project_package(
+                zip_path.to_string_lossy().into_owned(),
+                PackageImportOptionsDto {
+                    open_after_import: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(imported.project.id, proj.id);
+        assert_eq!(imported.imported_photo_count, 1);
+        assert_eq!(imported.imported_asset_count, 1);
+        assert_eq!(ctrl_b.list_tabs().unwrap()[0].id, tab.id);
+        assert_eq!(
+            ctrl_b.photo_metadata(photo_id.clone()).unwrap().byline,
+            "Maja Lind"
+        );
+        assert_eq!(
+            ctrl_b.effective_export_presets().unwrap()[0].max_long_edge_px,
+            100
+        );
+        assert_eq!(
+            ctrl_b
+                .render_photo(photo_id, render_opts)
+                .unwrap()
+                .checksum_sha256,
+            ref_render.checksum_sha256
+        );
+
+        // Corrupt a file inside the directory bundle and verify IntegrityError over FFI.
+        let src_entry = std::fs::read_dir(dir_path.join("sources"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let mut bytes = std::fs::read(&src_entry).unwrap();
+        bytes[0] ^= 0xFF;
+        std::fs::write(&src_entry, bytes).unwrap();
+
+        let bad_inspect = ctrl_b
+            .inspect_project_package(dir_path.to_string_lossy().into_owned())
+            .unwrap();
+        assert!(!bad_inspect.is_valid);
+        assert_eq!(bad_inspect.issues[0].kind, PackageIssueKindDto::CorruptSourceFile);
+
+        assert!(matches!(
+            ctrl_b.import_project_package(
+                dir_path.to_string_lossy().into_owned(),
+                PackageImportOptionsDto::default(),
+            ),
+            Err(PhotoFfiError::IntegrityError { .. })
+        ));
+
         let _ = std::fs::remove_dir_all(&root);
     }
 }

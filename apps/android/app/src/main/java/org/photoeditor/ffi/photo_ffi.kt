@@ -737,6 +737,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_func_compute_safe_crop_transform(
     ): Int
+    external fun uniffi_photo_ffi_checksum_func_inspect_project_package(
+    ): Int
     external fun uniffi_photo_ffi_checksum_func_photo_core_version(
     ): Int
     external fun uniffi_photo_ffi_checksum_func_read_jpeg_file_metadata(
@@ -811,15 +813,21 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_duplicate_layer(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_effective_export_presets(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_enqueue_rendition(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_enqueue_rendition_batch(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_export_active_project_package(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_export_job_summary(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_export_photo(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_export_presets(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_export_project_package(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_get_before_after_snapshot(
     ): Int
@@ -836,6 +844,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_photo_ffi_checksum_method_photocontroller_import_photos(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_import_project_asset(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_import_project_package(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_inspect_project_package(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_last_viewed_photo_id(
     ): Int
@@ -856,6 +868,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_photo_ffi_checksum_method_photocontroller_open_tab(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_photo_metadata(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_project_export_preset_overrides(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_redo(
     ): Int
@@ -898,6 +912,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_photo_ffi_checksum_method_photocontroller_set_last_viewed_photo(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_set_layer_visible(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_set_project_export_preset_overrides(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_set_tab_dirty(
     ): Int
@@ -1036,15 +1052,21 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_duplicate_layer(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_effective_export_presets(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_enqueue_rendition(`ptr`: Long,`photoId`: RustBuffer.ByValue,`tier`: RustBuffer.ByValue,`priority`: RustBuffer.ByValue,`batchTag`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_photo_ffi_fn_method_photocontroller_enqueue_rendition_batch(`ptr`: Long,`photoIds`: RustBuffer.ByValue,`tier`: RustBuffer.ByValue,`priority`: RustBuffer.ByValue,`batchTag`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_export_active_project_package(`ptr`: Long,`destinationPath`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_export_job_summary(`ptr`: Long,`jobId`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_export_photo(`ptr`: Long,`photoId`: RustBuffer.ByValue,`presetId`: RustBuffer.ByValue,`destinationDir`: RustBuffer.ByValue,`collisionPolicy`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_export_presets(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_export_project_package(`ptr`: Long,`projectId`: RustBuffer.ByValue,`destinationPath`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_get_before_after_snapshot(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1061,6 +1083,10 @@ internal object UniffiLib {
     external fun uniffi_photo_ffi_fn_method_photocontroller_import_photos(`ptr`: Long,`paths`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_import_project_asset(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_import_project_package(`ptr`: Long,`packagePath`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_inspect_project_package(`ptr`: Long,`packagePath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_last_viewed_photo_id(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1081,6 +1107,8 @@ internal object UniffiLib {
     external fun uniffi_photo_ffi_fn_method_photocontroller_open_tab(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_photo_metadata(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_project_export_preset_overrides(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_redo(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1124,6 +1152,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_photo_ffi_fn_method_photocontroller_set_layer_visible(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,`visible`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_set_project_export_preset_overrides(`ptr`: Long,`presets`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_set_tab_dirty(`ptr`: Long,`tabId`: RustBuffer.ByValue,`isDirty`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_start_export(`ptr`: Long,`photoIds`: RustBuffer.ByValue,`presetId`: RustBuffer.ByValue,`destinationDir`: RustBuffer.ByValue,`collisionPolicy`: RustBuffer.ByValue,`maxParallel`: Int,uniffi_out_err: Pointer, 
@@ -1165,6 +1195,8 @@ internal object UniffiLib {
     external fun uniffi_photo_ffi_fn_func_compare_image_buffers(`width`: Int,`height`: Int,`pixelFormat`: RustBuffer.ByValue,`pixelsA`: RustBuffer.ByValue,`pixelsB`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_func_compute_safe_crop_transform(`sourceWidth`: Int,`sourceHeight`: Int,`geometry`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_func_inspect_project_package(`packagePath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_func_photo_core_version(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1295,6 +1327,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_func_compute_safe_crop_transform() and 0xFFFF) != 6543) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_func_inspect_project_package() and 0xFFFF) != 39914) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_func_photo_core_version() and 0xFFFF) != 47852) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1406,10 +1441,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_duplicate_layer() and 0xFFFF) != 49641) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_effective_export_presets() and 0xFFFF) != 20740) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_enqueue_rendition() and 0xFFFF) != 40888) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_enqueue_rendition_batch() and 0xFFFF) != 29843) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_export_active_project_package() and 0xFFFF) != 37141) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_export_job_summary() and 0xFFFF) != 65120) {
@@ -1419,6 +1460,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_export_presets() and 0xFFFF) != 31214) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_export_project_package() and 0xFFFF) != 18917) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_get_before_after_snapshot() and 0xFFFF) != 7424) {
@@ -1443,6 +1487,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_import_project_asset() and 0xFFFF) != 49668) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_import_project_package() and 0xFFFF) != 63541) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_inspect_project_package() and 0xFFFF) != 15423) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_last_viewed_photo_id() and 0xFFFF) != 49987) {
@@ -1473,6 +1523,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_photo_metadata() and 0xFFFF) != 55054) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_project_export_preset_overrides() and 0xFFFF) != 42152) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_redo() and 0xFFFF) != 62413) {
@@ -1536,6 +1589,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_layer_visible() and 0xFFFF) != 34527) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_project_export_preset_overrides() and 0xFFFF) != 17579) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_tab_dirty() and 0xFFFF) != 41644) {
@@ -2179,9 +2235,17 @@ public interface PhotoControllerInterface {
     
     fun `duplicateLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String): LayerDto
     
+    fun `effectiveExportPresets`(): List<ExportPresetDto>
+    
     fun `enqueueRendition`(`photoId`: kotlin.String, `tier`: ImageTierDto, `priority`: DecodePriorityDto, `batchTag`: kotlin.String?): kotlin.ULong
     
     fun `enqueueRenditionBatch`(`photoIds`: List<kotlin.String>, `tier`: ImageTierDto, `priority`: DecodePriorityDto, `batchTag`: kotlin.String?): List<kotlin.ULong>
+    
+    /**
+     * Exports the active project to a portable `.photoproject` directory or `.photoproject.zip`
+     * archive. Heavy file copying and zipping run outside the controller lock.
+     */
+    fun `exportActiveProjectPackage`(`destinationPath`: kotlin.String, `options`: PackageExportOptionsDto): PackageExportReportDto
     
     fun `exportJobSummary`(`jobId`: kotlin.ULong): ExportJobSummaryDto?
     
@@ -2192,6 +2256,12 @@ public interface PhotoControllerInterface {
     fun `exportPhoto`(`photoId`: kotlin.String, `presetId`: kotlin.String, `destinationDir`: kotlin.String, `collisionPolicy`: ExportCollisionPolicyDto): ExportOutcomeDto
     
     fun `exportPresets`(): List<ExportPresetDto>
+    
+    /**
+     * Exports any project in the workspace to a portable `.photoproject` directory or
+     * `.photoproject.zip` archive. Heavy file copying and zipping run outside the controller lock.
+     */
+    fun `exportProjectPackage`(`projectId`: kotlin.String, `destinationPath`: kotlin.String, `options`: PackageExportOptionsDto): PackageExportReportDto
     
     fun `getBeforeAfterSnapshot`(`photoId`: kotlin.String): BeforeAfterSnapshotDto
     
@@ -2215,6 +2285,17 @@ public interface PhotoControllerInterface {
      * project's `assets/` folder without altering the original file.
      */
     fun `importProjectAsset`(`sourcePath`: kotlin.String): kotlin.String
+    
+    /**
+     * Verifies and transactionally imports a `.photoproject` directory or `.photoproject.zip`
+     * archive into this workspace.
+     */
+    fun `importProjectPackage`(`packagePath`: kotlin.String, `options`: PackageImportOptionsDto): PackageImportReportDto
+    
+    /**
+     * Read-only inspection and SHA-256 verification of a portable project package.
+     */
+    fun `inspectProjectPackage`(`packagePath`: kotlin.String): PackageInspectionReportDto
     
     fun `lastViewedPhotoId`(): kotlin.String?
     
@@ -2241,6 +2322,8 @@ public interface PhotoControllerInterface {
     fun `openTab`(`photoId`: kotlin.String): TabItemDto
     
     fun `photoMetadata`(`photoId`: kotlin.String): IptcMetadataDto
+    
+    fun `projectExportPresetOverrides`(): List<ExportPresetDto>
     
     fun `redo`(`photoId`: kotlin.String): PhotoEditGraphDto?
     
@@ -2291,6 +2374,8 @@ public interface PhotoControllerInterface {
     fun `setLastViewedPhoto`(`photoId`: kotlin.String?)
     
     fun `setLayerVisible`(`photoId`: kotlin.String, `layerId`: kotlin.String, `visible`: kotlin.Boolean): LayerDto
+    
+    fun `setProjectExportPresetOverrides`(`presets`: List<ExportPresetDto>): List<ExportPresetDto>
     
     fun `setTabDirty`(`tabId`: kotlin.String, `isDirty`: kotlin.Boolean): TabItemDto
     
@@ -2989,6 +3074,20 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    @Throws(PhotoFfiException::class)override fun `effectiveExportPresets`(): List<ExportPresetDto> {
+            return FfiConverterSequenceTypeExportPresetDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_effective_export_presets(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `enqueueRendition`(`photoId`: kotlin.String, `tier`: ImageTierDto, `priority`: DecodePriorityDto, `batchTag`: kotlin.String?): kotlin.ULong {
             return FfiConverterULong.lift(
     callWithHandle {
@@ -3018,6 +3117,26 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         FfiConverterTypeImageTierDto.lower(`tier`),
         FfiConverterTypeDecodePriorityDto.lower(`priority`),
         FfiConverterOptionalString.lower(`batchTag`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Exports the active project to a portable `.photoproject` directory or `.photoproject.zip`
+     * archive. Heavy file copying and zipping run outside the controller lock.
+     */
+    @Throws(PhotoFfiException::class)override fun `exportActiveProjectPackage`(`destinationPath`: kotlin.String, `options`: PackageExportOptionsDto): PackageExportReportDto {
+            return FfiConverterTypePackageExportReportDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_export_active_project_package(
+        it,
+        
+        FfiConverterString.lower(`destinationPath`),
+        FfiConverterTypePackageExportOptionsDto.lower(`options`),_status)
 }
     }
     )
@@ -3069,6 +3188,27 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_export_presets(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Exports any project in the workspace to a portable `.photoproject` directory or
+     * `.photoproject.zip` archive. Heavy file copying and zipping run outside the controller lock.
+     */
+    @Throws(PhotoFfiException::class)override fun `exportProjectPackage`(`projectId`: kotlin.String, `destinationPath`: kotlin.String, `options`: PackageExportOptionsDto): PackageExportReportDto {
+            return FfiConverterTypePackageExportReportDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_export_project_package(
+        it,
+        
+        FfiConverterString.lower(`projectId`),
+        FfiConverterString.lower(`destinationPath`),
+        FfiConverterTypePackageExportOptionsDto.lower(`options`),_status)
 }
     }
     )
@@ -3198,6 +3338,44 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         it,
         
         FfiConverterString.lower(`sourcePath`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Verifies and transactionally imports a `.photoproject` directory or `.photoproject.zip`
+     * archive into this workspace.
+     */
+    @Throws(PhotoFfiException::class)override fun `importProjectPackage`(`packagePath`: kotlin.String, `options`: PackageImportOptionsDto): PackageImportReportDto {
+            return FfiConverterTypePackageImportReportDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_import_project_package(
+        it,
+        
+        FfiConverterString.lower(`packagePath`),
+        FfiConverterTypePackageImportOptionsDto.lower(`options`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Read-only inspection and SHA-256 verification of a portable project package.
+     */
+    @Throws(PhotoFfiException::class)override fun `inspectProjectPackage`(`packagePath`: kotlin.String): PackageInspectionReportDto {
+            return FfiConverterTypePackageInspectionReportDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_inspect_project_package(
+        it,
+        
+        FfiConverterString.lower(`packagePath`),_status)
 }
     }
     )
@@ -3357,6 +3535,20 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         it,
         
         FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `projectExportPresetOverrides`(): List<ExportPresetDto> {
+            return FfiConverterSequenceTypeExportPresetDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_project_export_preset_overrides(
+        it,
+        _status)
 }
     }
     )
@@ -3697,6 +3889,21 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         FfiConverterString.lower(`photoId`),
         FfiConverterString.lower(`layerId`),
         FfiConverterBoolean.lower(`visible`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `setProjectExportPresetOverrides`(`presets`: List<ExportPresetDto>): List<ExportPresetDto> {
+            return FfiConverterSequenceTypeExportPresetDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_set_project_export_preset_overrides(
+        it,
+        
+        FfiConverterSequenceTypeExportPresetDto.lower(`presets`),_status)
 }
     }
     )
@@ -5749,6 +5956,429 @@ public object FfiConverterTypeNormalizedRectDto: FfiConverterRustBuffer<Normaliz
 
 
 
+data class PackageExportOptionsDto (
+    var `format`: PackageFormatDto
+    , 
+    var `stagingMode`: SourceStagingModeDto
+    , 
+    var `includeWorkspacePresetOverrides`: kotlin.Boolean
+    , 
+    var `allowMissingSources`: kotlin.Boolean
+    , 
+    var `strictSourceIntegrity`: kotlin.Boolean
+    , 
+    var `overwriteExisting`: kotlin.Boolean
+    , 
+    var `compressMedia`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePackageExportOptionsDto: FfiConverterRustBuffer<PackageExportOptionsDto> {
+    override fun read(buf: ByteBuffer): PackageExportOptionsDto {
+        return PackageExportOptionsDto(
+            FfiConverterTypePackageFormatDto.read(buf),
+            FfiConverterTypeSourceStagingModeDto.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PackageExportOptionsDto) = (
+            FfiConverterTypePackageFormatDto.allocationSize(value.`format`) +
+            FfiConverterTypeSourceStagingModeDto.allocationSize(value.`stagingMode`) +
+            FfiConverterBoolean.allocationSize(value.`includeWorkspacePresetOverrides`) +
+            FfiConverterBoolean.allocationSize(value.`allowMissingSources`) +
+            FfiConverterBoolean.allocationSize(value.`strictSourceIntegrity`) +
+            FfiConverterBoolean.allocationSize(value.`overwriteExisting`) +
+            FfiConverterBoolean.allocationSize(value.`compressMedia`)
+    )
+
+    override fun write(value: PackageExportOptionsDto, buf: ByteBuffer) {
+            FfiConverterTypePackageFormatDto.write(value.`format`, buf)
+            FfiConverterTypeSourceStagingModeDto.write(value.`stagingMode`, buf)
+            FfiConverterBoolean.write(value.`includeWorkspacePresetOverrides`, buf)
+            FfiConverterBoolean.write(value.`allowMissingSources`, buf)
+            FfiConverterBoolean.write(value.`strictSourceIntegrity`, buf)
+            FfiConverterBoolean.write(value.`overwriteExisting`, buf)
+            FfiConverterBoolean.write(value.`compressMedia`, buf)
+    }
+}
+
+
+
+data class PackageExportReportDto (
+    var `packagePath`: kotlin.String
+    , 
+    var `format`: PackageFormatDto
+    , 
+    var `projectId`: kotlin.String
+    , 
+    var `projectName`: kotlin.String
+    , 
+    var `photoCount`: kotlin.UInt
+    , 
+    var `bundledSourceCount`: kotlin.UInt
+    , 
+    var `bundledAssetCount`: kotlin.UInt
+    , 
+    var `deduplicatedAssetReferences`: kotlin.UInt
+    , 
+    var `exportPresetOverrideCount`: kotlin.UInt
+    , 
+    var `totalBytes`: kotlin.ULong
+    , 
+    var `missingSourcePhotoIds`: List<kotlin.String>
+    , 
+    var `warnings`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePackageExportReportDto: FfiConverterRustBuffer<PackageExportReportDto> {
+    override fun read(buf: ByteBuffer): PackageExportReportDto {
+        return PackageExportReportDto(
+            FfiConverterString.read(buf),
+            FfiConverterTypePackageFormatDto.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PackageExportReportDto) = (
+            FfiConverterString.allocationSize(value.`packagePath`) +
+            FfiConverterTypePackageFormatDto.allocationSize(value.`format`) +
+            FfiConverterString.allocationSize(value.`projectId`) +
+            FfiConverterString.allocationSize(value.`projectName`) +
+            FfiConverterUInt.allocationSize(value.`photoCount`) +
+            FfiConverterUInt.allocationSize(value.`bundledSourceCount`) +
+            FfiConverterUInt.allocationSize(value.`bundledAssetCount`) +
+            FfiConverterUInt.allocationSize(value.`deduplicatedAssetReferences`) +
+            FfiConverterUInt.allocationSize(value.`exportPresetOverrideCount`) +
+            FfiConverterULong.allocationSize(value.`totalBytes`) +
+            FfiConverterSequenceString.allocationSize(value.`missingSourcePhotoIds`) +
+            FfiConverterSequenceString.allocationSize(value.`warnings`)
+    )
+
+    override fun write(value: PackageExportReportDto, buf: ByteBuffer) {
+            FfiConverterString.write(value.`packagePath`, buf)
+            FfiConverterTypePackageFormatDto.write(value.`format`, buf)
+            FfiConverterString.write(value.`projectId`, buf)
+            FfiConverterString.write(value.`projectName`, buf)
+            FfiConverterUInt.write(value.`photoCount`, buf)
+            FfiConverterUInt.write(value.`bundledSourceCount`, buf)
+            FfiConverterUInt.write(value.`bundledAssetCount`, buf)
+            FfiConverterUInt.write(value.`deduplicatedAssetReferences`, buf)
+            FfiConverterUInt.write(value.`exportPresetOverrideCount`, buf)
+            FfiConverterULong.write(value.`totalBytes`, buf)
+            FfiConverterSequenceString.write(value.`missingSourcePhotoIds`, buf)
+            FfiConverterSequenceString.write(value.`warnings`, buf)
+    }
+}
+
+
+
+data class PackageImportOptionsDto (
+    var `integrityPolicy`: PackageIntegrityPolicyDto
+    , 
+    var `conflictPolicy`: PackageImportConflictPolicyDto
+    , 
+    var `importExportPresetsToWorkspace`: kotlin.Boolean
+    , 
+    var `openAfterImport`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePackageImportOptionsDto: FfiConverterRustBuffer<PackageImportOptionsDto> {
+    override fun read(buf: ByteBuffer): PackageImportOptionsDto {
+        return PackageImportOptionsDto(
+            FfiConverterTypePackageIntegrityPolicyDto.read(buf),
+            FfiConverterTypePackageImportConflictPolicyDto.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PackageImportOptionsDto) = (
+            FfiConverterTypePackageIntegrityPolicyDto.allocationSize(value.`integrityPolicy`) +
+            FfiConverterTypePackageImportConflictPolicyDto.allocationSize(value.`conflictPolicy`) +
+            FfiConverterBoolean.allocationSize(value.`importExportPresetsToWorkspace`) +
+            FfiConverterBoolean.allocationSize(value.`openAfterImport`)
+    )
+
+    override fun write(value: PackageImportOptionsDto, buf: ByteBuffer) {
+            FfiConverterTypePackageIntegrityPolicyDto.write(value.`integrityPolicy`, buf)
+            FfiConverterTypePackageImportConflictPolicyDto.write(value.`conflictPolicy`, buf)
+            FfiConverterBoolean.write(value.`importExportPresetsToWorkspace`, buf)
+            FfiConverterBoolean.write(value.`openAfterImport`, buf)
+    }
+}
+
+
+
+data class PackageImportReportDto (
+    var `project`: ProjectSummaryDto
+    , 
+    var `originalProjectId`: kotlin.String
+    , 
+    var `reassignedProjectId`: kotlin.Boolean
+    , 
+    var `importedPhotoCount`: kotlin.UInt
+    , 
+    var `missingPhotoCount`: kotlin.UInt
+    , 
+    var `importedAssetCount`: kotlin.UInt
+    , 
+    var `exportPresetOverrideCount`: kotlin.UInt
+    , 
+    var `integrityIssues`: List<PackageIntegrityIssueDto>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePackageImportReportDto: FfiConverterRustBuffer<PackageImportReportDto> {
+    override fun read(buf: ByteBuffer): PackageImportReportDto {
+        return PackageImportReportDto(
+            FfiConverterTypeProjectSummaryDto.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceTypePackageIntegrityIssueDto.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PackageImportReportDto) = (
+            FfiConverterTypeProjectSummaryDto.allocationSize(value.`project`) +
+            FfiConverterString.allocationSize(value.`originalProjectId`) +
+            FfiConverterBoolean.allocationSize(value.`reassignedProjectId`) +
+            FfiConverterUInt.allocationSize(value.`importedPhotoCount`) +
+            FfiConverterUInt.allocationSize(value.`missingPhotoCount`) +
+            FfiConverterUInt.allocationSize(value.`importedAssetCount`) +
+            FfiConverterUInt.allocationSize(value.`exportPresetOverrideCount`) +
+            FfiConverterSequenceTypePackageIntegrityIssueDto.allocationSize(value.`integrityIssues`)
+    )
+
+    override fun write(value: PackageImportReportDto, buf: ByteBuffer) {
+            FfiConverterTypeProjectSummaryDto.write(value.`project`, buf)
+            FfiConverterString.write(value.`originalProjectId`, buf)
+            FfiConverterBoolean.write(value.`reassignedProjectId`, buf)
+            FfiConverterUInt.write(value.`importedPhotoCount`, buf)
+            FfiConverterUInt.write(value.`missingPhotoCount`, buf)
+            FfiConverterUInt.write(value.`importedAssetCount`, buf)
+            FfiConverterUInt.write(value.`exportPresetOverrideCount`, buf)
+            FfiConverterSequenceTypePackageIntegrityIssueDto.write(value.`integrityIssues`, buf)
+    }
+}
+
+
+
+data class PackageInspectionReportDto (
+    var `packagePath`: kotlin.String
+    , 
+    var `format`: PackageFormatDto
+    , 
+    var `schemaVersion`: kotlin.UInt
+    , 
+    var `packageFormatVersion`: kotlin.UInt
+    , 
+    var `projectId`: kotlin.String
+    , 
+    var `projectName`: kotlin.String
+    , 
+    var `photoCount`: kotlin.UInt
+    , 
+    var `selectCount`: kotlin.UInt
+    , 
+    var `openTabCount`: kotlin.UInt
+    , 
+    var `assetCount`: kotlin.UInt
+    , 
+    var `exportPresetOverrideCount`: kotlin.UInt
+    , 
+    var `totalBytes`: kotlin.ULong
+    , 
+    var `isValid`: kotlin.Boolean
+    , 
+    var `issues`: List<PackageIntegrityIssueDto>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePackageInspectionReportDto: FfiConverterRustBuffer<PackageInspectionReportDto> {
+    override fun read(buf: ByteBuffer): PackageInspectionReportDto {
+        return PackageInspectionReportDto(
+            FfiConverterString.read(buf),
+            FfiConverterTypePackageFormatDto.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypePackageIntegrityIssueDto.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PackageInspectionReportDto) = (
+            FfiConverterString.allocationSize(value.`packagePath`) +
+            FfiConverterTypePackageFormatDto.allocationSize(value.`format`) +
+            FfiConverterUInt.allocationSize(value.`schemaVersion`) +
+            FfiConverterUInt.allocationSize(value.`packageFormatVersion`) +
+            FfiConverterString.allocationSize(value.`projectId`) +
+            FfiConverterString.allocationSize(value.`projectName`) +
+            FfiConverterUInt.allocationSize(value.`photoCount`) +
+            FfiConverterUInt.allocationSize(value.`selectCount`) +
+            FfiConverterUInt.allocationSize(value.`openTabCount`) +
+            FfiConverterUInt.allocationSize(value.`assetCount`) +
+            FfiConverterUInt.allocationSize(value.`exportPresetOverrideCount`) +
+            FfiConverterULong.allocationSize(value.`totalBytes`) +
+            FfiConverterBoolean.allocationSize(value.`isValid`) +
+            FfiConverterSequenceTypePackageIntegrityIssueDto.allocationSize(value.`issues`)
+    )
+
+    override fun write(value: PackageInspectionReportDto, buf: ByteBuffer) {
+            FfiConverterString.write(value.`packagePath`, buf)
+            FfiConverterTypePackageFormatDto.write(value.`format`, buf)
+            FfiConverterUInt.write(value.`schemaVersion`, buf)
+            FfiConverterUInt.write(value.`packageFormatVersion`, buf)
+            FfiConverterString.write(value.`projectId`, buf)
+            FfiConverterString.write(value.`projectName`, buf)
+            FfiConverterUInt.write(value.`photoCount`, buf)
+            FfiConverterUInt.write(value.`selectCount`, buf)
+            FfiConverterUInt.write(value.`openTabCount`, buf)
+            FfiConverterUInt.write(value.`assetCount`, buf)
+            FfiConverterUInt.write(value.`exportPresetOverrideCount`, buf)
+            FfiConverterULong.write(value.`totalBytes`, buf)
+            FfiConverterBoolean.write(value.`isValid`, buf)
+            FfiConverterSequenceTypePackageIntegrityIssueDto.write(value.`issues`, buf)
+    }
+}
+
+
+
+data class PackageIntegrityIssueDto (
+    var `kind`: PackageIssueKindDto
+    , 
+    var `relativePath`: kotlin.String
+    , 
+    var `photoId`: kotlin.String?
+    , 
+    var `expectedSha256`: kotlin.String?
+    , 
+    var `actualSha256`: kotlin.String?
+    , 
+    var `detail`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePackageIntegrityIssueDto: FfiConverterRustBuffer<PackageIntegrityIssueDto> {
+    override fun read(buf: ByteBuffer): PackageIntegrityIssueDto {
+        return PackageIntegrityIssueDto(
+            FfiConverterTypePackageIssueKindDto.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PackageIntegrityIssueDto) = (
+            FfiConverterTypePackageIssueKindDto.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`relativePath`) +
+            FfiConverterOptionalString.allocationSize(value.`photoId`) +
+            FfiConverterOptionalString.allocationSize(value.`expectedSha256`) +
+            FfiConverterOptionalString.allocationSize(value.`actualSha256`) +
+            FfiConverterString.allocationSize(value.`detail`)
+    )
+
+    override fun write(value: PackageIntegrityIssueDto, buf: ByteBuffer) {
+            FfiConverterTypePackageIssueKindDto.write(value.`kind`, buf)
+            FfiConverterString.write(value.`relativePath`, buf)
+            FfiConverterOptionalString.write(value.`photoId`, buf)
+            FfiConverterOptionalString.write(value.`expectedSha256`, buf)
+            FfiConverterOptionalString.write(value.`actualSha256`, buf)
+            FfiConverterString.write(value.`detail`, buf)
+    }
+}
+
+
+
 data class PhotoAdjustmentsDto (
     var `geometry`: CropAndStraightenDto
     , 
@@ -7576,6 +8206,145 @@ public object FfiConverterTypeLayerKindDto : FfiConverterRustBuffer<LayerKindDto
 
 
 
+enum class PackageFormatDto {
+    
+    DIRECTORY,
+    ZIP_ARCHIVE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePackageFormatDto: FfiConverterRustBuffer<PackageFormatDto> {
+    override fun read(buf: ByteBuffer) = try {
+        PackageFormatDto.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PackageFormatDto) = 4UL
+
+    override fun write(value: PackageFormatDto, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class PackageImportConflictPolicyDto {
+    
+    CREATE_COPY,
+    REPLACE_EXISTING,
+    FAIL_IF_EXISTS;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePackageImportConflictPolicyDto: FfiConverterRustBuffer<PackageImportConflictPolicyDto> {
+    override fun read(buf: ByteBuffer) = try {
+        PackageImportConflictPolicyDto.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PackageImportConflictPolicyDto) = 4UL
+
+    override fun write(value: PackageImportConflictPolicyDto, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class PackageIntegrityPolicyDto {
+    
+    STRICT,
+    ALLOW_INCOMPLETE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePackageIntegrityPolicyDto: FfiConverterRustBuffer<PackageIntegrityPolicyDto> {
+    override fun read(buf: ByteBuffer) = try {
+        PackageIntegrityPolicyDto.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PackageIntegrityPolicyDto) = 4UL
+
+    override fun write(value: PackageIntegrityPolicyDto, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class PackageIssueKindDto {
+    
+    MISSING_SOURCE_FILE,
+    CORRUPT_SOURCE_FILE,
+    MISSING_ASSET_FILE,
+    CORRUPT_ASSET_FILE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePackageIssueKindDto: FfiConverterRustBuffer<PackageIssueKindDto> {
+    override fun read(buf: ByteBuffer) = try {
+        PackageIssueKindDto.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PackageIssueKindDto) = 4UL
+
+    override fun write(value: PackageIssueKindDto, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 
 sealed class PhotoFfiException: kotlin.Exception() {
     
@@ -7628,6 +8397,22 @@ sealed class PhotoFfiException: kotlin.Exception() {
     }
     
     class Decode(
+        
+        val `detail`: kotlin.String
+        ) : PhotoFfiException() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
+    class InvalidPackage(
+        
+        val `detail`: kotlin.String
+        ) : PhotoFfiException() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
+    class IntegrityException(
         
         val `detail`: kotlin.String
         ) : PhotoFfiException() {
@@ -7688,8 +8473,14 @@ public object FfiConverterTypePhotoFfiError : FfiConverterRustBuffer<PhotoFfiExc
             7 -> PhotoFfiException.Decode(
                 FfiConverterString.read(buf),
                 )
-            8 -> PhotoFfiException.Cancelled()
-            9 -> PhotoFfiException.Internal(
+            8 -> PhotoFfiException.InvalidPackage(
+                FfiConverterString.read(buf),
+                )
+            9 -> PhotoFfiException.IntegrityException(
+                FfiConverterString.read(buf),
+                )
+            10 -> PhotoFfiException.Cancelled()
+            11 -> PhotoFfiException.Internal(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -7729,6 +8520,16 @@ public object FfiConverterTypePhotoFfiError : FfiConverterRustBuffer<PhotoFfiExc
                 + FfiConverterUInt.allocationSize(value.`supported`)
             )
             is PhotoFfiException.Decode -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
+            is PhotoFfiException.InvalidPackage -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
+            is PhotoFfiException.IntegrityException -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
                 + FfiConverterString.allocationSize(value.`detail`)
@@ -7782,12 +8583,22 @@ public object FfiConverterTypePhotoFfiError : FfiConverterRustBuffer<PhotoFfiExc
                 FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
-            is PhotoFfiException.Cancelled -> {
+            is PhotoFfiException.InvalidPackage -> {
                 buf.putInt(8)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+            is PhotoFfiException.IntegrityException -> {
+                buf.putInt(9)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+            is PhotoFfiException.Cancelled -> {
+                buf.putInt(10)
                 Unit
             }
             is PhotoFfiException.Internal -> {
-                buf.putInt(9)
+                buf.putInt(11)
                 FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
@@ -7968,6 +8779,40 @@ public object FfiConverterTypeResizeAnchorDto: FfiConverterRustBuffer<ResizeAnch
     override fun allocationSize(value: ResizeAnchorDto) = 4UL
 
     override fun write(value: ResizeAnchorDto, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class SourceStagingModeDto {
+    
+    COPY,
+    HARDLINK_OR_COPY;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSourceStagingModeDto: FfiConverterRustBuffer<SourceStagingModeDto> {
+    override fun read(buf: ByteBuffer) = try {
+        SourceStagingModeDto.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: SourceStagingModeDto) = 4UL
+
+    override fun write(value: SourceStagingModeDto, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -8780,6 +9625,34 @@ public object FfiConverterSequenceTypeLayerDto: FfiConverterRustBuffer<List<Laye
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypePackageIntegrityIssueDto: FfiConverterRustBuffer<List<PackageIntegrityIssueDto>> {
+    override fun read(buf: ByteBuffer): List<PackageIntegrityIssueDto> {
+        val len = buf.getInt()
+        return List<PackageIntegrityIssueDto>(len) {
+            FfiConverterTypePackageIntegrityIssueDto.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PackageIntegrityIssueDto>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePackageIntegrityIssueDto.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PackageIntegrityIssueDto>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePackageIntegrityIssueDto.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypePhotoItemDto: FfiConverterRustBuffer<List<PhotoItemDto>> {
     override fun read(buf: ByteBuffer): List<PhotoItemDto> {
         val len = buf.getInt()
@@ -8889,6 +9762,22 @@ public object FfiConverterSequenceTypeTabItemDto: FfiConverterRustBuffer<List<Ta
         FfiConverterUInt.lower(`sourceWidth`),
         FfiConverterUInt.lower(`sourceHeight`),
         FfiConverterTypeCropAndStraightenDto.lower(`geometry`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Inspects and SHA-256 verifies a `.photoproject` directory or `.photoproject.zip` archive
+         * without needing a controller lock or modifying any workspace state.
+         */
+    @Throws(PhotoFfiException::class) fun `inspectProjectPackage`(`packagePath`: kotlin.String): PackageInspectionReportDto {
+            return FfiConverterTypePackageInspectionReportDto.lift(
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_func_inspect_project_package(
+    
+        
+        FfiConverterString.lower(`packagePath`),_status)
 }
     )
     }

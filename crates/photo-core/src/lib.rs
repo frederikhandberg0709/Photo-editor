@@ -6,6 +6,7 @@ pub mod error;
 pub mod export;
 pub mod metadata;
 pub mod model;
+pub mod package;
 pub mod render;
 pub mod store;
 pub mod worker;
@@ -50,6 +51,15 @@ pub use model::{
     TabViewState, WorkspaceSummary, EXPORT_MAX_LONG_EDGE_PX, EXPORT_MIN_LONG_EDGE_PX,
     EXPORT_PRESET_NAME_MAX_BYTES, IPTC_CAPTION_MAX_BYTES, IPTC_FIELD_MAX_BYTES,
     IPTC_KEYWORD_MAX_BYTES, IPTC_MAX_KEYWORDS,
+};
+pub use package::{
+    import_project_package_into_store, inspect_project_package, write_project_package,
+    PackageExportInputs, PackageExportOptions, PackageExportReport, PackageFileIntegrity,
+    PackageFormat, PackageImportConflictPolicy, PackageImportOptions, PackageImportReport,
+    PackageInspectionReport, PackageIntegrityIssue, PackageIntegrityPolicy, PackageIssueKind,
+    PortableProjectManifest, SourceStagingMode, PACKAGE_DIR_EXTENSION, PACKAGE_FORMAT_VERSION,
+    PACKAGE_MANIFEST_FILE, PACKAGE_MAX_ENTRY_COUNT, PACKAGE_MAX_MANIFEST_BYTES,
+    PACKAGE_ZIP_EXTENSION,
 };
 pub use render::{
     apply_blur_region, apply_light_and_color_buffer, apply_light_and_color_linear,

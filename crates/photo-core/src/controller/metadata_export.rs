@@ -150,7 +150,100 @@ impl AppController {
         self.export_presets.iter().find(|p| p.id == preset_id)
     }
 
+    /// Returns the active project's export preset overrides, or an empty slice if no project is open.
+    pub fn project_export_preset_overrides(&self) -> &[ExportPreset] {
+        self.active_project
+            .as_ref()
+            .map(|p| p.export_preset_overrides.as_slice())
+            .unwrap_or(&[])
+    }
+
+    /// Replaces the active project's export preset overrides (validated and persisted with the project).
+    pub fn set_project_export_preset_overrides(
+        &mut self,
+        presets: Vec<ExportPreset>,
+    ) -> Result<Vec<ExportPreset>, CoreError> {
+        if self.active_project.is_none() {
+            return Err(CoreError::NoActiveProject);
+        }
+        let builtin_ids: HashSet<String> = default_newsroom_presets()
+            .into_iter()
+            .map(|p| p.id)
+            .collect();
+        let mut seen = HashSet::with_capacity(presets.len());
+        let mut validated = Vec::with_capacity(presets.len());
+        for mut preset in presets {
+            preset.id = preset.id.trim().to_string();
+            if preset.id.is_empty() {
+                return Err(CoreError::InvalidArgument(
+                    "project export preset override id cannot be empty".to_string(),
+                ));
+            }
+            if !seen.insert(preset.id.clone()) {
+                return Err(CoreError::InvalidArgument(format!(
+                    "duplicate project export preset override id '{}'",
+                    preset.id
+                )));
+            }
+            preset.is_builtin = builtin_ids.contains(&preset.id);
+            validated.push(preset.validated()?);
+        }
+
+        let changed = {
+            let manifest = self
+                .active_project
+                .as_mut()
+                .ok_or(CoreError::NoActiveProject)?;
+            if manifest.export_preset_overrides == validated {
+                false
+            } else {
+                manifest.export_preset_overrides = validated.clone();
+                true
+            }
+        };
+
+        if changed {
+            self.persist_active_project_edit()?;
+            self.revisions.export_presets += 1;
+        }
+        Ok(validated)
+    }
+
+    /// Returns the effective export presets for the active project: workspace presets with any
+    /// matching active-project overrides applied, plus any project-only custom presets appended.
+    pub fn effective_export_presets(&self) -> Vec<ExportPreset> {
+        let overrides = self.project_export_preset_overrides();
+        if overrides.is_empty() {
+            return self.export_presets.clone();
+        }
+        let mut out: Vec<ExportPreset> = self
+            .export_presets
+            .iter()
+            .map(|wp| {
+                overrides
+                    .iter()
+                    .find(|ov| ov.id == wp.id)
+                    .cloned()
+                    .unwrap_or_else(|| wp.clone())
+            })
+            .collect();
+        let mut seen: HashSet<String> = out.iter().map(|p| p.id.clone()).collect();
+        for ov in overrides {
+            if seen.insert(ov.id.clone()) {
+                out.push(ov.clone());
+            }
+        }
+        out
+    }
+
     fn require_export_preset(&self, preset_id: &str) -> Result<ExportPreset, CoreError> {
+        if let Some(ov) = self
+            .project_export_preset_overrides()
+            .iter()
+            .find(|p| p.id == preset_id)
+        {
+            return Ok(ov.clone());
+        }
         self.get_export_preset(preset_id)
             .cloned()
             .ok_or_else(|| CoreError::NotFound(format!("export preset not found: {preset_id}")))

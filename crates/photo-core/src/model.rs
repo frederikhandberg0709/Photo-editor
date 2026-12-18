@@ -607,6 +607,9 @@ pub struct ProjectManifest {
     /// Non-destructive edit graphs keyed by `photo_id`. Unedited photos may be omitted.
     #[serde(default)]
     pub photo_edits: BTreeMap<String, PhotoEditGraph>,
+    /// Optional project-level newsroom export preset overrides carried with the project.
+    #[serde(default)]
+    pub export_preset_overrides: Vec<ExportPreset>,
 }
 
 impl ProjectManifest {

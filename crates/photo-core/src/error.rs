@@ -24,6 +24,12 @@ pub enum CoreError {
     #[error("Image decode error: {0}")]
     Decode(String),
 
+    #[error("Invalid project package: {0}")]
+    InvalidPackage(String),
+
+    #[error("Integrity error: {0}")]
+    IntegrityError(String),
+
     #[error("Operation cancelled")]
     Cancelled,
 }

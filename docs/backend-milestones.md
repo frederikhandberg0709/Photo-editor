@@ -27,7 +27,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 | 3 | RAW & JPEG Decoding, Proxy & Thumbnail Pipeline | ✅ | Fast EXIF orientation, JPEG + RAW decoding, disk/memory thumbnail & preview proxy cache |
 | 4 | Authoritative Rendering & Blur/Overlay Compositing | ✅ | Deterministic light/color math, crop/straighten resampling, rounded blur regions with configurable radius/intensity, PNG logo alpha compositing |
 | 5 | IPTC Metadata & Newsroom JPEG Export | ✅ | Caption, byline, credit editing; IPTC/XMP embedding in exported JPEGs; newsroom presets; single & batch export with progress/cancellation |
-| 6 | Cross-Platform Project Sharing & Portable Bundles | ⬜ | Self-contained `.photoproject` package export/import carrying source photos, placed assets, layer stacks, selects, and captions |
+| 6 | Cross-Platform Project Sharing & Portable Bundles | ✅ | Self-contained `.photoproject` package export/import carrying source photos, placed assets, layer stacks, selects, and captions |
 | 7 | AI Detection Contract & Batch Blur Workflows | ⬜ | Normalized detection model (faces, license plates), caching per photo, multi-select -> blur layer generation with shared radius/intensity |
 | 8 | FFI Hardening, Performance & Concurrency | ⬜ | Non-blocking background job queue (import, thumbnailing, export), lock contention audit, corrupt-file resilience, cross-platform golden render tests |
 
@@ -133,7 +133,7 @@ Export pipeline, IIM/XMP/EXIF field mapping, collision policies, and cancellatio
 
 ---
 
-### Milestone 6 — Cross-Platform Project Sharing & Portable Bundles
+### Milestone 6 — Cross-Platform Project Sharing & Portable Bundles (✅ Done)
 
 **Deliverables**
 - **Portable project package format (`.photoproject` directory or `.photoproject.zip` archive):**
@@ -145,6 +145,8 @@ Export pipeline, IIM/XMP/EXIF field mapping, collision policies, and cancellatio
 **Exit Criteria**
 - A project with RAW/JPEG photos, selects, crop/color edits, multiple blur regions, a placed PNG logo, and IPTC captions exports to a portable bundle and imports cleanly into a fresh workspace with zero lost edits or broken asset links.
 - Security tests reject malicious archive paths (`../`) and report corrupt/missing source files gracefully.
+
+Portable bundle layout, manifest schema, SHA-256 integrity checks, and security guarantees are documented in `crates/photo-core/PROJECT_PACKAGE.md`.
 
 ---
 

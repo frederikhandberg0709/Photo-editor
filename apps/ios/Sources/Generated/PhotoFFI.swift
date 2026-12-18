@@ -758,9 +758,17 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func duplicateLayer(photoId: String, layerId: String) throws  -> LayerDto
     
+    func effectiveExportPresets() throws  -> [ExportPresetDto]
+    
     func enqueueRendition(photoId: String, tier: ImageTierDto, priority: DecodePriorityDto, batchTag: String?) throws  -> UInt64
     
     func enqueueRenditionBatch(photoIds: [String], tier: ImageTierDto, priority: DecodePriorityDto, batchTag: String?) throws  -> [UInt64]
+    
+    /**
+     * Exports the active project to a portable `.photoproject` directory or `.photoproject.zip`
+     * archive. Heavy file copying and zipping run outside the controller lock.
+     */
+    func exportActiveProjectPackage(destinationPath: String, options: PackageExportOptionsDto) throws  -> PackageExportReportDto
     
     func exportJobSummary(jobId: UInt64) throws  -> ExportJobSummaryDto?
     
@@ -771,6 +779,12 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     func exportPhoto(photoId: String, presetId: String, destinationDir: String, collisionPolicy: ExportCollisionPolicyDto) throws  -> ExportOutcomeDto
     
     func exportPresets() throws  -> [ExportPresetDto]
+    
+    /**
+     * Exports any project in the workspace to a portable `.photoproject` directory or
+     * `.photoproject.zip` archive. Heavy file copying and zipping run outside the controller lock.
+     */
+    func exportProjectPackage(projectId: String, destinationPath: String, options: PackageExportOptionsDto) throws  -> PackageExportReportDto
     
     func getBeforeAfterSnapshot(photoId: String) throws  -> BeforeAfterSnapshotDto
     
@@ -794,6 +808,17 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
      * project's `assets/` folder without altering the original file.
      */
     func importProjectAsset(sourcePath: String) throws  -> String
+    
+    /**
+     * Verifies and transactionally imports a `.photoproject` directory or `.photoproject.zip`
+     * archive into this workspace.
+     */
+    func importProjectPackage(packagePath: String, options: PackageImportOptionsDto) throws  -> PackageImportReportDto
+    
+    /**
+     * Read-only inspection and SHA-256 verification of a portable project package.
+     */
+    func inspectProjectPackage(packagePath: String) throws  -> PackageInspectionReportDto
     
     func lastViewedPhotoId() throws  -> String?
     
@@ -820,6 +845,8 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     func openTab(photoId: String) throws  -> TabItemDto
     
     func photoMetadata(photoId: String) throws  -> IptcMetadataDto
+    
+    func projectExportPresetOverrides() throws  -> [ExportPresetDto]
     
     func redo(photoId: String) throws  -> PhotoEditGraphDto?
     
@@ -870,6 +897,8 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     func setLastViewedPhoto(photoId: String?) throws 
     
     func setLayerVisible(photoId: String, layerId: String, visible: Bool) throws  -> LayerDto
+    
+    func setProjectExportPresetOverrides(presets: [ExportPresetDto]) throws  -> [ExportPresetDto]
     
     func setTabDirty(tabId: String, isDirty: Bool) throws  -> TabItemDto
     
@@ -1337,6 +1366,15 @@ open func duplicateLayer(photoId: String, layerId: String)throws  -> LayerDto  {
 })
 }
     
+open func effectiveExportPresets()throws  -> [ExportPresetDto]  {
+    return try  FfiConverterSequenceTypeExportPresetDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_effective_export_presets(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 open func enqueueRendition(photoId: String, tier: ImageTierDto, priority: DecodePriorityDto, batchTag: String?)throws  -> UInt64  {
     return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -1359,6 +1397,21 @@ open func enqueueRenditionBatch(photoIds: [String], tier: ImageTierDto, priority
         FfiConverterTypeImageTierDto_lower(tier),
         FfiConverterTypeDecodePriorityDto_lower(priority),
         FfiConverterOptionString.lower(batchTag),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Exports the active project to a portable `.photoproject` directory or `.photoproject.zip`
+     * archive. Heavy file copying and zipping run outside the controller lock.
+     */
+open func exportActiveProjectPackage(destinationPath: String, options: PackageExportOptionsDto)throws  -> PackageExportReportDto  {
+    return try  FfiConverterTypePackageExportReportDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_export_active_project_package(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(destinationPath),
+        FfiConverterTypePackageExportOptionsDto_lower(options),uniffiCallStatus
     )
 })
 }
@@ -1395,6 +1448,22 @@ open func exportPresets()throws  -> [ExportPresetDto]  {
         uniffiCallStatus in
     uniffi_photo_ffi_fn_method_photocontroller_export_presets(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Exports any project in the workspace to a portable `.photoproject` directory or
+     * `.photoproject.zip` archive. Heavy file copying and zipping run outside the controller lock.
+     */
+open func exportProjectPackage(projectId: String, destinationPath: String, options: PackageExportOptionsDto)throws  -> PackageExportReportDto  {
+    return try  FfiConverterTypePackageExportReportDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_export_project_package(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(projectId),
+        FfiConverterString.lower(destinationPath),
+        FfiConverterTypePackageExportOptionsDto_lower(options),uniffiCallStatus
     )
 })
 }
@@ -1484,6 +1553,34 @@ open func importProjectAsset(sourcePath: String)throws  -> String  {
     uniffi_photo_ffi_fn_method_photocontroller_import_project_asset(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(sourcePath),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Verifies and transactionally imports a `.photoproject` directory or `.photoproject.zip`
+     * archive into this workspace.
+     */
+open func importProjectPackage(packagePath: String, options: PackageImportOptionsDto)throws  -> PackageImportReportDto  {
+    return try  FfiConverterTypePackageImportReportDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_import_project_package(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(packagePath),
+        FfiConverterTypePackageImportOptionsDto_lower(options),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Read-only inspection and SHA-256 verification of a portable project package.
+     */
+open func inspectProjectPackage(packagePath: String)throws  -> PackageInspectionReportDto  {
+    return try  FfiConverterTypePackageInspectionReportDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_inspect_project_package(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(packagePath),uniffiCallStatus
     )
 })
 }
@@ -1593,6 +1690,15 @@ open func photoMetadata(photoId: String)throws  -> IptcMetadataDto  {
     uniffi_photo_ffi_fn_method_photocontroller_photo_metadata(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
+}
+    
+open func projectExportPresetOverrides()throws  -> [ExportPresetDto]  {
+    return try  FfiConverterSequenceTypeExportPresetDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_project_export_preset_overrides(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -1828,6 +1934,16 @@ open func setLayerVisible(photoId: String, layerId: String, visible: Bool)throws
         FfiConverterString.lower(photoId),
         FfiConverterString.lower(layerId),
         FfiConverterBool.lower(visible),uniffiCallStatus
+    )
+})
+}
+    
+open func setProjectExportPresetOverrides(presets: [ExportPresetDto])throws  -> [ExportPresetDto]  {
+    return try  FfiConverterSequenceTypeExportPresetDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_set_project_export_preset_overrides(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeExportPresetDto.lower(presets),uniffiCallStatus
     )
 })
 }
@@ -4125,6 +4241,486 @@ public func FfiConverterTypeNormalizedRectDto_lift(_ buf: RustBuffer) throws -> 
 }
 
 
+public struct PackageExportOptionsDto: Equatable, Hashable {
+    public var format: PackageFormatDto
+    public var stagingMode: SourceStagingModeDto
+    public var includeWorkspacePresetOverrides: Bool
+    public var allowMissingSources: Bool
+    public var strictSourceIntegrity: Bool
+    public var overwriteExisting: Bool
+    public var compressMedia: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(format: PackageFormatDto, stagingMode: SourceStagingModeDto, includeWorkspacePresetOverrides: Bool, allowMissingSources: Bool, strictSourceIntegrity: Bool, overwriteExisting: Bool, compressMedia: Bool) {
+        self.format = format
+        self.stagingMode = stagingMode
+        self.includeWorkspacePresetOverrides = includeWorkspacePresetOverrides
+        self.allowMissingSources = allowMissingSources
+        self.strictSourceIntegrity = strictSourceIntegrity
+        self.overwriteExisting = overwriteExisting
+        self.compressMedia = compressMedia
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PackageExportOptionsDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePackageExportOptionsDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PackageExportOptionsDto {
+        return
+            try PackageExportOptionsDto(
+                format: FfiConverterTypePackageFormatDto.read(from: &buf), 
+                stagingMode: FfiConverterTypeSourceStagingModeDto.read(from: &buf), 
+                includeWorkspacePresetOverrides: FfiConverterBool.read(from: &buf), 
+                allowMissingSources: FfiConverterBool.read(from: &buf), 
+                strictSourceIntegrity: FfiConverterBool.read(from: &buf), 
+                overwriteExisting: FfiConverterBool.read(from: &buf), 
+                compressMedia: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PackageExportOptionsDto, into buf: inout [UInt8]) {
+        FfiConverterTypePackageFormatDto.write(value.format, into: &buf)
+        FfiConverterTypeSourceStagingModeDto.write(value.stagingMode, into: &buf)
+        FfiConverterBool.write(value.includeWorkspacePresetOverrides, into: &buf)
+        FfiConverterBool.write(value.allowMissingSources, into: &buf)
+        FfiConverterBool.write(value.strictSourceIntegrity, into: &buf)
+        FfiConverterBool.write(value.overwriteExisting, into: &buf)
+        FfiConverterBool.write(value.compressMedia, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePackageExportOptionsDto_lift(_ buf: RustBuffer) throws -> PackageExportOptionsDto {
+    return try FfiConverterTypePackageExportOptionsDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePackageExportOptionsDto_lower(_ value: PackageExportOptionsDto) -> RustBuffer {
+    return FfiConverterTypePackageExportOptionsDto.lower(value)
+}
+
+
+public struct PackageExportReportDto: Equatable, Hashable {
+    public var packagePath: String
+    public var format: PackageFormatDto
+    public var projectId: String
+    public var projectName: String
+    public var photoCount: UInt32
+    public var bundledSourceCount: UInt32
+    public var bundledAssetCount: UInt32
+    public var deduplicatedAssetReferences: UInt32
+    public var exportPresetOverrideCount: UInt32
+    public var totalBytes: UInt64
+    public var missingSourcePhotoIds: [String]
+    public var warnings: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(packagePath: String, format: PackageFormatDto, projectId: String, projectName: String, photoCount: UInt32, bundledSourceCount: UInt32, bundledAssetCount: UInt32, deduplicatedAssetReferences: UInt32, exportPresetOverrideCount: UInt32, totalBytes: UInt64, missingSourcePhotoIds: [String], warnings: [String]) {
+        self.packagePath = packagePath
+        self.format = format
+        self.projectId = projectId
+        self.projectName = projectName
+        self.photoCount = photoCount
+        self.bundledSourceCount = bundledSourceCount
+        self.bundledAssetCount = bundledAssetCount
+        self.deduplicatedAssetReferences = deduplicatedAssetReferences
+        self.exportPresetOverrideCount = exportPresetOverrideCount
+        self.totalBytes = totalBytes
+        self.missingSourcePhotoIds = missingSourcePhotoIds
+        self.warnings = warnings
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PackageExportReportDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePackageExportReportDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PackageExportReportDto {
+        return
+            try PackageExportReportDto(
+                packagePath: FfiConverterString.read(from: &buf), 
+                format: FfiConverterTypePackageFormatDto.read(from: &buf), 
+                projectId: FfiConverterString.read(from: &buf), 
+                projectName: FfiConverterString.read(from: &buf), 
+                photoCount: FfiConverterUInt32.read(from: &buf), 
+                bundledSourceCount: FfiConverterUInt32.read(from: &buf), 
+                bundledAssetCount: FfiConverterUInt32.read(from: &buf), 
+                deduplicatedAssetReferences: FfiConverterUInt32.read(from: &buf), 
+                exportPresetOverrideCount: FfiConverterUInt32.read(from: &buf), 
+                totalBytes: FfiConverterUInt64.read(from: &buf), 
+                missingSourcePhotoIds: FfiConverterSequenceString.read(from: &buf), 
+                warnings: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PackageExportReportDto, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.packagePath, into: &buf)
+        FfiConverterTypePackageFormatDto.write(value.format, into: &buf)
+        FfiConverterString.write(value.projectId, into: &buf)
+        FfiConverterString.write(value.projectName, into: &buf)
+        FfiConverterUInt32.write(value.photoCount, into: &buf)
+        FfiConverterUInt32.write(value.bundledSourceCount, into: &buf)
+        FfiConverterUInt32.write(value.bundledAssetCount, into: &buf)
+        FfiConverterUInt32.write(value.deduplicatedAssetReferences, into: &buf)
+        FfiConverterUInt32.write(value.exportPresetOverrideCount, into: &buf)
+        FfiConverterUInt64.write(value.totalBytes, into: &buf)
+        FfiConverterSequenceString.write(value.missingSourcePhotoIds, into: &buf)
+        FfiConverterSequenceString.write(value.warnings, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePackageExportReportDto_lift(_ buf: RustBuffer) throws -> PackageExportReportDto {
+    return try FfiConverterTypePackageExportReportDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePackageExportReportDto_lower(_ value: PackageExportReportDto) -> RustBuffer {
+    return FfiConverterTypePackageExportReportDto.lower(value)
+}
+
+
+public struct PackageImportOptionsDto: Equatable, Hashable {
+    public var integrityPolicy: PackageIntegrityPolicyDto
+    public var conflictPolicy: PackageImportConflictPolicyDto
+    public var importExportPresetsToWorkspace: Bool
+    public var openAfterImport: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(integrityPolicy: PackageIntegrityPolicyDto, conflictPolicy: PackageImportConflictPolicyDto, importExportPresetsToWorkspace: Bool, openAfterImport: Bool) {
+        self.integrityPolicy = integrityPolicy
+        self.conflictPolicy = conflictPolicy
+        self.importExportPresetsToWorkspace = importExportPresetsToWorkspace
+        self.openAfterImport = openAfterImport
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PackageImportOptionsDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePackageImportOptionsDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PackageImportOptionsDto {
+        return
+            try PackageImportOptionsDto(
+                integrityPolicy: FfiConverterTypePackageIntegrityPolicyDto.read(from: &buf), 
+                conflictPolicy: FfiConverterTypePackageImportConflictPolicyDto.read(from: &buf), 
+                importExportPresetsToWorkspace: FfiConverterBool.read(from: &buf), 
+                openAfterImport: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PackageImportOptionsDto, into buf: inout [UInt8]) {
+        FfiConverterTypePackageIntegrityPolicyDto.write(value.integrityPolicy, into: &buf)
+        FfiConverterTypePackageImportConflictPolicyDto.write(value.conflictPolicy, into: &buf)
+        FfiConverterBool.write(value.importExportPresetsToWorkspace, into: &buf)
+        FfiConverterBool.write(value.openAfterImport, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePackageImportOptionsDto_lift(_ buf: RustBuffer) throws -> PackageImportOptionsDto {
+    return try FfiConverterTypePackageImportOptionsDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePackageImportOptionsDto_lower(_ value: PackageImportOptionsDto) -> RustBuffer {
+    return FfiConverterTypePackageImportOptionsDto.lower(value)
+}
+
+
+public struct PackageImportReportDto: Equatable, Hashable {
+    public var project: ProjectSummaryDto
+    public var originalProjectId: String
+    public var reassignedProjectId: Bool
+    public var importedPhotoCount: UInt32
+    public var missingPhotoCount: UInt32
+    public var importedAssetCount: UInt32
+    public var exportPresetOverrideCount: UInt32
+    public var integrityIssues: [PackageIntegrityIssueDto]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(project: ProjectSummaryDto, originalProjectId: String, reassignedProjectId: Bool, importedPhotoCount: UInt32, missingPhotoCount: UInt32, importedAssetCount: UInt32, exportPresetOverrideCount: UInt32, integrityIssues: [PackageIntegrityIssueDto]) {
+        self.project = project
+        self.originalProjectId = originalProjectId
+        self.reassignedProjectId = reassignedProjectId
+        self.importedPhotoCount = importedPhotoCount
+        self.missingPhotoCount = missingPhotoCount
+        self.importedAssetCount = importedAssetCount
+        self.exportPresetOverrideCount = exportPresetOverrideCount
+        self.integrityIssues = integrityIssues
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PackageImportReportDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePackageImportReportDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PackageImportReportDto {
+        return
+            try PackageImportReportDto(
+                project: FfiConverterTypeProjectSummaryDto.read(from: &buf), 
+                originalProjectId: FfiConverterString.read(from: &buf), 
+                reassignedProjectId: FfiConverterBool.read(from: &buf), 
+                importedPhotoCount: FfiConverterUInt32.read(from: &buf), 
+                missingPhotoCount: FfiConverterUInt32.read(from: &buf), 
+                importedAssetCount: FfiConverterUInt32.read(from: &buf), 
+                exportPresetOverrideCount: FfiConverterUInt32.read(from: &buf), 
+                integrityIssues: FfiConverterSequenceTypePackageIntegrityIssueDto.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PackageImportReportDto, into buf: inout [UInt8]) {
+        FfiConverterTypeProjectSummaryDto.write(value.project, into: &buf)
+        FfiConverterString.write(value.originalProjectId, into: &buf)
+        FfiConverterBool.write(value.reassignedProjectId, into: &buf)
+        FfiConverterUInt32.write(value.importedPhotoCount, into: &buf)
+        FfiConverterUInt32.write(value.missingPhotoCount, into: &buf)
+        FfiConverterUInt32.write(value.importedAssetCount, into: &buf)
+        FfiConverterUInt32.write(value.exportPresetOverrideCount, into: &buf)
+        FfiConverterSequenceTypePackageIntegrityIssueDto.write(value.integrityIssues, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePackageImportReportDto_lift(_ buf: RustBuffer) throws -> PackageImportReportDto {
+    return try FfiConverterTypePackageImportReportDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePackageImportReportDto_lower(_ value: PackageImportReportDto) -> RustBuffer {
+    return FfiConverterTypePackageImportReportDto.lower(value)
+}
+
+
+public struct PackageInspectionReportDto: Equatable, Hashable {
+    public var packagePath: String
+    public var format: PackageFormatDto
+    public var schemaVersion: UInt32
+    public var packageFormatVersion: UInt32
+    public var projectId: String
+    public var projectName: String
+    public var photoCount: UInt32
+    public var selectCount: UInt32
+    public var openTabCount: UInt32
+    public var assetCount: UInt32
+    public var exportPresetOverrideCount: UInt32
+    public var totalBytes: UInt64
+    public var isValid: Bool
+    public var issues: [PackageIntegrityIssueDto]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(packagePath: String, format: PackageFormatDto, schemaVersion: UInt32, packageFormatVersion: UInt32, projectId: String, projectName: String, photoCount: UInt32, selectCount: UInt32, openTabCount: UInt32, assetCount: UInt32, exportPresetOverrideCount: UInt32, totalBytes: UInt64, isValid: Bool, issues: [PackageIntegrityIssueDto]) {
+        self.packagePath = packagePath
+        self.format = format
+        self.schemaVersion = schemaVersion
+        self.packageFormatVersion = packageFormatVersion
+        self.projectId = projectId
+        self.projectName = projectName
+        self.photoCount = photoCount
+        self.selectCount = selectCount
+        self.openTabCount = openTabCount
+        self.assetCount = assetCount
+        self.exportPresetOverrideCount = exportPresetOverrideCount
+        self.totalBytes = totalBytes
+        self.isValid = isValid
+        self.issues = issues
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PackageInspectionReportDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePackageInspectionReportDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PackageInspectionReportDto {
+        return
+            try PackageInspectionReportDto(
+                packagePath: FfiConverterString.read(from: &buf), 
+                format: FfiConverterTypePackageFormatDto.read(from: &buf), 
+                schemaVersion: FfiConverterUInt32.read(from: &buf), 
+                packageFormatVersion: FfiConverterUInt32.read(from: &buf), 
+                projectId: FfiConverterString.read(from: &buf), 
+                projectName: FfiConverterString.read(from: &buf), 
+                photoCount: FfiConverterUInt32.read(from: &buf), 
+                selectCount: FfiConverterUInt32.read(from: &buf), 
+                openTabCount: FfiConverterUInt32.read(from: &buf), 
+                assetCount: FfiConverterUInt32.read(from: &buf), 
+                exportPresetOverrideCount: FfiConverterUInt32.read(from: &buf), 
+                totalBytes: FfiConverterUInt64.read(from: &buf), 
+                isValid: FfiConverterBool.read(from: &buf), 
+                issues: FfiConverterSequenceTypePackageIntegrityIssueDto.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PackageInspectionReportDto, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.packagePath, into: &buf)
+        FfiConverterTypePackageFormatDto.write(value.format, into: &buf)
+        FfiConverterUInt32.write(value.schemaVersion, into: &buf)
+        FfiConverterUInt32.write(value.packageFormatVersion, into: &buf)
+        FfiConverterString.write(value.projectId, into: &buf)
+        FfiConverterString.write(value.projectName, into: &buf)
+        FfiConverterUInt32.write(value.photoCount, into: &buf)
+        FfiConverterUInt32.write(value.selectCount, into: &buf)
+        FfiConverterUInt32.write(value.openTabCount, into: &buf)
+        FfiConverterUInt32.write(value.assetCount, into: &buf)
+        FfiConverterUInt32.write(value.exportPresetOverrideCount, into: &buf)
+        FfiConverterUInt64.write(value.totalBytes, into: &buf)
+        FfiConverterBool.write(value.isValid, into: &buf)
+        FfiConverterSequenceTypePackageIntegrityIssueDto.write(value.issues, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePackageInspectionReportDto_lift(_ buf: RustBuffer) throws -> PackageInspectionReportDto {
+    return try FfiConverterTypePackageInspectionReportDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePackageInspectionReportDto_lower(_ value: PackageInspectionReportDto) -> RustBuffer {
+    return FfiConverterTypePackageInspectionReportDto.lower(value)
+}
+
+
+public struct PackageIntegrityIssueDto: Equatable, Hashable {
+    public var kind: PackageIssueKindDto
+    public var relativePath: String
+    public var photoId: String?
+    public var expectedSha256: String?
+    public var actualSha256: String?
+    public var detail: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: PackageIssueKindDto, relativePath: String, photoId: String?, expectedSha256: String?, actualSha256: String?, detail: String) {
+        self.kind = kind
+        self.relativePath = relativePath
+        self.photoId = photoId
+        self.expectedSha256 = expectedSha256
+        self.actualSha256 = actualSha256
+        self.detail = detail
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PackageIntegrityIssueDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePackageIntegrityIssueDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PackageIntegrityIssueDto {
+        return
+            try PackageIntegrityIssueDto(
+                kind: FfiConverterTypePackageIssueKindDto.read(from: &buf), 
+                relativePath: FfiConverterString.read(from: &buf), 
+                photoId: FfiConverterOptionString.read(from: &buf), 
+                expectedSha256: FfiConverterOptionString.read(from: &buf), 
+                actualSha256: FfiConverterOptionString.read(from: &buf), 
+                detail: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PackageIntegrityIssueDto, into buf: inout [UInt8]) {
+        FfiConverterTypePackageIssueKindDto.write(value.kind, into: &buf)
+        FfiConverterString.write(value.relativePath, into: &buf)
+        FfiConverterOptionString.write(value.photoId, into: &buf)
+        FfiConverterOptionString.write(value.expectedSha256, into: &buf)
+        FfiConverterOptionString.write(value.actualSha256, into: &buf)
+        FfiConverterString.write(value.detail, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePackageIntegrityIssueDto_lift(_ buf: RustBuffer) throws -> PackageIntegrityIssueDto {
+    return try FfiConverterTypePackageIntegrityIssueDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePackageIntegrityIssueDto_lower(_ value: PackageIntegrityIssueDto) -> RustBuffer {
+    return FfiConverterTypePackageIntegrityIssueDto.lower(value)
+}
+
+
 public struct PhotoAdjustmentsDto: Equatable, Hashable {
     public var geometry: CropAndStraightenDto
     public var lightAndColor: LightAndColorDto
@@ -6032,6 +6628,291 @@ public func FfiConverterTypeLayerKindDto_lift(_ buf: RustBuffer) throws -> Layer
 
 
 
+
+public enum PackageFormatDto: Equatable, Hashable {
+    
+    case directory
+    case zipArchive
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PackageFormatDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePackageFormatDto: FfiConverterRustBuffer {
+    typealias SwiftType = PackageFormatDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PackageFormatDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .directory
+        
+        case 2: return .zipArchive
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PackageFormatDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .directory:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .zipArchive:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePackageFormatDto_lift(_ buf: RustBuffer) throws -> PackageFormatDto {
+    return try FfiConverterTypePackageFormatDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePackageFormatDto_lower(_ value: PackageFormatDto) -> RustBuffer {
+    return FfiConverterTypePackageFormatDto.lower(value)
+}
+
+
+
+
+public enum PackageImportConflictPolicyDto: Equatable, Hashable {
+    
+    case createCopy
+    case replaceExisting
+    case failIfExists
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PackageImportConflictPolicyDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePackageImportConflictPolicyDto: FfiConverterRustBuffer {
+    typealias SwiftType = PackageImportConflictPolicyDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PackageImportConflictPolicyDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .createCopy
+        
+        case 2: return .replaceExisting
+        
+        case 3: return .failIfExists
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PackageImportConflictPolicyDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .createCopy:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .replaceExisting:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .failIfExists:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePackageImportConflictPolicyDto_lift(_ buf: RustBuffer) throws -> PackageImportConflictPolicyDto {
+    return try FfiConverterTypePackageImportConflictPolicyDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePackageImportConflictPolicyDto_lower(_ value: PackageImportConflictPolicyDto) -> RustBuffer {
+    return FfiConverterTypePackageImportConflictPolicyDto.lower(value)
+}
+
+
+
+
+public enum PackageIntegrityPolicyDto: Equatable, Hashable {
+    
+    case strict
+    case allowIncomplete
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PackageIntegrityPolicyDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePackageIntegrityPolicyDto: FfiConverterRustBuffer {
+    typealias SwiftType = PackageIntegrityPolicyDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PackageIntegrityPolicyDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .strict
+        
+        case 2: return .allowIncomplete
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PackageIntegrityPolicyDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .strict:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .allowIncomplete:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePackageIntegrityPolicyDto_lift(_ buf: RustBuffer) throws -> PackageIntegrityPolicyDto {
+    return try FfiConverterTypePackageIntegrityPolicyDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePackageIntegrityPolicyDto_lower(_ value: PackageIntegrityPolicyDto) -> RustBuffer {
+    return FfiConverterTypePackageIntegrityPolicyDto.lower(value)
+}
+
+
+
+
+public enum PackageIssueKindDto: Equatable, Hashable {
+    
+    case missingSourceFile
+    case corruptSourceFile
+    case missingAssetFile
+    case corruptAssetFile
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PackageIssueKindDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePackageIssueKindDto: FfiConverterRustBuffer {
+    typealias SwiftType = PackageIssueKindDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PackageIssueKindDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .missingSourceFile
+        
+        case 2: return .corruptSourceFile
+        
+        case 3: return .missingAssetFile
+        
+        case 4: return .corruptAssetFile
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PackageIssueKindDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .missingSourceFile:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .corruptSourceFile:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .missingAssetFile:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .corruptAssetFile:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePackageIssueKindDto_lift(_ buf: RustBuffer) throws -> PackageIssueKindDto {
+    return try FfiConverterTypePackageIssueKindDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePackageIssueKindDto_lower(_ value: PackageIssueKindDto) -> RustBuffer {
+    return FfiConverterTypePackageIssueKindDto.lower(value)
+}
+
+
+
 public 
 enum PhotoFfiError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -6049,6 +6930,10 @@ enum PhotoFfiError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError 
     case UnsupportedSchemaVersion(found: UInt32, supported: UInt32
     )
     case Decode(detail: String
+    )
+    case InvalidPackage(detail: String
+    )
+    case IntegrityError(detail: String
     )
     case Cancelled
     case Internal(detail: String
@@ -6102,8 +6987,14 @@ public struct FfiConverterTypePhotoFfiError: FfiConverterRustBuffer {
         case 7: return .Decode(
             detail: try FfiConverterString.read(from: &buf)
             )
-        case 8: return .Cancelled
-        case 9: return .Internal(
+        case 8: return .InvalidPackage(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 9: return .IntegrityError(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 10: return .Cancelled
+        case 11: return .Internal(
             detail: try FfiConverterString.read(from: &buf)
             )
 
@@ -6153,12 +7044,22 @@ public struct FfiConverterTypePhotoFfiError: FfiConverterRustBuffer {
             FfiConverterString.write(detail, into: &buf)
             
         
-        case .Cancelled:
+        case let .InvalidPackage(detail):
             writeInt(&buf, Int32(8))
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .IntegrityError(detail):
+            writeInt(&buf, Int32(9))
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case .Cancelled:
+            writeInt(&buf, Int32(10))
         
         
         case let .Internal(detail):
-            writeInt(&buf, Int32(9))
+            writeInt(&buf, Int32(11))
             FfiConverterString.write(detail, into: &buf)
             
         }
@@ -6563,6 +7464,72 @@ public func FfiConverterTypeResizeAnchorDto_lift(_ buf: RustBuffer) throws -> Re
 #endif
 @Sendable public func FfiConverterTypeResizeAnchorDto_lower(_ value: ResizeAnchorDto) -> RustBuffer {
     return FfiConverterTypeResizeAnchorDto.lower(value)
+}
+
+
+
+
+public enum SourceStagingModeDto: Equatable, Hashable {
+    
+    case copy
+    case hardlinkOrCopy
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SourceStagingModeDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSourceStagingModeDto: FfiConverterRustBuffer {
+    typealias SwiftType = SourceStagingModeDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SourceStagingModeDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .copy
+        
+        case 2: return .hardlinkOrCopy
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SourceStagingModeDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .copy:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .hardlinkOrCopy:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSourceStagingModeDto_lift(_ buf: RustBuffer) throws -> SourceStagingModeDto {
+    return try FfiConverterTypeSourceStagingModeDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSourceStagingModeDto_lower(_ value: SourceStagingModeDto) -> RustBuffer {
+    return FfiConverterTypeSourceStagingModeDto.lower(value)
 }
 
 
@@ -7201,6 +8168,31 @@ fileprivate struct FfiConverterSequenceTypeLayerDto: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypePackageIntegrityIssueDto: FfiConverterRustBuffer {
+    typealias SwiftType = [PackageIntegrityIssueDto]
+
+    public static func write(_ value: [PackageIntegrityIssueDto], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePackageIntegrityIssueDto.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PackageIntegrityIssueDto] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PackageIntegrityIssueDto]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePackageIntegrityIssueDto.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePhotoItemDto: FfiConverterRustBuffer {
     typealias SwiftType = [PhotoItemDto]
 
@@ -7303,6 +8295,18 @@ public func computeSafeCropTransform(sourceWidth: UInt32, sourceHeight: UInt32, 
 })
 }
 /**
+ * Inspects and SHA-256 verifies a `.photoproject` directory or `.photoproject.zip` archive
+ * without needing a controller lock or modifying any workspace state.
+ */
+public func inspectProjectPackage(packagePath: String)throws  -> PackageInspectionReportDto  {
+    return try  FfiConverterTypePackageInspectionReportDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_func_inspect_project_package(
+        FfiConverterString.lower(packagePath),uniffiCallStatus
+    )
+})
+}
+/**
  * Returns the semantic version of the shared Rust `photo-core` engine.
  */
 public func photoCoreVersion() -> String  {
@@ -7343,6 +8347,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_func_compute_safe_crop_transform() != 6543) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_func_inspect_project_package() != 39914) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_func_photo_core_version() != 47852) {
@@ -7456,10 +8463,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_duplicate_layer() != 49641) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_effective_export_presets() != 20740) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_enqueue_rendition() != 40888) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_enqueue_rendition_batch() != 29843) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_export_active_project_package() != 37141) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_export_job_summary() != 65120) {
@@ -7469,6 +8482,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_export_presets() != 31214) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_export_project_package() != 18917) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_get_before_after_snapshot() != 7424) {
@@ -7493,6 +8509,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_import_project_asset() != 49668) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_import_project_package() != 63541) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_inspect_project_package() != 15423) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_last_viewed_photo_id() != 49987) {
@@ -7523,6 +8545,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_photo_metadata() != 55054) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_project_export_preset_overrides() != 42152) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_redo() != 62413) {
@@ -7586,6 +8611,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_set_layer_visible() != 34527) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_set_project_export_preset_overrides() != 17579) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_set_tab_dirty() != 41644) {

@@ -33,6 +33,7 @@ use crate::export::ExportEngine;
 use crate::{core_version, PROJECT_SCHEMA_VERSION};
 
 mod metadata_export;
+mod package;
 pub use metadata_export::merge_export_presets;
 
 /// Monotonic revision counters so frontends refresh only changed slices.
@@ -168,6 +169,7 @@ impl AppController {
             photos: Vec::new(),
             open_tabs: Vec::new(),
             photo_edits: BTreeMap::new(),
+            export_preset_overrides: Vec::new(),
         };
 
         let summary = manifest.summary();
@@ -295,6 +297,33 @@ impl AppController {
                 repaired = true;
             }
         }
+
+        // Validate and deduplicate any project-level export preset overrides.
+        let mut seen_preset_ids: HashSet<String> = HashSet::new();
+        let mut valid_overrides: Vec<ExportPreset> =
+            Vec::with_capacity(manifest.export_preset_overrides.len());
+        let prev_overrides_len = manifest.export_preset_overrides.len();
+        for preset in std::mem::take(&mut manifest.export_preset_overrides) {
+            if preset.id.trim().is_empty() || !seen_preset_ids.insert(preset.id.clone()) {
+                repaired = true;
+                continue;
+            }
+            match preset.clone().validated() {
+                Ok(valid) => {
+                    if valid != preset {
+                        repaired = true;
+                    }
+                    valid_overrides.push(valid);
+                }
+                Err(_) => {
+                    repaired = true;
+                }
+            }
+        }
+        if valid_overrides.len() != prev_overrides_len {
+            repaired = true;
+        }
+        manifest.export_preset_overrides = valid_overrides;
 
         let summary = manifest.summary();
         let millis = manifest.last_edited_unix_millis;

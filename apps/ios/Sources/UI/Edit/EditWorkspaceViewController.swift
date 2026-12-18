@@ -1032,11 +1032,10 @@ final class EditWorkspaceViewController: UIViewController {
     }
 
     private func updateFilmstrip() {
-        let counts = store.catalogCounts()
         filmstrip.apply(
             photos: filmstripPhotos,
             filter: filter,
-            counts: (counts?.total ?? UInt32(catalog.count), counts?.selects ?? 0),
+            counts: ReviewFilter.Counts(store.catalogCounts(), fallbackTotal: UInt32(catalog.count)),
             currentPhotoId: activePhotoId,
             openPhotoIds: Set(tabs.map(\.photoId))
         )

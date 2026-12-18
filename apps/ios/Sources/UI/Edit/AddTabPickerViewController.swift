@@ -16,7 +16,11 @@ final class AddTabPickerViewController: UIViewController {
         self.photos = photos
         self.openPhotoIds = openPhotoIds
         super.init(nibName: nil, bundle: nil)
-        title = filter == .all ? "Open Photo" : "Open Select"
+        switch filter {
+        case .all: title = "Open Photo"
+        case .selects: title = "Open Select"
+        case .completed: title = "Open Completed Photo"
+        }
     }
 
     @available(*, unavailable)

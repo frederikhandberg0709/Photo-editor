@@ -80,6 +80,7 @@ final class ReviewViewController: UIViewController {
 
         configureCollectionView()
         configureChrome()
+        configureFilterSwipes()
 
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(importJobsChanged), name: ImportCoordinator.jobsDidChange, object: nil)
@@ -94,6 +95,7 @@ final class ReviewViewController: UIViewController {
 
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
+        updateContentPopGesture()
         if !didRestoreInitialPosition {
             didRestoreInitialPosition = true
             collectionView.layoutIfNeeded()
@@ -161,9 +163,7 @@ final class ReviewViewController: UIViewController {
         filterBar.translatesAutoresizingMaskIntoConstraints = false
         filterBar.filter = filter
         filterBar.onChange = { [weak self] filter in
-            guard let self else { return }
-            self.setFilter(filter)
-            NotificationCenter.default.post(name: ReviewFilter.didChangeNotification, object: self, userInfo: [ReviewFilter.userInfoKey: filter])
+            self?.selectFilter(filter)
         }
         view.addSubview(filterBar)
 
@@ -190,6 +190,13 @@ final class ReviewViewController: UIViewController {
             filterBar.bottomAnchor.constraint(equalTo: safe.topAnchor, constant: -AppTheme.Spacing.s),
             filterBar.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
             filterBar.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -AppTheme.Spacing.l),
+            filterBar.widthAnchor.constraint(lessThanOrEqualToConstant: 480),
+            {
+                // As wide as the screen allows (up to the cap) so all three segments fit their counts.
+                let fill = filterBar.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -2 * AppTheme.Spacing.l)
+                fill.priority = .defaultHigh
+                return fill
+            }(),
 
             statusCapsule.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             statusCapsule.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -AppTheme.Spacing.l),
@@ -257,9 +264,11 @@ final class ReviewViewController: UIViewController {
     }
 
     private func updateCounts() {
-        let counts = store.catalogCounts()
-        let total = (counts?.total ?? UInt32(photos.count)) + UInt32(uncommittedPendingCount)
-        filterBar.setCounts(all: total, selects: counts?.selects ?? 0)
+        filterBar.setCounts(ReviewFilter.Counts(
+            store.catalogCounts(),
+            fallbackTotal: UInt32(photos.count),
+            extraAll: UInt32(uncommittedPendingCount)
+        ))
     }
 
     private func updateEmptyState() {
@@ -267,11 +276,23 @@ final class ReviewViewController: UIViewController {
         guard !isEmpty else {
             if emptyStateFilter != filter {
                 emptyStateFilter = filter
-                let empty = filter == .all ? makeImportEmptyState() : EmptyStateView(
-                    systemImage: "flag",
-                    title: "No selects yet",
-                    message: "Flag the keepers while reviewing: tap Flag in the full-screen view, press F, or long-press a thumbnail."
-                )
+                let empty: UIView
+                switch filter {
+                case .all:
+                    empty = makeImportEmptyState()
+                case .selects:
+                    empty = EmptyStateView(
+                        systemImage: "flag",
+                        title: "No selects yet",
+                        message: "Flag the keepers while reviewing: tap Flag in the full-screen view, press F, or long-press a thumbnail."
+                    )
+                case .completed:
+                    empty = EmptyStateView(
+                        systemImage: "flag.pattern.checkered",
+                        title: "Nothing completed yet",
+                        message: "Mark a photo Completed when its edit is finished: use the checkered flag in Edit, or long-press a thumbnail."
+                    )
+                }
                 collectionView.backgroundView = empty
                 emptyState = empty
             }
@@ -295,6 +316,12 @@ final class ReviewViewController: UIViewController {
         )
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        // Hand the full-width back swipe back to whatever is pushed next (or the Projects list).
+        navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = true
+    }
+
     // MARK: - Filter
 
     /// The Edit filmstrip changed the shared filter; follow it.
@@ -305,24 +332,67 @@ final class ReviewViewController: UIViewController {
         setFilter(newFilter)
     }
 
+    /// The user picked `newFilter` here (segment tap or swipe): apply it and tell Edit.
+    private func selectFilter(_ newFilter: ReviewFilter) {
+        guard newFilter != filter else { return }
+        setFilter(newFilter)
+        NotificationCenter.default.post(name: ReviewFilter.didChangeNotification, object: self, userInfo: [ReviewFilter.userInfoKey: newFilter])
+    }
+
+    /// Left and right swipes on the grid step through the filter segments, like paging.
+    private func configureFilterSwipes() {
+        for direction: UISwipeGestureRecognizer.Direction in [.left, .right] {
+            let swipe = UISwipeGestureRecognizer(target: self, action: #selector(handleFilterSwipe(_:)))
+            swipe.direction = direction
+            swipe.delegate = self
+            collectionView.addGestureRecognizer(swipe)
+        }
+    }
+
+    @objc private func handleFilterSwipe(_ swipe: UISwipeGestureRecognizer) {
+        guard !isSelecting, presentedViewer == nil,
+              let next = filter.neighbor(swipe.direction == .left ? 1 : -1)
+        else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+        selectFilter(next)
+        // Slide the grid in from the side the swipe came from, so it reads as moving between pages.
+        let transition = CATransition()
+        transition.type = .push
+        transition.subtype = swipe.direction == .left ? .fromRight : .fromLeft
+        transition.duration = 0.25
+        transition.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        collectionView.layer.add(transition, forKey: "filterSwipe")
+    }
+
+    /// iOS 26's full-width back swipe would eat right swipes. Keep it on All Photos (no segment to
+    /// the left, so a right swipe still goes back) and hand right swipes to the filter elsewhere;
+    /// the edge back swipe always works.
+    private func updateContentPopGesture() {
+        guard navigationController?.topViewController === self else { return }
+        navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = filter.neighbor(-1) == nil
+    }
+
     private func setFilter(_ newFilter: ReviewFilter) {
         guard newFilter != filter else { return }
+        defer { updateContentPopGesture() }
         let anchor = positionAnchor()
-        let oldOrder = orderedIds
+        // Every filter is a subset of All in catalog order; map through All (plus pending imports)
+        // so switching between two subsets (Selects ↔ Completed) still lands near the same moment.
+        let fullOrder = filter == .all ? orderedIds : ((try? store.listPhotos(filter: .all)) ?? []).map(\.id)
         filter = newFilter
         filterBar.filter = newFilter
 
         // Keep the same moment in the shoot on screen: the anchor itself, or the nearest photo
-        // that survives the filter (Selects are a subset of All, in the same order).
+        // that survives the filter.
         var mapped: (id: String, offset: CGFloat)?
         if let anchor {
             let newList = (try? store.listPhotos(filter: newFilter.dto)) ?? []
             let newIds = Set(newList.map(\.id))
             if newFilter == .all || newIds.contains(anchor.id) {
                 mapped = anchor
-            } else if let start = oldOrder.firstIndex(of: anchor.id) {
-                let after = oldOrder[start...].first(where: newIds.contains)
-                let before = oldOrder[..<start].last(where: newIds.contains)
+            } else if let start = fullOrder.firstIndex(of: anchor.id) {
+                let after = fullOrder[start...].first(where: newIds.contains)
+                let before = fullOrder[..<start].last(where: newIds.contains)
                 if let id = after ?? before { mapped = (id, anchor.offset) }
             }
         }
@@ -396,8 +466,7 @@ final class ReviewViewController: UIViewController {
             defer { isApplyingLocalChange = false }
             let isFlagged = try store.toggleFlag(photoId: photoId)
             UIImpactFeedbackGenerator(style: isFlagged ? .medium : .light).impactOccurred()
-            let anchor = filter == .selects ? nil : positionAnchor()
-            reload(animated: true, keepingPositionOf: anchor)
+            reload(animated: true, keepingPositionOf: filter == .selects ? nil : positionAnchor())
         } catch {
             presentError(error, title: "Couldn’t update flag")
         }
@@ -409,7 +478,8 @@ final class ReviewViewController: UIViewController {
             defer { isApplyingLocalChange = false }
             let completed = try store.toggleEditCompleted(photoId: photoId)
             UIImpactFeedbackGenerator(style: completed ? .medium : .light).impactOccurred()
-            reload(animated: false)
+            // In Completed the photo leaves the grid; animate that like unflagging in Selects.
+            reload(animated: filter == .completed, keepingPositionOf: filter == .completed ? nil : positionAnchor())
         } catch {
             presentError(error, title: "Couldn’t update flag")
         }
@@ -776,6 +846,13 @@ extension ReviewViewController: UICollectionViewDelegate {
             UIMenu(options: .displayInline, children: [export]),
             UIMenu(options: .displayInline, children: [remove]),
         ])
+    }
+}
+
+extension ReviewViewController: UIGestureRecognizerDelegate {
+    /// Filter swipes ride alongside the grid's vertical scrolling instead of blocking it.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        other === collectionView.panGestureRecognizer
     }
 }
 

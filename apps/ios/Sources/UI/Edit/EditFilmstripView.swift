@@ -1,7 +1,7 @@
 import UIKit
 
 /// Collapsible Liquid Glass filmstrip showing the project's photos under Review's active filter
-/// (All Photos | Selects) for one-tap jumping. Along the bottom on iPad; on iPhone it takes the
+/// (All Photos | Selects | Completed) for one-tap jumping. Along the bottom on iPad; on iPhone it takes the
 /// header's place, opened from the photo pill.
 final class EditFilmstripView: UIView {
     var onSelect: ((PhotoItemDto) -> Void)?
@@ -27,7 +27,7 @@ final class EditFilmstripView: UIView {
     private var currentPhotoId: String?
     private var openPhotoIds: Set<String> = []
     private var filter: ReviewFilter = .all
-    private var counts: (all: UInt32, selects: UInt32) = (0, 0)
+    private var counts = ReviewFilter.Counts()
     private var pixelSize: CGFloat = 192
 
     static let thumbnailSize: CGFloat = 52
@@ -110,7 +110,7 @@ final class EditFilmstripView: UIView {
 
     // MARK: - Data
 
-    func apply(photos newPhotos: [PhotoItemDto], filter: ReviewFilter, counts: (all: UInt32, selects: UInt32), currentPhotoId: String?, openPhotoIds: Set<String>) {
+    func apply(photos newPhotos: [PhotoItemDto], filter: ReviewFilter, counts: ReviewFilter.Counts, currentPhotoId: String?, openPhotoIds: Set<String>) {
         let structureChanged = newPhotos.map(\.id) != photos.map(\.id)
         let currentChanged = currentPhotoId != self.currentPhotoId
         photos = newPhotos
@@ -165,21 +165,20 @@ final class EditFilmstripView: UIView {
     }
 
     private func updateFilterButton() {
-        let count = filter == .all ? counts.all : counts.selects
+        let count = filter.count(in: counts)
         var config = filterButton.configuration
         config?.title = count.formatted()
         config?.imagePlacement = .top
-        config?.image = UIImage(systemName: filter == .all ? "photo.on.rectangle" : "flag.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold))
+        config?.image = UIImage(systemName: filter.filmstripSymbol(filled: true), withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold))
         config?.imagePadding = 4
-        config?.baseForegroundColor = filter == .selects ? AppTheme.flagSelect : AppTheme.textSecondary
+        config?.baseForegroundColor = filter.tint ?? AppTheme.textSecondary
         filterButton.configuration = config
         filterButton.accessibilityLabel = "Filmstrip filter, \(filter.title), \(count) photos"
         filterButton.menu = UIMenu(children: ReviewFilter.allCases.map { option in
-            let optionCount = option == .all ? counts.all : counts.selects
-            return UIAction(
+            UIAction(
                 title: option.title,
-                subtitle: optionCount.formatted(),
-                image: UIImage(systemName: option == .all ? "photo.on.rectangle" : "flag"),
+                subtitle: option.count(in: counts).formatted(),
+                image: UIImage(systemName: option.filmstripSymbol(filled: false)),
                 state: option == filter ? .on : .off
             ) { [weak self] _ in
                 self?.onFilterChange?(option)
@@ -311,6 +310,25 @@ private final class FilmstripCell: UICollectionViewCell {
         ticket = pipeline.requestEdited(photo, priority: .visible, maxPixelSize: pixelSize) { [weak self] image in
             guard let self, self.photoId == id else { return }
             self.imageView.image = image
+        }
+    }
+}
+
+private extension ReviewFilter {
+    func filmstripSymbol(filled: Bool) -> String {
+        switch self {
+        case .all: return "photo.on.rectangle"
+        case .selects: return filled ? "flag.fill" : "flag"
+        case .completed: return "flag.pattern.checkered"
+        }
+    }
+
+    /// The filter's flag colour on the filmstrip button (`nil`: neutral).
+    var tint: UIColor? {
+        switch self {
+        case .all: return nil
+        case .selects: return AppTheme.flagSelect
+        case .completed: return AppTheme.flagCompleted
         }
     }
 }

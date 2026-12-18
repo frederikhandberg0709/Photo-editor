@@ -235,6 +235,30 @@ final class ReviewTests: XCTestCase {
         XCTAssertEqual(ReviewFilter.all.segmentTitle(count: 1204), "All Photos  \(UInt32(1204).formatted())")
         XCTAssertEqual(ReviewFilter.selects.segmentTitle(count: 0), "Selects  0")
         XCTAssertEqual(ReviewFilter.selects.dto, .selects)
+        XCTAssertEqual(ReviewFilter.completed.segmentTitle(count: 3), "Completed  3")
+        XCTAssertEqual(ReviewFilter.completed.dto, .completed)
+    }
+
+    func testFilterSwipeOrderFollowsSegments() {
+        XCTAssertEqual(ReviewFilter.allCases, [.all, .selects, .completed])
+        XCTAssertNil(ReviewFilter.all.neighbor(-1))
+        XCTAssertEqual(ReviewFilter.all.neighbor(1), .selects)
+        XCTAssertEqual(ReviewFilter.selects.neighbor(1), .completed)
+        XCTAssertEqual(ReviewFilter.completed.neighbor(-1), .selects)
+        XCTAssertNil(ReviewFilter.completed.neighbor(1))
+    }
+
+    func testCompletedFilterAndCountFollowTheFlag() throws {
+        let (store, photos) = try makeShoot(count: 3)
+        XCTAssertEqual(store.catalogCounts()?.completed, 0)
+        XCTAssertTrue(try store.toggleEditCompleted(photoId: photos[2].id))
+        XCTAssertTrue(try store.toggleEditCompleted(photoId: photos[0].id))
+        XCTAssertEqual(try store.listPhotos(filter: .completed).map(\.id), [photos[0].id, photos[2].id])
+        let counts = ReviewFilter.Counts(store.catalogCounts())
+        XCTAssertEqual(ReviewFilter.completed.count(in: counts), 2)
+        XCTAssertEqual(ReviewFilter.all.count(in: counts), 3)
+        XCTAssertFalse(try store.toggleEditCompleted(photoId: photos[2].id))
+        XCTAssertEqual(try store.listPhotos(filter: .completed).map(\.id), [photos[0].id])
     }
 
     // MARK: - Thumbnail pipeline (photo-core priority queue)

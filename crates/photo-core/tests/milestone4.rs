@@ -419,6 +419,7 @@ fn blur_regions_placed_logos_visibility_opacity_and_z_order_compositing() {
             intensity: 0.85,
             rotation_deg: 15.0,
             shape: Default::default(),
+            pixelated: false,
             source_detection_id: None,
         },
     );
@@ -535,6 +536,7 @@ fn golden_reference_checksum_stability_across_full_feature_composite() {
             intensity: 0.7,
             rotation_deg: 0.0,
             shape: Default::default(),
+            pixelated: false,
             source_detection_id: None,
         },
     );
@@ -546,6 +548,7 @@ fn golden_reference_checksum_stability_across_full_feature_composite() {
             intensity: 0.9,
             rotation_deg: -8.0,
             shape: Default::default(),
+            pixelated: false,
             source_detection_id: None,
         },
     );
@@ -662,6 +665,7 @@ fn exit_criteria_24mp_full_resolution_crop_color_5_blurs_and_transparent_png_log
                 intensity,
                 rotation_deg,
                 shape: Default::default(),
+                pixelated: false,
                 source_detection_id: None,
             },
         );
@@ -817,6 +821,7 @@ fn controller_end_to_end_render_with_imported_asset_preserves_originals() {
             intensity: 0.8,
             rotation_deg: 0.0,
             shape: Default::default(),
+            pixelated: false,
             source_detection_id: None,
         },
     )

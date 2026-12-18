@@ -745,6 +745,8 @@ pub struct BlurRegionLayerDto {
     pub intensity: f32,
     pub rotation_deg: f32,
     pub source_detection_id: Option<String>,
+    #[uniffi(default = false)]
+    pub pixelated: bool,
 }
 
 impl From<BlurRegionLayer> for BlurRegionLayerDto {
@@ -755,6 +757,7 @@ impl From<BlurRegionLayer> for BlurRegionLayerDto {
             intensity: value.intensity,
             rotation_deg: value.rotation_deg,
             shape: value.shape.into(),
+            pixelated: value.pixelated,
             source_detection_id: value.source_detection_id,
         }
     }
@@ -768,6 +771,7 @@ impl From<BlurRegionLayerDto> for BlurRegionLayer {
             intensity: value.intensity,
             rotation_deg: value.rotation_deg,
             shape: value.shape.into(),
+            pixelated: value.pixelated,
             source_detection_id: value.source_detection_id,
         }
     }
@@ -4453,6 +4457,7 @@ mod tests {
                     intensity: 0.8,
                     rotation_deg: 0.0,
                     shape: Default::default(),
+                    pixelated: false,
                     source_detection_id: None,
                 },
             )
@@ -4721,6 +4726,7 @@ mod tests {
                 intensity: 0.75,
                 rotation_deg: 10.0,
                 shape: Default::default(),
+                pixelated: false,
                 source_detection_id: None,
             },
         )
@@ -5015,6 +5021,7 @@ mod tests {
                     intensity: 0.8,
                     rotation_deg: 0.0,
                     shape: Default::default(),
+                    pixelated: false,
                     source_detection_id: None,
                 },
             )
@@ -5603,6 +5610,7 @@ mod tests {
                     intensity: 0.75,
                     rotation_deg: 0.0,
                     shape: Default::default(),
+                    pixelated: false,
                     source_detection_id: None,
                 },
             )

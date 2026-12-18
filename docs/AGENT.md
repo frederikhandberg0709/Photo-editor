@@ -5,6 +5,7 @@ Read these before writing code:
 - **Visual & interaction design:** [DESIGN.md](DESIGN.md)
 - **Architecture & boundaries:** [architecture.md](architecture.md)
 - **Roadmaps:** [backend-milestones.md](backend-milestones.md) and [ios-app-milestones.md](ios-app-milestones.md)
+- **Plate detection model & pipeline:** [license-plate-detection.md](license-plate-detection.md) (all training data and runs stay local; archive photos are never committed)
 
 ## Execution Order & Focus
 

@@ -133,6 +133,7 @@ fn every_layer_operation_and_source_layer_protections() {
                 intensity: 0.85,
                 rotation_deg: 10.0,
                 shape: Default::default(),
+                pixelated: false,
                 source_detection_id: Some("face-01".to_string()),
             },
         )
@@ -196,6 +197,7 @@ fn every_layer_operation_and_source_layer_protections() {
                 intensity: 0.6,
                 rotation_deg: -15.0,
                 shape: Default::default(),
+                pixelated: false,
                 source_detection_id: Some("face-01".to_string()),
             },
         )
@@ -510,6 +512,7 @@ fn gesture_coalescing_undo_redo_branching_reset_and_before_after() {
                 intensity: 0.9,
                 rotation_deg: 0.0,
                 shape: Default::default(),
+                pixelated: false,
                 source_detection_id: None,
             },
         )
@@ -682,6 +685,7 @@ fn persistence_json_roundtrip_and_bounds_validation_across_reopen() {
             intensity: 0.8,
             rotation_deg: 405.0,
             shape: Default::default(),
+            pixelated: false,
             source_detection_id: Some("det-99".to_string()),
         },
     )

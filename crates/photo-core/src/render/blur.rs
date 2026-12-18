@@ -1,4 +1,4 @@
-//! High-quality Gaussian / separable blur renderer with smooth rounded-rectangle SDF masking.
+//! Gaussian blur and pixelation renderer with smooth rounded-rectangle SDF masking.
 //!
 //! # Resolution Independence & Performance
 //! - Blur sigma scales proportionally with the canvas long edge (`sigma = 0.03 * max(W, H) * intensity`),
@@ -170,34 +170,61 @@ pub fn apply_blur_region(
         return;
     }
 
-    // Pad the blur extraction ROI by ceil(3 * sigma) so Gaussian tails match full-frame blur.
-    let pad = (3.0 * sigma).ceil() as u32;
-    let roi_x0 = mask_x0.saturating_sub(pad);
-    let roi_y0 = mask_y0.saturating_sub(pad);
-    let roi_x1 = mask_x1.saturating_add(pad).min(canvas_width);
-    let roi_y1 = mask_y1.saturating_add(pad).min(canvas_height);
+    // Align the mosaic to the canvas so moving a mask never shifts the grid.
+    let block = if sanitized.pixelated {
+        2 * (sigma * 0.5).round().max(2.0) as u32 + 1
+    } else {
+        1
+    };
+    let extent = |start: u32, end: u32, limit: u32| {
+        if sanitized.pixelated {
+            (start / block * block, end.div_ceil(block) * block)
+        } else {
+            let pad = (3.0 * sigma).ceil() as u32;
+            (start.saturating_sub(pad), end.saturating_add(pad).min(limit))
+        }
+    };
+    let (roi_x0, roi_x1) = extent(mask_x0, mask_x1, canvas_width);
+    let (roi_y0, roi_y1) = extent(mask_y0, mask_y1, canvas_height);
     let roi_w = (roi_x1 - roi_x0) as usize;
     let roi_h = (roi_y1 - roi_y0) as usize;
-
     let bpp = pixel_format.bytes_per_pixel();
-    let canvas_stride = (canvas_width as usize) * bpp;
-
-    // Extract RGB f32 patch (in 0.0..=255.0 range) for the ROI.
-    let mut roi_rgb = vec![0.0f32; roi_w * roi_h * 3];
-    for ry in 0..roi_h {
-        let src_row_off = (roi_y0 as usize + ry) * canvas_stride + (roi_x0 as usize) * bpp;
-        let dst_row_off = ry * roi_w * 3;
-        for rx in 0..roi_w {
-            let s = src_row_off + rx * bpp;
-            let d = dst_row_off + rx * 3;
-            roi_rgb[d] = canvas[s] as f32;
-            roi_rgb[d + 1] = canvas[s + 1] as f32;
-            roi_rgb[d + 2] = canvas[s + 2] as f32;
+    let canvas_stride = canvas_width as usize * bpp;
+    let (blurred, blur_w, blur_h) = if sanitized.pixelated {
+        // Store one mean RGB per tile. Clamp partial edge tiles like the preview.
+        let mut tiles = Vec::with_capacity(roi_w * roi_h * 3 / (block as usize).pow(2));
+        for y in (roi_y0..roi_y1).step_by(block as usize) {
+            for x in (roi_x0..roi_x1).step_by(block as usize) {
+                let mut sum = [0u64; 3];
+                for row in y..y + block {
+                    let offset = row.min(canvas_height - 1) as usize * canvas_stride;
+                    for col in x..x + block {
+                        let i = offset + col.min(canvas_width - 1) as usize * bpp;
+                        for c in 0..3 {
+                            sum[c] += canvas[i + c] as u64;
+                        }
+                    }
+                }
+                tiles.extend(sum.map(|v| v as f32 / (block * block) as f32));
+            }
         }
-    }
-
-    // Blur the ROI via exact separable Gaussian or variance-compensated Gaussian pyramid.
-    let (blurred, blur_w, blur_h) = gaussian_blur_rgb_f32(roi_rgb, roi_w, roi_h, sigma);
+        (tiles, roi_w / block as usize, roi_h / block as usize)
+    } else {
+        // Extract RGB f32 patch (in 0.0..=255.0 range) for the ROI.
+        let mut roi_rgb = vec![0.0f32; roi_w * roi_h * 3];
+        for ry in 0..roi_h {
+            let src_row_off = (roi_y0 as usize + ry) * canvas_stride + (roi_x0 as usize) * bpp;
+            let dst_row_off = ry * roi_w * 3;
+            for rx in 0..roi_w {
+                let s = src_row_off + rx * bpp;
+                let d = dst_row_off + rx * 3;
+                roi_rgb[d] = canvas[s] as f32;
+                roi_rgb[d + 1] = canvas[s + 1] as f32;
+                roi_rgb[d + 2] = canvas[s + 2] as f32;
+            }
+        }
+        gaussian_blur_rgb_f32(roi_rgb, roi_w, roi_h, sigma)
+    };
 
     let scale_x = blur_w as f32 / roi_w as f32;
     let scale_y = blur_h as f32 / roi_h as f32;
@@ -239,8 +266,13 @@ pub fn apply_blur_region(
                 }
 
                 let rx = offset_x + (x - mask_x0 as usize);
-                let [br, bg, bb] = if same_size {
-                    let b_idx = (ry * blur_w + rx) * 3;
+                let [br, bg, bb] = if same_size || sanitized.pixelated {
+                    let side = block as usize;
+                    let b_idx = if same_size {
+                        (ry * blur_w + rx) * 3
+                    } else {
+                        (ry / side * blur_w + rx / side) * 3
+                    };
                     [
                         blurred_ref[b_idx],
                         blurred_ref[b_idx + 1],
@@ -544,6 +576,39 @@ mod tests {
     }
 
     #[test]
+    fn pixelation_averages_canvas_aligned_tiles_and_respects_the_mask() {
+        let mut img = Vec::new();
+        for y in 0..87 {
+            for x in 0..128 {
+                img.extend([x, y, if x % 5 == 0 { 250 } else { 0 }, 177]);
+            }
+        }
+        let mut blur = BlurRegionLayer {
+            bounds: NormalizedRect::new(0.25, 0.25, 0.75, 0.75),
+            shape: BlurShape::Rectangle,
+            border_radius: 0.0,
+            intensity: 0.0,
+            rotation_deg: 0.0,
+            pixelated: true,
+            source_detection_id: None,
+        };
+        let original = img.clone();
+        apply_blur_region(&mut img, 128, 87, PixelFormat::Rgba8, &blur);
+        assert_eq!(img, original);
+        blur.intensity = 1.0; // 5x5 blocks
+        apply_blur_region(&mut img, 128, 87, PixelFormat::Rgba8, &blur);
+        let pixel = |x: usize, y: usize| &img[(y * 128 + x) * 4..][..4];
+        assert_eq!(pixel(10, 30), [10, 30, 250, 177]);
+        assert_eq!(pixel(40, 30), [42, 32, 50, 177]);
+        assert_eq!(pixel(44, 34), pixel(40, 30));
+        assert_eq!(pixel(45, 34), [47, 32, 50, 177]);
+        assert_eq!(pixel(126, 85), [126, 86, 50, 177]);
+        let mut json = serde_json::to_value(&blur).unwrap();
+        json.as_object_mut().unwrap().remove("pixelated");
+        assert!(!serde_json::from_value::<BlurRegionLayer>(json).unwrap().pixelated);
+    }
+
+    #[test]
     fn blur_region_blurs_interior_and_preserves_exterior_exactly() {
         let w = 128u32;
         let h = 128u32;
@@ -566,6 +631,7 @@ mod tests {
             intensity: 0.85,
             rotation_deg: 0.0,
             shape: Default::default(),
+            pixelated: false,
             source_detection_id: None,
         };
         apply_blur_region(&mut img, w, h, PixelFormat::Rgb8, &blur);

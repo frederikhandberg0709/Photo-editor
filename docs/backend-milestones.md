@@ -30,6 +30,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 | 6 | Cross-Platform Project Sharing & Portable Bundles | ✅ | Self-contained `.photoproject` package export/import carrying source photos, placed assets, layer stacks, selects, and captions |
 | 7 | AI Detection Contract & Batch Blur Workflows | ✅ | Normalized detection model (faces, license plates), caching per photo, multi-select -> blur layer generation with shared radius/intensity |
 | 8 | FFI Hardening, Performance & Concurrency | ✅ | Non-blocking background job queue (import, thumbnailing, export, packaging), lock contention audit, typed FFI errors, corrupt-file resilience, cross-platform CI & binding drift checks |
+| 9 | Shared Detection Pipeline & Trained License-Plate Model | ⬜ | Pure-Rust `photo-detect` pre/post-processing, `PlatformTensorRunner` FFI contract, `ort` runner for Desktop & Android, locally trained plate model (ONNX + Core ML) |
 
 ---
 
@@ -183,3 +184,28 @@ Detection schema, cache keying, callback/ingestion APIs, and crop/straighten pro
 - Zero panics across corrupt-file test suite.
 
 Lock hierarchy, coalescing background persistence, background job engines, typed error taxonomy, and CI/drift verification are documented in `crates/photo-core/CONCURRENCY_AND_HARDENING.md`.
+
+---
+
+### Milestone 9 — Shared Detection Pipeline & Trained License-Plate Model
+
+**Dependency:** Milestone 7. Full design: [license-plate-detection.md](license-plate-detection.md).
+
+The iOS text-recognizer fallback misses plates it cannot read (night and flash photos, blur, angles, distance, occlusion). This milestone replaces it with a trained plate detector whose pre- and post-processing is shared Rust, while each platform runs inference on its fastest hardware (Apple Neural Engine via Core ML on Apple platforms). Archive photos, labels and training runs stay on the local machine throughout.
+
+**Deliverables**
+- **A. Model spike with an ANE gate:** export pretrained RF-DETR, D-FINE and YOLOX (all Apache-2.0) candidates to ONNX + Core ML, check Neural Engine residency in Xcode's Core ML performance report on a physical iPhone, and measure latency for a full-frame pass and a tile pass. Pick the model and the default tile policy.
+- **B. Local training pipeline (`tools/plate-model/`):**
+  - B1. `uv`-managed Python 3.12 environment (PyTorch on MPS), telemetry and remote logging disabled; all data under `PLATE_DATA_DIR` (default `~/PlateDetection/`), never in the repository.
+  - B2. Open Images V7 *Vehicle registration plate* base set, plus 300–1,000 archive photos weighted towards hard cases and plate-free negatives, labelled in a locally running Label Studio with pre-labels.
+  - B3. Event-level train / validation / held-out archive test splits; fine-tuning with night, blur, glare, JPEG and scale augmentation.
+  - B4. Export `LicensePlateDetector.onnx`, `LicensePlateDetector.mlpackage` (ML Program, `f16`, raw outputs) and `LicensePlateDetector.manifest.json` from the same weights, with an automated ONNX ↔ Core ML ↔ PyTorch parity check. Decide weight storage (Git LFS vs. local copy step).
+- **C. `crates/photo-detect` (pure Rust, no ML runtime):** manifest parsing, pass planning (full frame + overlapping tiles), letterbox preprocessing to `f32`/`f16` NCHW, `detr` and `yolox` output decoding, cross-pass merge + class-aware NMS, conversion to normalized top-left `DetectedObject`s.
+- **D. `photo-ffi` contract:** `TensorDto`, the `PlatformTensorRunner` callback interface and `run_tensor_detector(photo_id, manifest_json, runner, force_rerun)`, which shares `run_object_detector`'s caching and lock-free execution. Detector signature `plate.<model>` / `<model version>.<pipeline version>`. `PlatformObjectDetector` stays for box-returning detectors.
+- **E. `ort` runner (`photo-ffi` feature `onnx`):** `OrtTensorRunner` with DirectML on Windows, CPU on Linux, NNAPI / XNNPACK on Android; enabled in the Desktop and Android builds, never linked on iOS.
+
+**Exit Criteria**
+- On the held-out archive test set: plate **recall ≥ 95 %** at IoU 0.5 with **precision ≥ 80 %**, reported per difficulty tag (night, distant, angled, occluded). The night accident photo that motivated this milestone (`DY 14205`) is detected.
+- Core ML (ANE) and `ort` (CPU) results on the archive test set agree: matched boxes IoU ≥ 0.95, score Δ ≤ 0.03, and the same detections above threshold.
+- `cargo test --workspace` decodes stored golden output tensors to the stored boxes without any ML runtime; `cargo test -p photo-ffi --features onnx` runs the ONNX model on synthetic plates.
+- No archive photo, label or training output is tracked by git, and the training environment makes no network calls during labelling, training or evaluation.

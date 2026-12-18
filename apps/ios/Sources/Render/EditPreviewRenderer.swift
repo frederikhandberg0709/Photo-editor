@@ -8,7 +8,7 @@ import UIKit
 ///    `compute_safe_crop_transform` (so framing is identical to export), resampled to the same
 ///    integral output size the CPU renderer produces.
 /// 2. **Light & Color** — the canonical tone/colour math as a GPU kernel (`PreviewKernels`).
-/// 3. **Overlays** bottom-to-top — Gaussian blur regions masked by their selected shape, then
+/// 3. **Overlays** bottom-to-top — Gaussian or pixelated blur regions masked by their selected shape, then
 ///    placed images composited Source-Over with opacity.
 ///
 /// Every parameter is normalized, so the same graph renders a thumbnail, the 2048 px editing
@@ -125,7 +125,7 @@ enum EditPreviewRenderer {
 
     // MARK: - Stage 3: Overlays
 
-    /// Gaussian blur of the canvas inside the region's shape mask (§3.1). Only the
+    /// Gaussian blur or pixelation of the canvas inside the region's shape mask (§3.1). Only the
     /// region's bounding box is blurred.
     static func composite(blur: BlurRegionLayerDto, over canvas: CIImage, size: CGSize) -> CIImage {
         let sigma = max(size.width, size.height) * 0.03 * CGFloat(blur.intensity.clamped(0, 1))
@@ -150,9 +150,22 @@ enum EditPreviewRenderer {
             .integral
         guard !roi.isNull, !roi.isEmpty else { return canvas }
 
-        let blurred = canvas.clampedToExtent()
-            .applyingGaussianBlur(sigma: Double(sigma))
-            .cropped(to: roi)
+        let blurred: CIImage
+        if blur.pixelated {
+            // Average each square before sampling its center. Core Image is y-up,
+            // so anchor the tile boundaries at the top left of the photo.
+            let side = 2 * max(2, (sigma * 0.5).rounded()) + 1
+            blurred = canvas.clampedToExtent()
+                .applyingFilter("CIBoxBlur", parameters: [kCIInputRadiusKey: side])
+                .applyingFilter("CIPixellate", parameters: [
+                    kCIInputScaleKey: side, kCIInputCenterKey: CIVector(x: 0, y: size.height)
+                ])
+                .cropped(to: roi)
+        } else {
+            blurred = canvas.clampedToExtent()
+                .applyingGaussianBlur(sigma: Double(sigma))
+                .cropped(to: roi)
+        }
         let mask: CIImage
         if blur.shape.isBrush {
             // Rasterize only the stroke's bounds. The stored centerline uses top-left coordinates.

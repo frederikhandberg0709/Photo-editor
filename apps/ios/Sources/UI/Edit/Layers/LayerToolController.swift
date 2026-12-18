@@ -127,6 +127,26 @@ final class LayerToolController: NSObject {
         !isDrawArmed || (latestBlurId != nil && selectedLayerId == latestBlurId)
     }
 
+    static var defaultPixelated: Bool {
+        get { UserDefaults.standard.bool(forKey: "layers.pixelated") }
+        set { UserDefaults.standard.set(newValue, forKey: "layers.pixelated") }
+    }
+
+    var usesPixelation: Bool {
+        if canManipulateSelection, let blur = selectedLayer?.blur { return blur.pixelated }
+        return Self.defaultPixelated
+    }
+
+    func choosePixelation(_ enabled: Bool) {
+        finishInteraction()
+        Self.defaultPixelated = enabled
+        guard canManipulateSelection, let layer = selectedLayer, var blur = layer.blur,
+              blur.pixelated != enabled, beginGesture("Change Blur Style") else { return }
+        blur.pixelated = enabled
+        write(.blurRegion(layerId: layer.id, blur: blur))
+        commitInteraction()
+    }
+
     static var defaultShape: BlurShapeDto {
         get {
             let index = UserDefaults.standard.integer(forKey: "layers.blurShape")
@@ -474,7 +494,7 @@ final class LayerToolController: NSObject {
         BlurRegionLayerDto(
             shape: stroke.isEmpty ? Self.defaultShape : brushShape(in: box), bounds: space.bounds(for: box),
             borderRadius: Self.defaultBorderRadius, intensity: Self.defaultIntensity,
-            rotationDeg: 0, sourceDetectionId: nil
+            rotationDeg: 0, sourceDetectionId: nil, pixelated: Self.defaultPixelated
         )
     }
 

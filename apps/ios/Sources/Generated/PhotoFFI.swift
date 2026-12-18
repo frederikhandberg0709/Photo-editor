@@ -3089,16 +3089,18 @@ public struct BlurRegionLayerDto: Equatable, Hashable {
     public var intensity: Float
     public var rotationDeg: Float
     public var sourceDetectionId: String?
+    public var pixelated: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(shape: BlurShapeDto, bounds: NormalizedRectDto, borderRadius: Float, intensity: Float, rotationDeg: Float, sourceDetectionId: String?) {
+    public init(shape: BlurShapeDto, bounds: NormalizedRectDto, borderRadius: Float, intensity: Float, rotationDeg: Float, sourceDetectionId: String?, pixelated: Bool = false) {
         self.shape = shape
         self.bounds = bounds
         self.borderRadius = borderRadius
         self.intensity = intensity
         self.rotationDeg = rotationDeg
         self.sourceDetectionId = sourceDetectionId
+        self.pixelated = pixelated
     }
 
     
@@ -3122,7 +3124,8 @@ public struct FfiConverterTypeBlurRegionLayerDto: FfiConverterRustBuffer {
                 borderRadius: FfiConverterFloat.read(from: &buf), 
                 intensity: FfiConverterFloat.read(from: &buf), 
                 rotationDeg: FfiConverterFloat.read(from: &buf), 
-                sourceDetectionId: FfiConverterOptionString.read(from: &buf)
+                sourceDetectionId: FfiConverterOptionString.read(from: &buf), 
+                pixelated: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -3133,6 +3136,7 @@ public struct FfiConverterTypeBlurRegionLayerDto: FfiConverterRustBuffer {
         FfiConverterFloat.write(value.intensity, into: &buf)
         FfiConverterFloat.write(value.rotationDeg, into: &buf)
         FfiConverterOptionString.write(value.sourceDetectionId, into: &buf)
+        FfiConverterBool.write(value.pixelated, into: &buf)
     }
 }
 

@@ -33,6 +33,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 | 7 | Apple Neural Engine AI Detection (Faces & License Plates) | ✅ | On-device Vision + Core ML ANE detector, canvas bounding indicators, multi-select detections, batch blur with radius & intensity |
 | 8 | IPTC Captions, Newsroom Export & Cross-Platform Handoff | ⬜ | Caption/Byline/Credit editor, newsroom JPEG presets, single/batch export, `.photoproject` AirDrop/Files sharing |
 | 9 | iPadOS Pro Ergonomics, Accessibility & Hardware Validation | ⬜ | Hardware keyboard shortcuts, pointer hover, Apple Pencil precision, multi-window, VoiceOver, Dynamic Type, Reduce Transparency, physical device sign-off |
+| 10 | Core ML Tensor Runner for the Trained Plate Model | ⬜ | Bundled plate model on the ANE through `PlatformTensorRunner`; decoding and tiling shared in Rust; text fallback kept only without a model |
 
 ---
 
@@ -258,3 +259,20 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 **Exit Criteria**
 - Zero memory warnings or crashes during a 200-photo RAW+JPEG field test on physical iPad/iPhone.
 - All automated `PhotoEditorTests` and `cargo test --workspace` suites pass cleanly.
+
+---
+
+### Milestone 10 — Core ML Tensor Runner for the Trained Plate Model
+
+**Dependency:** Backend Milestone 9. Full design: [license-plate-detection.md](license-plate-detection.md). Can ship before Milestones 8 and 9.
+
+**Deliverables**
+- **`CoreMLTensorRunner` (`Sources/Detection`):** implements `PlatformTensorRunner`; loads `LicensePlateDetector.mlmodelc` once with `MLModelConfiguration.computeUnits = .all`, wraps each `TensorDto` in an `MLMultiArray`, runs `prediction(from:)` and returns the named output arrays. No Vision and no box decoding in Swift.
+- **Bundling:** `LicensePlateDetector.mlpackage` and `LicensePlateDetector.manifest.json` in `Resources/Models` (the existing **Compile Core ML Models** phase compiles the model; the manifest is copied as a resource).
+- **Wiring (`PhotoStore+Detection.swift`):** plates run through `run_tensor_detector` with the bundled manifest, concurrently with Vision faces as today. With no model bundled, `AppleNeuralDetector`'s text fallback (`vision-text-1`) still runs; with a model, only the model's plates are shown.
+- **Detect mode:** unchanged UI; plate boxes come from the model. The bar's "No faces or plates found" state appears only after both detectors finish.
+
+**Exit Criteria**
+- Xcode's Core ML performance report shows the plate model running on the Neural Engine on a physical iPhone and iPad.
+- A full detection run (faces + plates, full frame + tiles) completes in `< 150 ms` on a physical Apple Silicon iPhone / iPad without blocking canvas pan / zoom.
+- `PhotoEditorTests` cover the runner on rendered plates in the Simulator, and the on-device suite asserts parity with the ONNX reference within Backend Milestone 9's tolerance.

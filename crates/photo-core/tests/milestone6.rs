@@ -360,6 +360,7 @@ fn exit_criteria_full_project_roundtrip_zip_and_directory_with_pixel_and_metadat
                 intensity: 0.8,
                 rotation_deg: 0.0,
                 shape: Default::default(),
+                pixelated: false,
                 source_detection_id: None,
             },
         )
@@ -379,6 +380,7 @@ fn exit_criteria_full_project_roundtrip_zip_and_directory_with_pixel_and_metadat
                 intensity: 0.9,
                 rotation_deg: -6.0,
                 shape: Default::default(),
+                pixelated: false,
                 source_detection_id: None,
             },
         )

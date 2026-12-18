@@ -445,6 +445,7 @@ impl BlurRegionLayer {
                 }
                 shape => shape,
             },
+            pixelated: self.pixelated,
             source_detection_id: self
                 .source_detection_id
                 .map(|s| s.trim().to_string())
@@ -1375,6 +1376,7 @@ mod tests {
             intensity: -0.5,
             rotation_deg: 270.0,
             shape: Default::default(),
+            pixelated: false,
             source_detection_id: Some("  ".to_string()),
         }
         .sanitized();
@@ -1451,6 +1453,7 @@ mod tests {
                 intensity: 0.9,
                 rotation_deg: 15.0,
                 shape: Default::default(),
+                pixelated: false,
                 source_detection_id: Some("det-1".to_string()),
             },
         );

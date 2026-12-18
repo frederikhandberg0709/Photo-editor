@@ -176,6 +176,7 @@ Iterate `layers[1..]` bottom-to-top, skipping any layer with `visible == false`.
   ```text
   sigma = max(canvas_width, canvas_height) * 0.03 * intensity
   ```
+- With `pixelated = true`, use square tiles of side `2 * max(2, round(sigma / 2)) + 1` pixels anchored at the canvas top left. Each tile uses the mean RGB of the underlying composite, repeating edge pixels for partial tiles. Both effects use the same mask and leave the canvas unchanged at zero intensity.
 - Region pixel geometry:
   - `cx = (bounds.x + 0.5 * bounds.width) * canvas_width`
   - `cy = (bounds.y + 0.5 * bounds.height) * canvas_height`

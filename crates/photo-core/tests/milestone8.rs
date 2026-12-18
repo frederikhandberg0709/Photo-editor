@@ -798,6 +798,7 @@ fn cross_platform_deterministic_golden_renders_stay_bit_exact_under_parallel_thr
             intensity: 0.7,
             rotation_deg: 5.0,
             shape: Default::default(),
+            pixelated: false,
             source_detection_id: None,
         },
     );
@@ -809,6 +810,7 @@ fn cross_platform_deterministic_golden_renders_stay_bit_exact_under_parallel_thr
             intensity: 0.9,
             rotation_deg: -3.0,
             shape: Default::default(),
+            pixelated: false,
             source_detection_id: None,
         },
     );
@@ -913,6 +915,7 @@ fn exit_criteria_interactive_edits_under_2ms_during_concurrent_50_photo_batch_ex
                 intensity: 0.7,
                 rotation_deg: 0.0,
                 shape: Default::default(),
+                pixelated: false,
                 source_detection_id: None,
             },
         )
@@ -997,6 +1000,7 @@ fn exit_criteria_interactive_edits_under_2ms_during_concurrent_50_photo_batch_ex
                     intensity: 0.6,
                     rotation_deg: 0.0,
                     shape: Default::default(),
+                    pixelated: false,
                     source_detection_id: None,
                 },
             )

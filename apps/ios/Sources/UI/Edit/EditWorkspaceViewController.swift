@@ -1102,6 +1102,7 @@ final class EditWorkspaceViewController: UIViewController {
             graph = updated
             refreshCanvasContent()
             updateToolMode()
+            if isSelectingBlur { refreshSelectionMenu() }
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             reloadCatalog()
             reloadTabs(preferredActive: nil)
@@ -1423,6 +1424,7 @@ extension EditWorkspaceViewController {
         layers.onDuplicate = { [weak self] id in self?.duplicateLayer(id) }
         layers.onDelete = { [weak self] id in self?.deleteLayer(id) }
         layers.onMove = { [weak self] id, index in self?.moveLayer(id, toOverlayIndex: index) }
+        layers.onPixelation = { [weak self] enabled in self?.layerTool?.choosePixelation(enabled) }
         layers.onShape = { [weak self] shape in self?.layerTool?.chooseShape(shape) }
         layers.selectionMenu = selectionMenu()
         layers.onAddImage = { [weak self] source in self?.presentImagePicker(source) }
@@ -1885,11 +1887,23 @@ extension EditWorkspaceViewController {
     private func selectionMenu() -> UIMenu {
         let options: [(String, String)] = [("Rectangle", "rectangle.dashed"), ("Circle", "circle.dashed"),
                                            ("Ellipse", "oval"), ("Brush", "paintbrush")]
-        let children: [UIMenuElement] = zip(LayerToolController.shapes, options).map { shape, option in
+        var children: [UIMenuElement] = zip(LayerToolController.shapes, options).map { shape, option in
             UIAction(title: option.0, image: UIImage(systemName: option.1),
                      state: isSelectingBlur && LayerToolController.defaultShape == shape ? .on : .off) { [weak self] _ in
                 self?.selectBlur(shape)
             }
+        }
+        if isSelectingBlur {
+            let pixelated = layerTool?.usesPixelation ?? LayerToolController.defaultPixelated
+            let styles = [("Gaussian", "drop", false), ("Pixelated", "square.grid.3x3.fill", true)]
+            let actions = styles.map { title, symbol, enabled in
+                UIAction(title: title, image: UIImage(systemName: symbol),
+                         state: pixelated == enabled ? .on : .off) { [weak self] _ in
+                    self?.layerTool?.choosePixelation(enabled)
+                    self?.refreshSelectionMenu()
+                }
+            }
+            children.append(UIMenu(title: "Blur Style", options: [.displayInline, .singleSelection], children: actions))
         }
         return UIMenu(title: "Select to Blur", image: UIImage(systemName: "rectangle.dashed"), children: children)
     }
@@ -1904,6 +1918,7 @@ extension EditWorkspaceViewController {
         config?.indicator = .popup
         selectionButton.configuration = config
         selectionButton.menu = menu
+        selectionButton.accessibilityValue = (layerTool?.usesPixelation ?? LayerToolController.defaultPixelated) ? "Pixelated" : "Gaussian"
         brushBar.isHidden = !LayerToolController.defaultShape.isBrush
         brushPreview.isHidden = true
         brushSizeSlider.value = Float(LayerToolController.brushWidth)
@@ -1934,7 +1949,6 @@ extension EditWorkspaceViewController {
             }
             if toolSheet != nil { hideToolSheet(animated: true) }
             persistActiveTool(.blur)
-            refreshSelectionMenu()
         }
         topBar.isHidden = armed
         selectionBar.isHidden = !armed
@@ -1948,6 +1962,7 @@ extension EditWorkspaceViewController {
         applyInspectorState(animated: false)
         updateToolMode()
         layerTool?.setDrawArmed(armed)
+        if armed { refreshSelectionMenu() }
         updateBeforeState()
         updateInspector()
         if armed {

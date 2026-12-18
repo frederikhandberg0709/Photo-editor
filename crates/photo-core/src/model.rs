@@ -136,6 +136,9 @@ pub struct BlurRegionLayer {
     pub shape: BlurShape,
     /// Rectangle corner radius factor (0 sharp .. 1 full pill).
     pub border_radius: f32,
+    /// Use a square mosaic instead of Gaussian smoothing.
+    #[serde(default)]
+    pub pixelated: bool,
     /// Blur intensity (`0.0..=1.0`).
     pub intensity: f32,
     pub rotation_deg: f32,

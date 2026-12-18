@@ -22,6 +22,7 @@ final class LayerToolTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: "layers.blurBorderRadius")
         UserDefaults.standard.removeObject(forKey: "layers.blurIntensity")
         UserDefaults.standard.removeObject(forKey: "layers.blurShape")
+        UserDefaults.standard.removeObject(forKey: "layers.pixelated")
         UserDefaults.standard.removeObject(forKey: "layers.brushWidth")
         for shape in LayerToolController.shapes {
             UserDefaults.standard.removeObject(forKey: "layers.blurSize.\(shape)")
@@ -211,6 +212,56 @@ final class LayerToolTests: XCTestCase {
         }
         try XCTUnwrap(image.pngData()).write(to: url)
         return url
+    }
+
+    func testPixelationAppliesToNewAndSelectedBlursAndUndoesIndependently() throws {
+        let (store, photo, workspace, window) = try makeWorkspace()
+        defer { window.isHidden = true }
+        workspace.openTool(.layers)
+        workspace.selectBlur(.circle)
+        let tool = try XCTUnwrap(workspace.layerTool)
+        let menu = try XCTUnwrap(workspace.selectionButton.menu?.children.last as? UIMenu)
+        XCTAssertEqual(menu.children.compactMap { ($0 as? UIAction)?.title }, ["Gaussian", "Pixelated"])
+        tool.choosePixelation(true)
+        let frame = workspace.canvas.imageFrame
+        XCTAssertTrue(tool.handleTap(at: CGPoint(x: frame.midX, y: frame.midY)))
+        let first = try XCTUnwrap(tool.selectedLayer)
+        XCTAssertEqual(first.blur?.pixelated, true)
+        tool.choosePixelation(false)
+        XCTAssertEqual(tool.selectedLayer?.blur?.pixelated, false)
+        XCTAssertEqual(store.historyState(photoId: photo.id)?.nextUndoLabel, "Change Blur Style")
+        workspace.undo()
+        XCTAssertEqual(tool.selectedLayer, first)
+        workspace.setDrawBlurArmed(false)
+        let picker = workspace.toolPanel.layersPanel.stylePicker
+        XCTAssertEqual(picker.selectedSegmentIndex, 1)
+        picker.selectedSegmentIndex = 0
+        picker.sendActions(for: .valueChanged)
+        XCTAssertEqual(tool.selectedLayer?.blur?.pixelated, false)
+        XCTAssertEqual(tool.selectedLayer?.blur?.bounds, first.blur?.bounds)
+        XCTAssertEqual(tool.selectedLayer?.blur?.shape, .circle)
+    }
+
+    func testPixelatedPreviewUsesSquareBlockMeans() throws {
+        var data = Data()
+        for _ in 0..<87 {
+            for x in 0..<128 {
+                data.append(contentsOf: [UInt8(x), 0, x % 5 == 0 ? 250 : 0, 255])
+            }
+        }
+        let size = CGSize(width: 128, height: 87)
+        let source = CIImage(bitmapData: data, bytesPerRow: 512, size: size, format: .RGBA8, colorSpace: nil)
+        let blur = BlurRegionLayerDto(shape: .rectangle, bounds: NormalizedRectDto(x: 0.25, y: 0.25, width: 0.75, height: 0.75),
+                                      borderRadius: 0, intensity: 1, rotationDeg: 0, sourceDetectionId: nil, pixelated: true)
+        let preview = EditPreviewRenderer.composite(blur: blur, over: source, size: size)
+        let pixels = RenderContext.shared.renderRGBA8(preview, width: 128, height: 87)
+        for x in 40...44 {
+            let i = (43 * 128 + x) * 4
+            XCTAssertEqual(Int(pixels[i]), 42, accuracy: 1)
+            XCTAssertEqual(Int(pixels[i + 2]), 50, accuracy: 1)
+        }
+        XCTAssertEqual(Int(pixels[(43 * 128 + 45) * 4]), 47, accuracy: 1)
+        XCTAssertEqual(Int(pixels[(43 * 128 + 10) * 4 + 2]), 250, accuracy: 1)
     }
 
     func testCirclePickerRepeatedPlacementAndShapeUndo() throws {
@@ -583,7 +634,7 @@ final class LayerToolTests: XCTestCase {
         workspace.view.layoutIfNeeded()
         let slider = workspace.brushSizeSlider
         let preview = workspace.brushPreview
-        XCTAssertEqual(workspace.selectionButton.menu?.children.count, 4)
+        XCTAssertEqual(workspace.selectionButton.menu?.children.compactMap { $0 as? UIAction }.count, 4)
         XCTAssertEqual(slider.value, 32)
         XCTAssertTrue(preview.isHidden)
         slider.sendActions(for: .touchDown)
@@ -751,7 +802,7 @@ final class LayerToolTests: XCTestCase {
         ))
         _ = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(shape: .rectangle, bounds: NormalizedRectDto(x: 0.15, y: 0.2, width: 0.35, height: 0.4), borderRadius: 0.4, intensity: 0.35, rotationDeg: 0, sourceDetectionId: nil))
         _ = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(shape: .rectangle, bounds: NormalizedRectDto(x: 0.3, y: 0.3, width: 0.3, height: 0.3), borderRadius: 1, intensity: 0.2, rotationDeg: 20, sourceDetectionId: nil))
-        _ = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(shape: .ellipse, bounds: NormalizedRectDto(x: 0.1, y: 0.45, width: 0.6, height: 0.2), borderRadius: 0, intensity: 0.7, rotationDeg: 25, sourceDetectionId: nil))
+        _ = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(shape: .ellipse, bounds: NormalizedRectDto(x: 0.1, y: 0.45, width: 0.6, height: 0.2), borderRadius: 0, intensity: 0.7, rotationDeg: 25, sourceDetectionId: nil, pixelated: true))
         _ = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(shape: .circle, bounds: NormalizedRectDto(x: 0.1, y: 0.1, width: 0.22, height: 0.35), borderRadius: 0, intensity: 0.6, rotationDeg: 0, sourceDetectionId: nil))
         let assetPath = try controller.importProjectAsset(sourcePath: try writeLogo().path)
         _ = try store.addPlacedImage(photoId: photo.id, name: "Logo", PlacedImageLayerDto(

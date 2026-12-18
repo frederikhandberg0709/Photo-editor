@@ -31,6 +31,8 @@ final class LayersPanelView: UIView {
     var onDelete: ((String) -> Void)?
     /// Move a layer to an overlay index (`0` = directly above the Source Photo).
     var onMove: ((String, Int) -> Void)?
+    var onPixelation: ((Bool) -> Void)?
+    let stylePicker = UISegmentedControl(items: ["Gaussian", "Pixelated"])
     var onShape: ((BlurShapeDto) -> Void)?
     let shapePicker = UISegmentedControl(items: ["Rectangle", "Circle", "Ellipse"])
     var selectionMenu: UIMenu? { didSet { drawButton.menu = selectionMenu } }
@@ -90,6 +92,11 @@ final class LayersPanelView: UIView {
             guard let self else { return }
             self.onDetect?(!self.isDetecting)
         }, for: .primaryActionTriggered)
+        stylePicker.accessibilityLabel = "Blur style"
+        stylePicker.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.onPixelation?(self.stylePicker.selectedSegmentIndex == 1)
+        }, for: .valueChanged)
         shapePicker.addAction(UIAction { [weak self] _ in
             guard let self, LayerToolController.shapes.indices.contains(self.shapePicker.selectedSegmentIndex) else { return }
             self.onShape?(LayerToolController.shapes[self.shapePicker.selectedSegmentIndex])
@@ -196,6 +203,7 @@ final class LayersPanelView: UIView {
         header.alignment = .center
         header.spacing = 0
         controls.addArrangedSubview(header)
+        controls.addArrangedSubview(stylePicker)
         controls.addArrangedSubview(shapePicker)
 
         let percent = { (value: Float) in "\(Int((value * 100).rounded()))%" }
@@ -268,6 +276,8 @@ final class LayersPanelView: UIView {
     }
 
     private func updateControls(layer: LayerDto? = nil) {
+        stylePicker.isHidden = layer?.blur == nil
+        stylePicker.selectedSegmentIndex = layer?.blur?.pixelated == true ? 1 : 0
         let shape = layer?.blur?.shape
         shapePicker.isHidden = shape == nil || shape?.isBrush == true
         shapePicker.accessibilityLabel = "Selected blur shape"

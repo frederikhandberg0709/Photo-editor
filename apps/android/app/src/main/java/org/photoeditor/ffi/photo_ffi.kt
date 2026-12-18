@@ -5681,6 +5681,8 @@ data class BlurRegionLayerDto (
     var `rotationDeg`: kotlin.Float
     , 
     var `sourceDetectionId`: kotlin.String?
+    , 
+    var `pixelated`: kotlin.Boolean = false 
     
 ){
     
@@ -5703,6 +5705,7 @@ public object FfiConverterTypeBlurRegionLayerDto: FfiConverterRustBuffer<BlurReg
             FfiConverterFloat.read(buf),
             FfiConverterFloat.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -5712,7 +5715,8 @@ public object FfiConverterTypeBlurRegionLayerDto: FfiConverterRustBuffer<BlurReg
             FfiConverterFloat.allocationSize(value.`borderRadius`) +
             FfiConverterFloat.allocationSize(value.`intensity`) +
             FfiConverterFloat.allocationSize(value.`rotationDeg`) +
-            FfiConverterOptionalString.allocationSize(value.`sourceDetectionId`)
+            FfiConverterOptionalString.allocationSize(value.`sourceDetectionId`) +
+            FfiConverterBoolean.allocationSize(value.`pixelated`)
     )
 
     override fun write(value: BlurRegionLayerDto, buf: ByteBuffer) {
@@ -5722,6 +5726,7 @@ public object FfiConverterTypeBlurRegionLayerDto: FfiConverterRustBuffer<BlurReg
             FfiConverterFloat.write(value.`intensity`, buf)
             FfiConverterFloat.write(value.`rotationDeg`, buf)
             FfiConverterOptionalString.write(value.`sourceDetectionId`, buf)
+            FfiConverterBoolean.write(value.`pixelated`, buf)
     }
 }
 

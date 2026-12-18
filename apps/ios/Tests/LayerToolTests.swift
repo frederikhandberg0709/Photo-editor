@@ -213,7 +213,7 @@ final class LayerToolTests: XCTestCase {
         defer { window.isHidden = true }
         workspace.openTool(.layers)
         let tool = try XCTUnwrap(workspace.layerTool, "Layers page enters layers mode")
-        XCTAssertTrue(workspace.canvas.editingHandler === tool)
+        XCTAssertFalse(workspace.layerOverlay.isHidden)
         let frame = workspace.canvas.imageFrame
         XCTAssertFalse(frame.isNull)
 
@@ -405,19 +405,35 @@ final class LayerToolTests: XCTestCase {
         flushMainQueue()
         let frame = workspace.canvas.imageFrame
         let box = try XCTUnwrap(LayerSpace(imageRect: frame).box(for: layer))
-        XCTAssertFalse(tool.canvasClaimsDrag(at: box.center), "Unselected layers don't steal pans")
+        // Real UIKit hit testing: whatever the overlay doesn't claim reaches the canvas.
+        func hitsCanvas(_ point: CGPoint) -> Bool {
+            let hit = workspace.view.hitTest(point, with: nil)
+            return hit.map { $0.isDescendant(of: workspace.canvas) } ?? false
+        }
+        func hitsOverlay(_ point: CGPoint) -> Bool {
+            workspace.view.hitTest(point, with: nil) === workspace.layerOverlay
+        }
+        XCTAssertFalse(tool.claimsTouch(at: box.center), "Unselected layers don't steal pans")
+        XCTAssertTrue(hitsCanvas(box.center))
         tool.select(layer.id)
-        XCTAssertTrue(tool.canvasClaimsDrag(at: box.center))
-        XCTAssertTrue(tool.canvasClaimsTransform(at: box.center, rotation: false))
-        XCTAssertFalse(tool.canvasClaimsTransform(at: box.center, rotation: true), "Blur regions don't twist")
-        XCTAssertFalse(tool.canvasClaimsDrag(at: CGPoint(x: frame.minX + 5, y: frame.minY + 5)), "Elsewhere the photo pans")
+        XCTAssertTrue(hitsOverlay(box.center), "The selected layer's body is grabbed")
+        let corner = LayerSpace(imageRect: frame).handlePoint(.resize(x: 1, y: 1), of: box)
+        XCTAssertTrue(hitsOverlay(CGPoint(x: corner.x + 8, y: corner.y + 8)), "Handles are grabbed just outside the box too")
+        let elsewhere = CGPoint(x: frame.minX + 5, y: frame.minY + 5)
+        XCTAssertTrue(hitsCanvas(elsewhere), "Elsewhere the photo pans and pinch-zooms")
+        XCTAssertTrue(hitsCanvas(CGPoint(x: box.center.x + box.size.width / 2 + 40, y: box.center.y)), "A pinch next to the layer zooms the photo")
+        workspace.setDrawBlurArmed(true)
+        XCTAssertTrue(hitsOverlay(elsewhere), "Draw Blur takes the whole photo")
+        workspace.setDrawBlurArmed(false)
+        XCTAssertTrue(hitsCanvas(elsewhere))
         workspace.toggleBefore()
-        XCTAssertFalse(tool.canvasClaimsDrag(at: box.center), "Before shows the photo without overlays")
+        XCTAssertFalse(tool.claimsTouch(at: box.center), "Before shows the photo without overlays")
         workspace.toggleBefore()
-        XCTAssertTrue(tool.canvasClaimsDrag(at: box.center))
+        XCTAssertTrue(tool.claimsTouch(at: box.center))
         workspace.openTool(.light)
         XCTAssertNil(workspace.layerTool)
-        XCTAssertNil(workspace.canvas.editingHandler, "Other tools give the canvas back")
+        XCTAssertTrue(workspace.layerOverlay.isHidden)
+        XCTAssertTrue(hitsCanvas(box.center), "Other tools give the canvas back")
     }
 
     func testCompactLayersOpenInTheToolsSheet() throws {

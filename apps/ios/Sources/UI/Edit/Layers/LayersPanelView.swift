@@ -46,6 +46,8 @@ final class LayersPanelView: UIView {
     private(set) var isDrawArmed = false
 
     let tableView = UITableView(frame: .zero, style: .plain)
+    let scrollView = UIScrollView()
+    private var tableHeight: NSLayoutConstraint!
     private let drawButton = UIButton(configuration: .gray())
     private let addImageButton = UIButton(configuration: .gray())
     private let controls = UIStackView()
@@ -81,7 +83,6 @@ final class LayersPanelView: UIView {
         actions.spacing = AppTheme.Spacing.s
         actions.distribution = .fillEqually
         actions.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(actions)
 
         tableView.backgroundColor = .clear
         tableView.separatorStyle = .none
@@ -92,40 +93,45 @@ final class LayersPanelView: UIView {
         tableView.dropDelegate = self
         tableView.dragInteractionEnabled = true
         tableView.showsVerticalScrollIndicator = false
+        // The whole page scrolls as one (short iPhone sheet detents); the list sizes to its rows.
+        tableView.isScrollEnabled = false
         tableView.register(LayerRowCell.self, forCellReuseIdentifier: LayerRowCell.reuseIdentifier)
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.accessibilityLabel = "Layers"
-        addSubview(tableView)
 
         emptyLabel.text = "Tap Draw Blur, then drag on the photo to hide a face or plate. Add Image places a logo."
         emptyLabel.font = AppTheme.Font.readout
         emptyLabel.textColor = AppTheme.textSecondary
         emptyLabel.numberOfLines = 0
         emptyLabel.adjustsFontForContentSizeCategory = true
-        emptyLabel.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(emptyLabel)
 
         configureControls()
-        controls.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(controls)
 
-        let tableBottom = tableView.bottomAnchor.constraint(equalTo: controls.topAnchor, constant: -AppTheme.Spacing.s)
+        // One scrolling column: actions, the selected layer's controls (first, so its sliders
+        // are in reach even at the iPhone sheet's short detent), then the stack.
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.alwaysBounceVertical = true
+        scrollView.showsVerticalScrollIndicator = false
+        addSubview(scrollView)
+        let column = UIStackView(arrangedSubviews: [actions, controls, tableView, emptyLabel])
+        column.axis = .vertical
+        column.spacing = AppTheme.Spacing.m
+        column.isLayoutMarginsRelativeArrangement = true
+        column.directionalLayoutMargins = NSDirectionalEdgeInsets(top: AppTheme.Spacing.xs, leading: AppTheme.Spacing.l, bottom: AppTheme.Spacing.l, trailing: AppTheme.Spacing.l)
+        column.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.addSubview(column)
+        tableHeight = tableView.heightAnchor.constraint(equalToConstant: 48)
         NSLayoutConstraint.activate([
-            actions.topAnchor.constraint(equalTo: topAnchor, constant: AppTheme.Spacing.xs),
-            actions.leadingAnchor.constraint(equalTo: leadingAnchor, constant: AppTheme.Spacing.l),
-            actions.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -AppTheme.Spacing.l),
+            scrollView.topAnchor.constraint(equalTo: topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            column.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
+            column.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
+            column.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor),
+            column.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor),
             actions.heightAnchor.constraint(greaterThanOrEqualToConstant: AppTheme.minimumTouchTarget),
-            tableView.topAnchor.constraint(equalTo: actions.bottomAnchor, constant: AppTheme.Spacing.s),
-            tableView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: AppTheme.Spacing.s),
-            tableView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -AppTheme.Spacing.s),
-            tableView.heightAnchor.constraint(greaterThanOrEqualToConstant: 96),
-            tableBottom,
-            emptyLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: AppTheme.Spacing.l),
-            emptyLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -AppTheme.Spacing.l),
-            emptyLabel.bottomAnchor.constraint(equalTo: tableView.bottomAnchor, constant: -AppTheme.Spacing.s),
-            controls.leadingAnchor.constraint(equalTo: leadingAnchor, constant: AppTheme.Spacing.l),
-            controls.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -AppTheme.Spacing.l),
-            controls.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -AppTheme.Spacing.l),
+            tableHeight,
         ])
         updateControls()
     }
@@ -220,14 +226,12 @@ final class LayersPanelView: UIView {
         if newRows != rows {
             rows = newRows
             tableView.reloadData()
+            tableHeight.constant = CGFloat(rows.count) * tableView.rowHeight
         } else if selectionChanged {
             for cell in tableView.visibleCells {
                 guard let cell = cell as? LayerRowCell, let indexPath = tableView.indexPath(for: cell) else { continue }
                 cell.setCurrent(rows[indexPath.row].id == selectedId)
             }
-        }
-        if selectionChanged, let selectedId, let row = rows.firstIndex(where: { $0.id == selectedId }) {
-            tableView.scrollToRow(at: IndexPath(row: row, section: 0), at: .none, animated: true)
         }
         emptyLabel.isHidden = rows.count > 1
         setDrawArmed(isDrawArmed)
@@ -353,6 +357,7 @@ extension LayersPanelView: UITableViewDataSource, UITableViewDelegate, UITableVi
         let row = rows.remove(at: source.row)
         let target = min(destination.row, overlayCount)
         rows.insert(row, at: target)
+        tableHeight.constant = CGFloat(rows.count) * tableView.rowHeight
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         onMove?(row.id, overlayIndex(forRow: target))
     }

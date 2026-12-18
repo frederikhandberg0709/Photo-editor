@@ -23,9 +23,12 @@ enum LayerParameter: Equatable {
 ///   one. One undo step ("Draw Blur").
 /// - **Selected layer**: drag the body to move, corner/edge handles to resize (placed images
 ///   keep their aspect ratio while locked), the knob above a placed image to rotate (snaps to
-///   quarter turns), or pinch / twist with two fingers. Each continuous manipulation is one
-///   `photo-core` gesture, i.e. one undo step; everything else on the canvas still pans and
-///   zooms the photo.
+///   quarter turns), or pinch / twist with both fingers on it. Each continuous manipulation is
+///   one `photo-core` gesture, i.e. one undo step.
+///
+/// Touches are routed like the Crop tool's: `LayerOverlayView` sits above the canvas and only
+/// claims touches on the selected layer (or on the photo while Draw Blur is armed); everything
+/// else reaches the canvas, so pan, pinch-zoom, double-tap and Before are untouched.
 ///
 /// Geometry is always written to and read back from `photo-core` (which clamps it); the
 /// controller keeps only transient touch state and the selection.
@@ -110,6 +113,7 @@ final class LayerToolController: NSObject {
     }
 
     private var interaction: Interaction?
+    private var recognizers: [UIGestureRecognizer] = []
     private let snapFeedback = UIImpactFeedbackGenerator(style: .light)
 
     /// Blur settings for newly drawn regions (the last ones the photographer chose).
@@ -131,8 +135,8 @@ final class LayerToolController: NSObject {
         self.graph = graph
         super.init()
         self.selectedLayerId = selectedLayerId.flatMap { graph.layer(id: $0)?.isSourcePhoto == false ? $0 : nil }
-        canvas.editingHandler = self
         overlay.isHidden = false
+        installRecognizers()
         render()
     }
 
@@ -163,7 +167,7 @@ final class LayerToolController: NSObject {
     /// Ends the tool: commits an unfinished manipulation and releases the canvas.
     func finish() {
         finishInteraction()
-        if canvas?.editingHandler === self { canvas?.editingHandler = nil }
+        removeRecognizers()
         overlay.clear()
         overlay.isHidden = true
     }
@@ -409,10 +413,14 @@ final class LayerToolController: NSObject {
     }
 }
 
-// MARK: - CanvasEditingGestureHandler
+// MARK: - Touch routing (LayerOverlayView)
 
-extension LayerToolController: CanvasEditingGestureHandler {
-    func canvasClaimsDrag(at point: CGPoint) -> Bool {
+extension LayerToolController: UIGestureRecognizerDelegate {
+    /// Whether a touch at `point` belongs to the tool: the selected layer's handles and body, or
+    /// anywhere on the photo while Draw Blur is armed. Every other touch falls through the
+    /// overlay to the canvas, so the photo pans and zooms exactly as without the tool — and a
+    /// pinch only resizes a layer when both fingers land on it.
+    func claimsTouch(at point: CGPoint) -> Bool {
         guard isEnabled, let space = currentSpace else { return false }
         switch interaction {
         case nil, .manipulate:
@@ -420,8 +428,6 @@ extension LayerToolController: CanvasEditingGestureHandler {
         default:
             return false
         }
-        // The selected layer's handles and body (armed for drawing, a drag on the body draws a
-        // new, overlapping region instead of moving it).
         if let layer = selectedLayer, let box = space.box(for: layer),
            space.handle(at: point, of: box, handles: LayerHandleSet(layer: layer)) != nil {
             return true
@@ -429,23 +435,41 @@ extension LayerToolController: CanvasEditingGestureHandler {
         return isDrawArmed && space.imageRect.insetBy(dx: -LayerSpace.hitRadius, dy: -LayerSpace.hitRadius).contains(point)
     }
 
-    func canvasClaimsTransform(at point: CGPoint, rotation: Bool) -> Bool {
-        guard isEnabled, let space = currentSpace, let layer = selectedLayer, let box = space.box(for: layer) else { return false }
-        switch interaction {
-        case nil, .manipulate:
-            break
-        default:
-            return false
+    fileprivate func installRecognizers() {
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        pan.maximumNumberOfTouches = 1
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
+        let twist = UIRotationGestureRecognizer(target: self, action: #selector(handleTwist(_:)))
+        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+        for recognizer in [pan, pinch, twist, tap] as [UIGestureRecognizer] {
+            recognizer.delegate = self
+            overlay.addGestureRecognizer(recognizer)
         }
-        if rotation, layer.placed == nil { return false }
-        return box.contains(point, slop: 40)
+        recognizers = [pan, pinch, twist, tap]
+        overlay.claimsTouch = { [weak self] point in self?.claimsTouch(at: point) ?? false }
     }
 
-    func canvasEditingPan(_ pan: UIPanGestureRecognizer) {
-        guard let canvas else { return }
-        let t = pan.translation(in: canvas)
+    fileprivate func removeRecognizers() {
+        recognizers.forEach { overlay.removeGestureRecognizer($0) }
+        recognizers = []
+        overlay.claimsTouch = nil
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        // Drag, pinch and twist combine; the tap stays on its own.
+        !(gestureRecognizer is UITapGestureRecognizer) && !(other is UITapGestureRecognizer)
+            && recognizers.contains(gestureRecognizer) && recognizers.contains(other)
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer is UIRotationGestureRecognizer { return selectedLayer?.placed != nil }
+        return true
+    }
+
+    @objc private func handlePan(_ pan: UIPanGestureRecognizer) {
+        let t = pan.translation(in: overlay)
         let translation = CGVector(dx: t.x, dy: t.y)
-        let location = pan.location(in: canvas)
+        let location = pan.location(in: overlay)
         switch pan.state {
         case .began:
             dragBegan(at: CGPoint(x: location.x - t.x, y: location.y - t.y), translation: translation, location: location)
@@ -458,16 +482,20 @@ extension LayerToolController: CanvasEditingGestureHandler {
         }
     }
 
-    func canvasEditingPinch(_ pinch: UIPinchGestureRecognizer) {
-        guard let canvas, let phase = Self.phase(pinch) else { return }
+    @objc private func handlePinch(_ pinch: UIPinchGestureRecognizer) {
+        guard let phase = Self.phase(pinch) else { return }
         // A pinch reports its centroid only while both fingers are down.
-        let centroid = pinch.numberOfTouches >= 2 ? pinch.location(in: canvas) : nil
+        let centroid = pinch.numberOfTouches >= 2 ? pinch.location(in: overlay) : nil
         pinchChanged(phase, centroid: centroid, scale: pinch.scale)
     }
 
-    func canvasEditingRotation(_ rotation: UIRotationGestureRecognizer) {
+    @objc private func handleTwist(_ rotation: UIRotationGestureRecognizer) {
         guard let phase = Self.phase(rotation) else { return }
         twistChanged(phase, rotation: rotation.rotation)
+    }
+
+    @objc private func handleTap(_ tap: UITapGestureRecognizer) {
+        _ = handleTap(at: tap.location(in: overlay))
     }
 
     private static func phase(_ recognizer: UIGestureRecognizer) -> Phase? {

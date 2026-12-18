@@ -2,9 +2,17 @@ import UIKit
 
 /// Draws the Layers tool's canvas indicators: a faint dashed outline around every visible
 /// overlay, and the selected layer's accent outline with its corner/edge handles and (placed
-/// images) rotation knob. Purely visual — the canvas' editing gestures do the hit testing
-/// (`LayerToolController`), so pinch-zoom and pan keep working everywhere else.
+/// images) rotation knob. It is interactive only where `claimsTouch` says so (the Layers tool's
+/// selected layer); every other touch passes through to the canvas, so pinch-zoom and pan keep
+/// working everywhere else.
 final class LayerOverlayView: UIView {
+    /// Which points belong to the Layers tool (`nil` = none: fully transparent to touches).
+    var claimsTouch: ((CGPoint) -> Bool)?
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        claimsTouch?(point) ?? false
+    }
+
     struct Item: Equatable {
         var box: LayerBox
         /// Blur regions outline their rounded mask shape.
@@ -40,7 +48,6 @@ final class LayerOverlayView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
-        isUserInteractionEnabled = false
         accessibilityElementsHidden = true
 
         for layer in [outlineShadow, selectionShadow] {

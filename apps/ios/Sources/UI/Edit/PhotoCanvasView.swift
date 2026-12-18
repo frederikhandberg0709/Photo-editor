@@ -25,20 +25,6 @@ struct CanvasCropPresentation {
     var sourceToView: CGAffineTransform
 }
 
-/// An editing tool that manipulates things drawn over the photo (the Layers tool). The canvas
-/// asks it before its own pan / pinch-zoom / press-and-hold Before see a touch.
-protocol CanvasEditingGestureHandler: AnyObject {
-    /// A one-finger drag starting at `point` (canvas coordinates) edits instead of panning; also
-    /// keeps press-and-hold Before from starting there.
-    func canvasClaimsDrag(at point: CGPoint) -> Bool
-    /// A two-finger pinch (or, with `rotation`, a twist) centred at `point` edits instead of
-    /// zooming.
-    func canvasClaimsTransform(at point: CGPoint, rotation: Bool) -> Bool
-    func canvasEditingPan(_ pan: UIPanGestureRecognizer)
-    func canvasEditingPinch(_ pinch: UIPinchGestureRecognizer)
-    func canvasEditingRotation(_ rotation: UIRotationGestureRecognizer)
-}
-
 /// The Edit workspace's 120 Hz GPU viewport.
 ///
 /// An `MTKView` drawn on demand by the app's shared Metal-backed `CIContext`, under a
@@ -50,12 +36,10 @@ protocol CanvasEditingGestureHandler: AnyObject {
 ///   screen pixel at full resolution) centred on the tap.
 /// - Press-and-hold shows **Before** for as long as the finger stays down; `showsBefore` is the
 ///   sticky toolbar toggle. Switching is a pure redraw: 0 ms.
-final class PhotoCanvasView: UIView, UIGestureRecognizerDelegate {
+final class PhotoCanvasView: UIView {
     var onViewportChange: (() -> Void)?
     /// A single tap at a point in canvas coordinates.
     var onSingleTap: ((CGPoint) -> Void)?
-    /// Gets first claim on drags, pinches and twists (the Layers tool while it is active).
-    weak var editingHandler: CanvasEditingGestureHandler?
     /// Called when press-and-hold starts (`true`) or ends (`false`).
     var onBeforePress: ((Bool) -> Void)?
     /// The view now shows the photo denser than the current source's pixels.
@@ -103,10 +87,6 @@ final class PhotoCanvasView: UIView, UIGestureRecognizerDelegate {
     private var backdrop = CIImage.empty()
     private var zoomLink: CADisplayLink?
     private var zoomAnimation: ZoomAnimation?
-    private var beforePress: UILongPressGestureRecognizer!
-    let editingPan = UIPanGestureRecognizer()
-    let editingPinch = UIPinchGestureRecognizer()
-    let editingRotation = UIRotationGestureRecognizer()
 
     override init(frame: CGRect) {
         let context = RenderContext.shared
@@ -156,23 +136,6 @@ final class PhotoCanvasView: UIView, UIGestureRecognizerDelegate {
         let press = UILongPressGestureRecognizer(target: self, action: #selector(handleBeforePress(_:)))
         press.minimumPressDuration = 0.3
         press.allowableMovement = 12
-        press.delegate = self
-        scrollView.addGestureRecognizer(press)
-        beforePress = press
-
-        // Editing gestures sit on the canvas itself (an ancestor of the scroll view), and the
-        // scroll view's pan / pinch wait for them to decline, so a tool can grab a layer while
-        // every other touch still pans and zooms the photo.
-        editingPan.addTarget(self, action: #selector(handleEditingPan(_:)))
-        editingPan.maximumNumberOfTouches = 1
-        editingPinch.addTarget(self, action: #selector(handleEditingPinch(_:)))
-        editingRotation.addTarget(self, action: #selector(handleEditingRotation(_:)))
-        for recognizer in [editingPan, editingPinch, editingRotation] as [UIGestureRecognizer] {
-            recognizer.delegate = self
-            addGestureRecognizer(recognizer)
-        }
-        scrollView.panGestureRecognizer.require(toFail: editingPan)
-        scrollView.pinchGestureRecognizer?.require(toFail: editingPinch)
 
         isAccessibilityElement = true
         accessibilityTraits = [.image, .allowsDirectInteraction]
@@ -454,42 +417,6 @@ final class PhotoCanvasView: UIView, UIGestureRecognizerDelegate {
             break
         }
         updateAccessibility()
-    }
-
-    @objc private func handleEditingPan(_ pan: UIPanGestureRecognizer) {
-        editingHandler?.canvasEditingPan(pan)
-    }
-
-    @objc private func handleEditingPinch(_ pinch: UIPinchGestureRecognizer) {
-        editingHandler?.canvasEditingPinch(pinch)
-    }
-
-    @objc private func handleEditingRotation(_ rotation: UIRotationGestureRecognizer) {
-        editingHandler?.canvasEditingRotation(rotation)
-    }
-
-    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        let editingAvailable = cropPresentation == nil && content != nil
-        switch gestureRecognizer {
-        case editingPan:
-            guard editingAvailable, let editingHandler else { return false }
-            let translation = editingPan.translation(in: self)
-            let location = editingPan.location(in: self)
-            return editingHandler.canvasClaimsDrag(at: CGPoint(x: location.x - translation.x, y: location.y - translation.y))
-        case editingPinch, editingRotation:
-            guard editingAvailable, let editingHandler else { return false }
-            return editingHandler.canvasClaimsTransform(at: gestureRecognizer.location(in: self), rotation: gestureRecognizer === editingRotation)
-        case beforePress:
-            // Holding still on a layer (to drag it) must not flash Before.
-            return editingHandler?.canvasClaimsDrag(at: gestureRecognizer.location(in: self)) != true
-        default:
-            return super.gestureRecognizerShouldBegin(gestureRecognizer)
-        }
-    }
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-        let editing: [UIGestureRecognizer] = [editingPan, editingPinch, editingRotation]
-        return editing.contains(gestureRecognizer) && editing.contains(other)
     }
 
     override func accessibilityActivate() -> Bool {

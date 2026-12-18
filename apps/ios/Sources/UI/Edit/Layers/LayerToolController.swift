@@ -122,6 +122,10 @@ final class LayerToolController: NSObject {
     }
     private var stroke: [CGPoint] = []
     private var previousSelection: String?
+    private var latestBlurId: String?
+    private var canManipulateSelection: Bool {
+        !isDrawArmed || (latestBlurId != nil && selectedLayerId == latestBlurId)
+    }
 
     static var defaultShape: BlurShapeDto {
         get {
@@ -221,6 +225,7 @@ final class LayerToolController: NSObject {
     func setDrawArmed(_ armed: Bool) {
         guard armed != isDrawArmed else { return }
         finishInteraction()
+        latestBlurId = nil
         isDrawArmed = armed
         canvas?.setSelectionTool(armed ? self : nil)
         render()
@@ -303,8 +308,8 @@ final class LayerToolController: NSObject {
             overlay.clear()
             return
         }
-        // Keep the photo clear while painting. Only the current drag gets an outline.
-        if isDrawArmed {
+        // Show only the live stroke or the most recently completed blur while drawing.
+        if !canManipulateSelection {
             if case .draw = interaction, let tip = stroke.last {
                 let width = min(Self.brushWidth, space.imageRect.width, space.imageRect.height)
                 let cursor = LayerBox(center: tip, size: CGSize(width: width, height: width), rotation: 0)
@@ -321,6 +326,7 @@ final class LayerToolController: NSObject {
         var items: [LayerOverlayView.Item] = []
         var selection: LayerOverlayView.Selection?
         for layer in graph.overlays {
+            if isDrawArmed && layer.id != selectedLayerId { continue }
             guard let box = space.box(for: layer) else { continue }
             let item = LayerOverlayView.Item(
                 box: box,
@@ -447,13 +453,19 @@ final class LayerToolController: NSObject {
     }
 
     func cancelDrawing() {
-        guard case .draw = interaction else { return }
+        guard isDrawArmed else { return }
+        let restoreId: String?
+        switch interaction {
+        case .draw: restoreId = previousSelection
+        case .resize, .manipulate: restoreId = selectedLayerId
+        default: return
+        }
         interaction = nil
         stroke.removeAll()
         do {
             if let restored = try store.cancelGesture(photoId: photoId) { graph = restored }
         } catch { onError?(error) }
-        select(previousSelection)
+        select(restoreId)
         onInteraction?(false)
         reloadCommitted()
     }
@@ -472,6 +484,7 @@ final class LayerToolController: NSObject {
         do {
             let layer = try store.addBlurRegion(photoId: photoId, blur)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            latestBlurId = layer.id
             reloadCommitted()
             select(layer.id)
         } catch {
@@ -513,6 +526,7 @@ final class LayerToolController: NSObject {
     }
 
     private func commitInteraction() {
+        if case .draw(_, let id) = interaction { latestBlurId = id }
         let wasCanvas: Bool
         if case .parameter = interaction { wasCanvas = false } else { wasCanvas = interaction != nil }
         interaction = nil
@@ -561,11 +575,15 @@ extension LayerToolController: UIGestureRecognizerDelegate {
         default:
             return false
         }
-        guard let layer = selectedLayer, let box = space.box(for: layer),
+        return selectionHit(at: point, in: space) != nil
+    }
+
+    private func selectionHit(at point: CGPoint, in space: LayerSpace) -> (LayerDto, LayerBox, LayerHandle)? {
+        guard canManipulateSelection, let layer = selectedLayer, let box = space.box(for: layer),
               let handle = space.handle(at: point, of: box, handles: LayerHandleSet(layer: layer))
-        else { return false }
-        if handle == .move, let path = layer.blur?.shape.brushPath(in: box) { return path.contains(point) }
-        return true
+        else { return nil }
+        if handle == .move, let path = layer.blur?.shape.brushPath(in: box), !path.contains(point) { return nil }
+        return (layer, box, handle)
     }
 
     fileprivate func installRecognizers() {
@@ -655,8 +673,7 @@ extension LayerToolController: UIGestureRecognizerDelegate {
             return
         }
         guard interaction == nil, let space = currentSpace else { return }
-        if !isDrawArmed, let layer = selectedLayer, let box = space.box(for: layer),
-           let handle = space.handle(at: start, of: box, handles: LayerHandleSet(layer: layer)) {
+        if let (layer, box, handle) = selectionHit(at: start, in: space) {
             snapFeedback.prepare()
             switch handle {
             case .rotate:

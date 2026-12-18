@@ -28,13 +28,14 @@ private final class SelectionGesture: UIGestureRecognizer {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let start, let touch = touches.first, let canvas = view?.superview else { return }
         let point = touch.location(in: canvas)
+        let translation = CGVector(dx: point.x - start.x, dy: point.y - start.y)
         if !drawing {
-            guard hypot(point.x - start.x, point.y - start.y) >= 3 else { return }
+            guard hypot(translation.dx, translation.dy) >= 3 else { return }
             state = .began
-            tool?.dragBegan(at: start, translation: .zero, location: point)
+            tool?.dragBegan(at: start, translation: translation, location: point)
         } else {
             state = .changed
-            tool?.dragChanged(translation: .zero, location: point)
+            tool?.dragChanged(translation: translation, location: point)
         }
     }
 
@@ -42,7 +43,7 @@ private final class SelectionGesture: UIGestureRecognizer {
         guard let start else { return }
         if drawing {
             if let point = touches.first?.location(in: view?.superview) {
-                tool?.dragChanged(translation: .zero, location: point)
+                tool?.dragChanged(translation: CGVector(dx: point.x - start.x, dy: point.y - start.y), location: point)
             }
             tool?.dragEnded()
         } else {

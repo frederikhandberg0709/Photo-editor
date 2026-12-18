@@ -1204,13 +1204,11 @@ final class EditWorkspaceViewController: UIViewController {
         // Undo/Redo keep the menu open so several steps can be taken in a row.
         let undo = UIAction(
             title: "Undo",
-            subtitle: canUndo ? history?.nextUndoLabel : nil,
             image: UIImage(systemName: "arrow.uturn.backward"),
             attributes: canUndo ? .keepsMenuPresented : [.disabled, .keepsMenuPresented]
         ) { [weak self] _ in self?.undo() }
         let redo = UIAction(
             title: "Redo",
-            subtitle: canRedo ? history?.nextRedoLabel : nil,
             image: UIImage(systemName: "arrow.uturn.forward"),
             attributes: canRedo ? .keepsMenuPresented : [.disabled, .keepsMenuPresented]
         ) { [weak self] _ in self?.redo() }

@@ -357,8 +357,9 @@ struct LayerSpace {
     /// minimum size (grown away from `start`).
     func drawnBox(from start: CGPoint, to end: CGPoint, shape: BlurShapeDto = .rectangle) -> LayerBox {
         if shape == .circle {
-            let diameter = 2 * hypot(end.x - start.x, end.y - start.y)
-            return circle(at: start, diameter: diameter)
+            // The drag spans the diameter, with the first touch on the rim.
+            let center = CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2)
+            return circle(at: center, diameter: hypot(end.x - start.x, end.y - start.y))
         }
         let a = CGPoint(x: start.x.clamped(imageRect.minX, imageRect.maxX), y: start.y.clamped(imageRect.minY, imageRect.maxY))
         let b = CGPoint(x: end.x.clamped(imageRect.minX, imageRect.maxX), y: end.y.clamped(imageRect.minY, imageRect.maxY))

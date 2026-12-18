@@ -1621,10 +1621,33 @@ extension EditWorkspaceViewController {
         if wasInteracting { setChromeDimmed(false) }
     }
 
-    /// Canvas tap: the Layers tool selects / deselects / places first; otherwise toggle chrome.
+    /// Canvas tap: the Layers tool selects / deselects / places first. With any other tool (or
+    /// none) showing, tapping a blur region or placed image selects it and opens Layers.
     private func canvasTapped(at point: CGPoint) {
         if let layerTool, layerTool.handleTap(at: point) { return }
+        if layerTool == nil, cropTool == nil, !isChromeHidden, !canvas.isShowingBefore, let graph {
+            let frame = canvas.imageFrame
+            if !frame.isNull, let layer = LayerToolController.visibleLayers(at: point, in: graph, space: LayerSpace(imageRect: frame)).first {
+                selectLayerFromCanvas(layer.id)
+                return
+            }
+        }
         setChromeHidden(!isChromeHidden)
+    }
+
+    /// Selects `id` and brings up the Layers tool (iPad inspector or iPhone tools sheet). The
+    /// selection is written to the tab first, so it survives a sheet that presents later.
+    func selectLayerFromCanvas(_ id: String) {
+        if let tabId = activeTabId, let item = tabItems[tabId] {
+            var state = item.viewState
+            state.selectedLayerId = id
+            if let updated = try? store.updateTabViewState(id: tabId, viewState: state) {
+                tabItems[tabId] = updated
+            }
+        }
+        UISelectionFeedbackGenerator().selectionChanged()
+        openTool(.layers)
+        layerTool?.select(id)
     }
 
     private func layerSelectionDidChange(_ id: String?) {

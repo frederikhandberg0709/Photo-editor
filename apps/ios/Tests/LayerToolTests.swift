@@ -436,6 +436,69 @@ final class LayerToolTests: XCTestCase {
         XCTAssertTrue(hitsCanvas(box.center), "Other tools give the canvas back")
     }
 
+    func testTappingALayerOnTheCanvasSelectsItFromAnyTool() throws {
+        let (store, photo, workspace, window) = try makeWorkspace()
+        defer { window.isHidden = true }
+        let first = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(bounds: NormalizedRectDto(x: 0.1, y: 0.1, width: 0.3, height: 0.3), borderRadius: 0, intensity: 0.5, rotationDeg: 0, sourceDetectionId: nil))
+        let second = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(bounds: NormalizedRectDto(x: 0.6, y: 0.5, width: 0.3, height: 0.3), borderRadius: 1, intensity: 0.5, rotationDeg: 0, sourceDetectionId: nil))
+        flushMainQueue()
+        workspace.openTool(.light)
+        XCTAssertNil(workspace.layerTool)
+
+        let space = LayerSpace(imageRect: workspace.canvas.imageFrame)
+        let secondBox = try XCTUnwrap(space.box(for: second))
+        workspace.canvas.onSingleTap?(secondBox.center)
+        let tool = try XCTUnwrap(workspace.layerTool, "Tapping a layer opens Layers")
+        XCTAssertEqual(workspace.toolPanel.page, .layers)
+        XCTAssertEqual(tool.selectedLayerId, second.id)
+        XCTAssertEqual(workspace.toolPanel.layersPanel.selectedId, second.id)
+        XCTAssertEqual(store.listTabs().first?.viewState.selectedLayerId, second.id)
+
+        // From another tool again, a different layer.
+        workspace.openTool(.light)
+        let firstBox = try XCTUnwrap(space.box(for: first))
+        workspace.canvas.onSingleTap?(firstBox.center)
+        XCTAssertEqual(workspace.layerTool?.selectedLayerId, first.id)
+
+        // Empty photo with no tool claiming the tap: chrome toggles as before.
+        workspace.openTool(.light)
+        let frame = workspace.canvas.imageFrame
+        workspace.canvas.onSingleTap?(CGPoint(x: frame.maxX - 3, y: frame.minY + 3))
+        XCTAssertNil(workspace.layerTool)
+        XCTAssertTrue(workspace.prefersStatusBarHidden, "Chrome hid")
+        // With chrome hidden, a tap on a layer only brings chrome back.
+        workspace.canvas.onSingleTap?(firstBox.center)
+        XCTAssertFalse(workspace.prefersStatusBarHidden)
+        XCTAssertNil(workspace.layerTool)
+    }
+
+    func testPressAndHoldBeforeIsInstalledOnTheCanvas() throws {
+        let (_, _, workspace, window) = try makeWorkspace()
+        defer { window.isHidden = true }
+        func recognizers(_ view: UIView) -> [UIGestureRecognizer] {
+            (view.gestureRecognizers ?? []) + view.subviews.flatMap(recognizers)
+        }
+        // UIScrollView brings long presses of its own; Before's is the 0.3 s one.
+        let presses = recognizers(workspace.canvas)
+            .compactMap { $0 as? UILongPressGestureRecognizer }
+            .filter { abs($0.minimumPressDuration - 0.3) < 1e-9 }
+        XCTAssertEqual(presses.count, 1, "Press-and-hold Before is attached")
+        XCTAssertTrue(presses.first?.isEnabled == true)
+    }
+
+    func testCompactTapOnALayerOpensTheLayersSheet() throws {
+        let (store, photo, workspace, window) = try makeWorkspace(width: 402, height: 874, compact: true)
+        defer { window.isHidden = true }
+        let layer = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(bounds: NormalizedRectDto(x: 0.3, y: 0.3, width: 0.4, height: 0.4), borderRadius: 0.5, intensity: 0.5, rotationDeg: 0, sourceDetectionId: nil))
+        flushMainQueue()
+        let box = try XCTUnwrap(LayerSpace(imageRect: workspace.canvas.imageFrame).box(for: layer))
+        workspace.canvas.onSingleTap?(box.center)
+        let sheet = try XCTUnwrap(workspace.presentedViewController as? EditToolSheetViewController)
+        XCTAssertEqual(sheet.panel.page, .layers)
+        XCTAssertEqual(workspace.layerTool?.selectedLayerId, layer.id)
+        workspace.hideToolSheet(animated: false)
+    }
+
     func testCompactLayersOpenInTheToolsSheet() throws {
         let (_, _, workspace, window) = try makeWorkspace(width: 402, height: 874, compact: true)
         defer { window.isHidden = true }

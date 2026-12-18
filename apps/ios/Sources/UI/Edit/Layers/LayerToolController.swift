@@ -200,9 +200,7 @@ final class LayerToolController: NSObject {
             return true
         }
         // Topmost first; tapping the selected layer again reaches the one beneath it.
-        let hits = graph.overlays.reversed().filter { layer in
-            layer.visible && space.box(for: layer).map { $0.contains(point, slop: 4) } == true
-        }
+        let hits = Self.visibleLayers(at: point, in: graph, space: space)
         if !hits.isEmpty {
             let next: LayerDto
             if let index = hits.firstIndex(where: { $0.id == selectedLayerId }) {
@@ -219,6 +217,13 @@ final class LayerToolController: NSObject {
             return true
         }
         return false
+    }
+
+    /// Visible overlays under `point`, topmost first.
+    static func visibleLayers(at point: CGPoint, in graph: PhotoEditGraphDto, space: LayerSpace) -> [LayerDto] {
+        graph.overlays.reversed().filter { layer in
+            layer.visible && space.box(for: layer).map { $0.contains(point, slop: 4) } == true
+        }
     }
 
     // MARK: - Rendering

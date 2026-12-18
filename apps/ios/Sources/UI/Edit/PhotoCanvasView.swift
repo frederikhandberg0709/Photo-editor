@@ -136,6 +136,7 @@ final class PhotoCanvasView: UIView {
         let press = UILongPressGestureRecognizer(target: self, action: #selector(handleBeforePress(_:)))
         press.minimumPressDuration = 0.3
         press.allowableMovement = 12
+        scrollView.addGestureRecognizer(press)
 
         isAccessibilityElement = true
         accessibilityTraits = [.image, .allowsDirectInteraction]

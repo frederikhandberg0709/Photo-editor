@@ -3,8 +3,9 @@ import UIKit
 /// One full-screen loupe page: pinch/pan zoom via `UIScrollView`, double-tap springs smoothly
 /// between Fit and true 100% (1:1 pixel) centred on the tap point.
 ///
-/// Image tiers, sharpest last: grid thumbnail (instant) → screen-sized display image →
-/// full-resolution tiles (`TiledImageView`), decoded only for the page being inspected.
+/// Image tiers, sharpest last, all with the photo's edits applied: grid thumbnail (instant) →
+/// screen-sized display image → full-resolution tiles (`TiledImageView`), decoded only for the
+/// page being inspected.
 final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
     static let reuseIdentifier = "ZoomingPhotoCell"
     /// Horizontal gap between pages (the paging collection view is widened by this amount).
@@ -18,6 +19,9 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
 
     private(set) var photoId: String?
     private var photo: PhotoItemDto?
+    /// Full-resolution size of the edited (cropped) frame; read once per configure because the
+    /// zoom readout asks for it every frame.
+    private var editedPixelSize: CGSize?
     private weak var store: PhotoStore?
     private var thumbnailTicket: RenditionTicket?
     private var displayOperation: Operation?
@@ -66,6 +70,7 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
         hasDisplayImage = false
         photoId = nil
         photo = nil
+        editedPixelSize = nil
         onZoomChange = nil
         scrollView.transform = .identity
         scrollView.zoomScale = 1
@@ -81,6 +86,7 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
     func configure(with photo: PhotoItemDto, placeholder: UIImage?, store: PhotoStore, displayPixelSize: CGFloat) {
         self.photo = photo
         self.store = store
+        editedPixelSize = store.loupeImages.editedPixelSize(for: photo)
         photoId = photo.id
         accessibilityLabel = photo.fileName
         let id = photo.id
@@ -93,7 +99,7 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
         if let placeholder {
             setImage(placeholder)
         } else {
-            thumbnailTicket = store.renditions.request(photo, priority: .immediate, maxPixelSize: PhotoStore.minimumThumbnailLongEdgePxCG) { [weak self] image in
+            thumbnailTicket = store.renditions.requestEdited(photo, priority: .immediate, maxPixelSize: PhotoStore.minimumThumbnailLongEdgePxCG) { [weak self] image in
                 guard let self, self.photoId == id, !self.hasDisplayImage, let image else { return }
                 self.setImage(image)
             }
@@ -177,6 +183,9 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
     private var imagePixelSize: CGSize {
         if let image = tiledView?.image {
             return CGSize(width: image.width, height: image.height)
+        }
+        if let editedPixelSize {
+            return editedPixelSize
         }
         if let photo, photo.width > 0, photo.height > 0 {
             return CGSize(width: Int(photo.width), height: Int(photo.height))

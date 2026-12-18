@@ -43,6 +43,7 @@ final class EditFilmstripView: UIView {
     init(pipeline: RenditionPipeline) {
         self.pipeline = pipeline
         super.init(frame: .zero)
+        NotificationCenter.default.addObserver(self, selector: #selector(editedRenditionDidChange(_:)), name: RenditionPipeline.editedRenditionDidChange, object: pipeline)
         surface.translatesAutoresizingMaskIntoConstraints = false
         addSubview(surface)
 
@@ -131,6 +132,19 @@ final class EditFilmstripView: UIView {
         }
     }
 
+    /// Committed edits re-render that photo's thumbnail.
+    @objc private func editedRenditionDidChange(_ notification: Notification) {
+        guard let photoId = notification.userInfo?[PhotoStore.photoIdUserInfoKey] as? String,
+              let index = photos.firstIndex(where: { $0.id == photoId })
+        else { return }
+        if let updated = notification.userInfo?[RenditionPipeline.photoUserInfoKey] as? PhotoItemDto {
+            photos[index] = updated
+        }
+        guard let cell = collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? FilmstripCell
+        else { return }
+        configure(cell, at: IndexPath(item: index, section: 0))
+    }
+
     func scrollToCurrent(animated: Bool) {
         guard let currentPhotoId, let index = photos.firstIndex(where: { $0.id == currentPhotoId }) else { return }
         layoutIfNeeded()
@@ -215,10 +229,12 @@ private final class FilmstripCell: UICollectionViewCell {
     static let reuseIdentifier = "FilmstripCell"
 
     private let imageView = UIImageView()
-    private let flagDot = EditChrome.dot(color: AppTheme.flagSelect)
+    /// One dot per workflow flag (Select, Completed, Exported), top-right.
+    private let flagDots = UIStackView()
     private let openBar = UIView()
     private var ticket: RenditionTicket?
     private var photoId: String?
+    private var loadedEditGeneration: Int?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -231,19 +247,25 @@ private final class FilmstripCell: UICollectionViewCell {
         imageView.accessibilityIgnoresInvertColors = true
         openBar.backgroundColor = AppTheme.textPrimary
         openBar.layer.cornerRadius = 1.5
-        [imageView, flagDot, openBar].forEach {
+        [imageView, flagDots, openBar].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             contentView.addSubview($0)
         }
-        flagDot.layer.borderWidth = 1
-        flagDot.layer.borderColor = UIColor.black.withAlphaComponent(0.4).cgColor
+        flagDots.axis = .horizontal
+        flagDots.spacing = 2
+        for color in [AppTheme.flagSelect, AppTheme.flagCompleted, AppTheme.flagExported] {
+            let dot = EditChrome.dot(color: color)
+            dot.layer.borderWidth = 1
+            dot.layer.borderColor = UIColor.black.withAlphaComponent(0.4).cgColor
+            flagDots.addArrangedSubview(dot)
+        }
         NSLayoutConstraint.activate([
             imageView.topAnchor.constraint(equalTo: contentView.topAnchor),
             imageView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
             imageView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             imageView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-            flagDot.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 5),
-            flagDot.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -5),
+            flagDots.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 5),
+            flagDots.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -5),
             openBar.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
             openBar.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -4),
             openBar.widthAnchor.constraint(equalToConstant: 14),
@@ -262,24 +284,31 @@ private final class FilmstripCell: UICollectionViewCell {
         ticket = nil
         imageView.image = nil
         photoId = nil
+        loadedEditGeneration = nil
     }
 
     func configure(with photo: PhotoItemDto, isCurrent: Bool, isOpenInTab: Bool, pipeline: RenditionPipeline?, pixelSize: CGFloat) {
-        flagDot.isHidden = !photo.isFlagged
+        let flags = PhotoFlags(photo: photo)
+        flagDots.arrangedSubviews[0].isHidden = !flags.isSelect
+        flagDots.arrangedSubviews[1].isHidden = !flags.isCompleted
+        flagDots.arrangedSubviews[2].isHidden = flags.export != .current
         openBar.isHidden = !isOpenInTab || isCurrent
         contentView.layer.borderWidth = isCurrent ? 2 : 0
         contentView.layer.borderColor = AppTheme.accentPrimary.cgColor
         contentView.alpha = photo.isMissing ? 0.4 : 1
-        accessibilityLabel = [photo.fileName, photo.isFlagged ? "Select" : nil, isOpenInTab ? "Open in a tab" : nil].compactMap { $0 }.joined(separator: ", ")
+        accessibilityLabel = ([photo.fileName] + flags.accessibilityParts + (isOpenInTab ? ["Open in a tab"] : [])).joined(separator: ", ")
         accessibilityTraits = isCurrent ? [.button, .image, .selected] : [.button, .image]
 
-        guard photoId != photo.id || imageView.image == nil else { return }
+        let generation = pipeline?.editGeneration(for: photo.id)
+        guard photoId != photo.id || imageView.image == nil || loadedEditGeneration != generation else { return }
+        // Same photo with new edits: keep the old image up until the re-render lands.
+        if photoId != photo.id { imageView.image = nil }
         photoId = photo.id
+        loadedEditGeneration = generation
         ticket?.cancel()
-        imageView.image = nil
         guard !photo.isMissing, let pipeline else { return }
         let id = photo.id
-        ticket = pipeline.request(photo, priority: .visible, maxPixelSize: pixelSize) { [weak self] image in
+        ticket = pipeline.requestEdited(photo, priority: .visible, maxPixelSize: pixelSize) { [weak self] image in
             guard let self, self.photoId == id else { return }
             self.imageView.image = image
         }

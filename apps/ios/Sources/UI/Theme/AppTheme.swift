@@ -19,7 +19,10 @@ enum AppTheme {
     static let textMuted = UIColor.dynamic(darkWhite: 1, alpha: 0.42, lightWhite: 0, lightAlpha: 0.40)
 
     static let accentPrimary = UIColor.dynamic(dark: 0x0A84FF, light: 0x007AFF)
+    /// Workflow flags: Select (culling), Completed (editing finished), Exported (in Photos).
     static let flagSelect = UIColor.dynamic(dark: 0xFF9F0A, light: 0xE08600)
+    static let flagCompleted = UIColor.dynamic(dark: 0x30D158, light: 0x248A3D)
+    static let flagExported = UIColor.dynamic(dark: 0x64D2FF, light: 0x0071A4)
     static let destructive = UIColor.dynamic(dark: 0xFF453A, light: 0xD70015)
     /// AI-detected face & license-plate outlines (unselected / selected).
     static let aiDetected = UIColor.dynamic(dark: 0x30D158, light: 0x248A3D)

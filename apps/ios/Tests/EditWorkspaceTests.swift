@@ -428,7 +428,7 @@ extension EditWorkspaceTests {
             }
         }
         let elements = workspace.moreMenuElements()
-        XCTAssertEqual(titles(elements), ["Redo", "Show Before", "Zoom to 100%", "Info", "Export"])
+        XCTAssertEqual(titles(elements), ["Redo", "Show Before", "Zoom to 100%", "Info", "Mark Completed", "Export"])
         XCTAssertEqual(titles(try XCTUnwrap(workspace.blurButton.menu).children),
                        ["Rectangle", "Circle", "Ellipse", "Brush", "Detect Faces & Plates"])
         XCTAssertFalse(workspace.toolDock.isHidden)

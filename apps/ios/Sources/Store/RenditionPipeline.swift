@@ -5,6 +5,8 @@ final class RenditionTicket {
     fileprivate let id: UInt64
     fileprivate weak var pipeline: RenditionPipeline?
     fileprivate var imageOperation: Operation?
+    /// Cancels a nested request (edited renditions wrap a plain one).
+    fileprivate var onCancel: (() -> Void)?
     private(set) var isCancelled = false
 
     fileprivate init(id: UInt64, pipeline: RenditionPipeline?) {
@@ -17,6 +19,8 @@ final class RenditionTicket {
         isCancelled = true
         imageOperation?.cancel()
         imageOperation = nil
+        onCancel?()
+        onCancel = nil
         pipeline?.cancel(ticketId: id)
     }
 }
@@ -31,6 +35,9 @@ final class RenditionTicket {
 /// - Ready renditions are oriented JPEGs in `photo-core`'s disk cache; `ImageLoader` decodes them
 ///   at cell size and keeps them in memory, so reconfiguring a cell never flashes.
 /// - Photos still being imported (not yet in the catalog) fall back to ImageIO on the managed copy.
+/// - `requestEdited` renders the photo's edit graph (crop, tone, blur, placed images) over the
+///   rendition on the GPU (`EditPreviewRenderer`), so grids show photos as they'll be exported.
+///   Results are cached per photo and edit generation; committing an edit bumps the generation.
 ///
 /// The pipeline is the single consumer of `drain_decode_events`.
 final class RenditionPipeline {
@@ -64,8 +71,103 @@ final class RenditionPipeline {
     /// Resolved rendition files, so repeat requests skip the FFI round trip entirely.
     private var resolvedURLs: [Key: URL] = [:]
 
+    /// Posted on the main queue after a photo's edit generation changed; `userInfo` carries the
+    /// photo ID under `PhotoStore.photoIdUserInfoKey` and its current catalog entry (`has_edits`,
+    /// export state) under `photoUserInfoKey`. Lists showing it should refresh and reconfigure.
+    static let photoUserInfoKey = "photo"
+    static let editedRenditionDidChange = Notification.Name("RenditionPipeline.editedRenditionDidChange")
+
+    // Edited renditions (main-actor state).
+    private var editGenerations: [String: Int] = [:]
+    private let editedCache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 600
+        return cache
+    }()
+    private let editedRenderQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "org.photoeditor.edited-renditions"
+        queue.qualityOfService = .userInitiated
+        queue.maxConcurrentOperationCount = 2
+        return queue
+    }()
+
     init(store: PhotoStore) {
         self.store = store
+        NotificationCenter.default.addObserver(self, selector: #selector(editsDidChange(_:)), name: PhotoStore.editsDidChange, object: store)
+    }
+
+    // MARK: - Edited renditions (main actor)
+
+    /// Bumped whenever `photoId`'s edits are committed; part of a cell's content identity so it
+    /// knows its edited image is stale.
+    func editGeneration(for photoId: String) -> Int {
+        editGenerations[photoId, default: 0]
+    }
+
+    @objc private func editsDidChange(_ notification: Notification) {
+        guard let photoId = notification.userInfo?[PhotoStore.photoIdUserInfoKey] as? String else { return }
+        editGenerations[photoId, default: 0] += 1
+        var userInfo: [String: Any] = [PhotoStore.photoIdUserInfoKey: photoId]
+        if let photo = store?.photo(id: photoId) { userInfo[Self.photoUserInfoKey] = photo }
+        NotificationCenter.default.post(name: Self.editedRenditionDidChange, object: self, userInfo: userInfo)
+    }
+
+    /// Like `request`, but with the photo's edits applied. Unedited photos (and photos whose
+    /// graph can't be read) get the plain rendition.
+    @discardableResult
+    func requestEdited(
+        _ photo: PhotoItemDto,
+        priority: DecodePriorityDto = .visible,
+        maxPixelSize: CGFloat,
+        completion: @escaping (UIImage?) -> Void
+    ) -> RenditionTicket {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard photo.hasEdits, let store, let graph = try? store.editGraph(photoId: photo.id) else {
+            return request(photo, priority: priority, maxPixelSize: maxPixelSize, completion: completion)
+        }
+        let cacheKey = "\(photo.id)#\(editGeneration(for: photo.id))@\(Int(maxPixelSize))" as NSString
+        let ticket = RenditionTicket(id: 0, pipeline: nil)
+        if let cached = editedCache.object(forKey: cacheKey) {
+            completion(cached)
+            return ticket
+        }
+        // Placed-image assets are cached on the main actor; resolve them before going off-thread.
+        let editImages = store.editImages
+        var assets: [String: CIImage] = [:]
+        for layer in graph.layers where layer.visible {
+            if case .placedImage(let placed) = layer.kind, let asset = editImages.placedAsset(path: placed.assetPath) {
+                assets[placed.assetPath] = asset
+            }
+        }
+        let inner = request(photo, priority: priority, maxPixelSize: maxPixelSize) { [weak self, weak ticket] image in
+            guard let self, let ticket, !ticket.isCancelled else { return }
+            guard let image, let cgImage = image.cgImage else {
+                completion(image)
+                return
+            }
+            let cache = self.editedCache
+            let operation = BlockOperation()
+            operation.addExecutionBlock { [weak operation] in
+                guard operation?.isCancelled != true else { return }
+                let output = EditPreviewRenderer.render(source: CIImage(cgImage: cgImage), graph: graph) { assets[$0] }
+                let rendered = RenderContext.shared.ciContext.createCGImage(output.image, from: CGRect(origin: .zero, size: output.size))
+                DispatchQueue.main.async {
+                    guard !ticket.isCancelled else { return }
+                    guard let rendered else {
+                        completion(image)
+                        return
+                    }
+                    let edited = UIImage(cgImage: rendered)
+                    cache.setObject(edited, forKey: cacheKey)
+                    completion(edited)
+                }
+            }
+            ticket.imageOperation = operation
+            self.editedRenderQueue.addOperation(operation)
+        }
+        ticket.onCancel = { [weak inner] in inner?.cancel() }
+        return ticket
     }
 
     // MARK: - Requests (main actor)

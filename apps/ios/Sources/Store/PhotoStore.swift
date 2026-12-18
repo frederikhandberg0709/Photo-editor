@@ -33,6 +33,8 @@ final class PhotoStore {
 
     let bookmarks: BookmarkManager
     private(set) lazy var imports = ImportCoordinator(store: self)
+    /// Renders exports through `photo-core` and saves them to the Photos library.
+    @MainActor private(set) lazy var exports = ExportCoordinator(store: self)
     /// Grid thumbnails through `photo-core`'s prioritized decode queue (Review, viewer).
     private(set) lazy var renditions = RenditionPipeline(store: self)
     /// Screen-sized and full-resolution (100% focus check) images for the full-screen loupe.
@@ -248,6 +250,22 @@ final class PhotoStore {
         let isFlagged = try requireController().toggleFlag(photoId: photoId)
         notifyProjectsChanged()
         return isFlagged
+    }
+
+    /// Toggles the Completed flag (editing finished). Fast manifest mutation; safe on the main actor.
+    @discardableResult
+    func toggleEditCompleted(photoId: String) throws -> Bool {
+        let completed = try requireController().toggleEditCompleted(photoId: photoId)
+        notifyProjectsChanged()
+        return completed
+    }
+
+    /// Records that `photoIds` reached their export destination with their current edits and
+    /// caption, so Review badges them as exported until either changes.
+    func markPhotosExported(photoIds: [String]) throws {
+        guard !photoIds.isEmpty else { return }
+        _ = try requireController().markPhotosExported(photoIds: photoIds)
+        notifyProjectsChanged()
     }
 
     /// The photo last inspected in Review/Edit, so both screens restore the same position.

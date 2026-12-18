@@ -1,12 +1,16 @@
+import CoreImage
 import ImageIO
 import UIKit
 
 /// Images for the full-screen Review loupe.
 ///
 /// Review culling follows the backend contract (backend Milestone 3): RAW files are shown from
-/// their embedded full-size camera JPEG (`DecodeMode.fastPreview`), JPEGs from the original. That
-/// keeps the loupe consistent with the grid thumbnails and makes the 100% focus check show the
-/// real captured pixels. The demosaiced editing proxy is left to the Edit workspace.
+/// their embedded full-size camera JPEG (`DecodeMode.fastPreview`), JPEGs from the original. The
+/// demosaiced editing proxy is left to the Edit workspace.
+///
+/// Edited photos are shown edited, like the grid: the decoded image goes through
+/// `EditPreviewRenderer` (crop, straighten, tone, blur, placed images), so 100% inspects the
+/// edited frame at full resolution. Cache keys include the edit generation.
 ///
 /// - **Display images** (screen-sized, fit-to-screen) are cached in memory and prefetched for
 ///   neighbouring pages.
@@ -34,7 +38,15 @@ final class LoupeImageLoader {
         queue.maxConcurrentOperationCount = 1
         return queue
     }()
-    private var prefetchOperations: [String: Operation] = [:]
+    /// Keyed by display cache key (photo, edit generation, size).
+    private var prefetchOperations: [NSString: Operation] = [:]
+
+    /// What an edited photo needs to be rendered off the main thread: its graph and the placed
+    /// images it references (resolved on the main actor, where the asset cache lives).
+    struct EditInput {
+        let graph: PhotoEditGraphDto
+        let assets: [String: CIImage]
+    }
 
     init(store: PhotoStore) {
         self.store = store
@@ -52,20 +64,20 @@ final class LoupeImageLoader {
     // MARK: - Display images
 
     func cachedDisplayImage(for photo: PhotoItemDto, maxPixelSize: CGFloat) -> UIImage? {
-        cache.object(forKey: Self.displayKey(photo.id, maxPixelSize))
+        cache.object(forKey: displayKey(photo, maxPixelSize))
     }
 
     /// Loads the fit-to-screen image. Completes on the main queue unless the operation is
     /// cancelled; completes synchronously (returning `nil`) when already cached.
     @discardableResult
     func loadDisplayImage(for photo: PhotoItemDto, maxPixelSize: CGFloat, completion: @escaping (UIImage?) -> Void) -> Operation? {
-        let key = Self.displayKey(photo.id, maxPixelSize)
+        let key = displayKey(photo, maxPixelSize)
         if let cached = cache.object(forKey: key) {
             completion(cached)
             return nil
         }
         // Adopt a matching prefetch so the decode isn't repeated.
-        let operation = prefetchOperations.removeValue(forKey: photo.id) ?? makeDisplayOperation(photo, maxPixelSize: maxPixelSize, key: key)
+        let operation = prefetchOperations.removeValue(forKey: key) ?? makeDisplayOperation(photo, maxPixelSize: maxPixelSize, key: key)
         let handoff = BlockOperation { [weak self] in
             let image = self?.cache.object(forKey: key)
             DispatchQueue.main.async { completion(image) }
@@ -81,33 +93,37 @@ final class LoupeImageLoader {
 
     func prefetchDisplayImages(for photos: [PhotoItemDto], maxPixelSize: CGFloat) {
         for photo in photos where !photo.isMissing {
-            let key = Self.displayKey(photo.id, maxPixelSize)
-            guard cache.object(forKey: key) == nil, prefetchOperations[photo.id] == nil else { continue }
+            let key = displayKey(photo, maxPixelSize)
+            guard cache.object(forKey: key) == nil, prefetchOperations[key] == nil else { continue }
             let operation = makeDisplayOperation(photo, maxPixelSize: maxPixelSize, key: key)
             operation.queuePriority = .low
             operation.completionBlock = { [weak self, weak operation] in
                 DispatchQueue.main.async {
-                    guard let self, let operation, self.prefetchOperations[photo.id] === operation else { return }
-                    self.prefetchOperations[photo.id] = nil
+                    guard let self, let operation, self.prefetchOperations[key] === operation else { return }
+                    self.prefetchOperations[key] = nil
                 }
             }
-            prefetchOperations[photo.id] = operation
+            prefetchOperations[key] = operation
             displayQueue.addOperation(operation)
         }
     }
 
     func cancelPrefetch(photoIds: [String]) {
-        for id in photoIds {
-            prefetchOperations.removeValue(forKey: id)?.cancel()
+        let prefixes = photoIds.map { "\($0)#" }
+        for key in prefetchOperations.keys where prefixes.contains(where: { (key as String).hasPrefix($0) }) {
+            prefetchOperations.removeValue(forKey: key)?.cancel()
         }
     }
 
     private func makeDisplayOperation(_ photo: PhotoItemDto, maxPixelSize: CGFloat, key: NSString) -> Operation {
         let store = store
+        let edits = editInput(for: photo)
         let operation = BlockOperation()
         operation.addExecutionBlock { [weak self, weak operation] in
             guard operation?.isCancelled != true, let self else { return }
-            guard let image = Self.decode(photo, maxLongEdge: maxPixelSize, store: store, pixelFormat: .rgba8) else { return }
+            guard let decoded = Self.decode(photo, maxLongEdge: maxPixelSize, store: store, pixelFormat: .rgba8),
+                  let image = Self.applyingEdits(edits, to: decoded)
+            else { return }
             let uiImage = UIImage(cgImage: image)
             self.cache.setObject(uiImage, forKey: key, cost: image.bytesPerRow * image.height)
         }
@@ -121,10 +137,12 @@ final class LoupeImageLoader {
     @discardableResult
     func loadFullResolution(for photo: PhotoItemDto, completion: @escaping (CGImage?) -> Void) -> Operation {
         let store = store
+        let edits = editInput(for: photo)
         let operation = BlockOperation()
         operation.addExecutionBlock { [weak operation] in
             guard operation?.isCancelled != true else { return }
             let image = Self.decode(photo, maxLongEdge: nil, store: store, pixelFormat: .rgb8)
+                .flatMap { Self.applyingEdits(edits, to: $0) }
             DispatchQueue.main.async {
                 guard operation?.isCancelled != true else { return }
                 completion(image)
@@ -132,6 +150,39 @@ final class LoupeImageLoader {
         }
         fullResolutionQueue.addOperation(operation)
         return operation
+    }
+
+    // MARK: - Edits
+
+    /// The graph and placed-image assets for an edited photo; `nil` shows the original.
+    /// Main actor (reads `photo-core` and the asset cache).
+    func editInput(for photo: PhotoItemDto) -> EditInput? {
+        guard photo.hasEdits, let store, let graph = try? store.editGraph(photoId: photo.id) else { return nil }
+        var assets: [String: CIImage] = [:]
+        for layer in graph.layers where layer.visible {
+            if case .placedImage(let placed) = layer.kind, let asset = store.editImages.placedAsset(path: placed.assetPath) {
+                assets[placed.assetPath] = asset
+            }
+        }
+        return EditInput(graph: graph, assets: assets)
+    }
+
+    /// Pixel size of the edited frame at full resolution (crop & straighten applied), for
+    /// 1:1 zoom before the full-resolution image has loaded. `nil` when unedited.
+    func editedPixelSize(for photo: PhotoItemDto) -> CGSize? {
+        guard photo.hasEdits, photo.width > 0, photo.height > 0,
+              let geometry = (try? store?.editGraph(photoId: photo.id))?.sourceAdjustments?.geometry,
+              !geometry.isIdentity
+        else { return nil }
+        let safe = computeSafeCropTransform(sourceWidth: photo.width, sourceHeight: photo.height, geometry: geometry)
+        return CGSize(width: Int(safe.outputWidth), height: Int(safe.outputHeight))
+    }
+
+    /// Renders `edits` over a decoded image (background). Unedited images pass through.
+    static func applyingEdits(_ edits: EditInput?, to image: CGImage) -> CGImage? {
+        guard let edits else { return image }
+        let output = EditPreviewRenderer.render(source: CIImage(cgImage: image), graph: edits.graph) { edits.assets[$0] }
+        return RenderContext.shared.ciContext.createCGImage(output.image, from: CGRect(origin: .zero, size: output.size)) ?? image
     }
 
     // MARK: - Decoding (background)
@@ -197,8 +248,10 @@ final class LoupeImageLoader {
         )
     }
 
-    private static func displayKey(_ photoId: String, _ maxPixelSize: CGFloat) -> NSString {
-        "\(photoId)#\(Int(maxPixelSize))" as NSString
+    /// Includes the edit generation, so committed edits never show a stale display image.
+    private func displayKey(_ photo: PhotoItemDto, _ maxPixelSize: CGFloat) -> NSString {
+        let generation = store?.renditions.editGeneration(for: photo.id) ?? 0
+        return "\(photo.id)#\(photo.hasEdits ? generation : -1)#\(Int(maxPixelSize))" as NSString
     }
 }
 

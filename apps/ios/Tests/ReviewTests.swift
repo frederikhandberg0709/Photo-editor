@@ -99,6 +99,112 @@ final class ReviewTests: XCTestCase {
         XCTAssertTrue(pendingRemove.attributes.contains([.destructive, .disabled]))
     }
 
+    // MARK: - Export status
+
+    @MainActor
+    func testWorkflowFlagsSelectCompletedAndExported() throws {
+        let (store, photos) = try makeShoot(count: 2)
+        let id = photos[0].id
+        XCTAssertTrue(PhotoFlags(photo: try XCTUnwrap(store.photo(id: id))).isEmpty)
+
+        XCTAssertTrue(try store.toggleFlag(photoId: id))
+        XCTAssertTrue(try store.toggleEditCompleted(photoId: id))
+        let changed = expectation(forNotification: PhotoStore.projectsDidChange, object: store)
+        try store.markPhotosExported(photoIds: [id])
+        wait(for: [changed], timeout: 2)
+        var flags = PhotoFlags(photo: try XCTUnwrap(store.photo(id: id)))
+        XCTAssertEqual(flags, PhotoFlags(isSelect: true, isCompleted: true, export: .current))
+        XCTAssertEqual(flags.marks.map(\.color), [AppTheme.flagSelect, AppTheme.flagCompleted, AppTheme.flagExported])
+        XCTAssertEqual(flags.accessibilityParts, ["Select", "Completed", "Exported"])
+
+        // Editing after export keeps Completed and outlines the Exported flag.
+        let light = LightAndColorDto(exposureEv: 1, contrast: 0, highlights: 0, shadows: 0, temperature: 0, tint: 0)
+        _ = try store.requireController().updateLightAndColor(photoId: id, lightAndColor: light)
+        flags = PhotoFlags(photo: try XCTUnwrap(store.photo(id: id)))
+        XCTAssertEqual(flags, PhotoFlags(isSelect: true, isCompleted: true, export: .outdated))
+        XCTAssertEqual(flags.marks.last?.systemImage, "flag")
+
+        // Re-exporting makes it current; unmarking Completed leaves the other flags alone.
+        try store.markPhotosExported(photoIds: [id])
+        XCTAssertFalse(try store.toggleEditCompleted(photoId: id))
+        XCTAssertEqual(PhotoFlags(photo: try XCTUnwrap(store.photo(id: id))), PhotoFlags(isSelect: true, export: .current))
+        XCTAssertTrue(PhotoFlags(photo: try XCTUnwrap(store.photo(id: photos[1].id))).isEmpty)
+    }
+
+    @MainActor
+    func testEditedThumbnailAppliesCropAndRefreshesAfterCommittedEdit() throws {
+        let (store, photos) = try makeShoot(count: 1, size: CGSize(width: 96, height: 64))
+        let photo = photos[0]
+        let pipeline = store.renditions
+
+        func load(_ photo: PhotoItemDto) throws -> UIImage {
+            let done = expectation(description: "edited")
+            var result: UIImage?
+            pipeline.requestEdited(photo, maxPixelSize: 256) { result = $0; done.fulfill() }
+            wait(for: [done], timeout: 10)
+            return try XCTUnwrap(result)
+        }
+
+        // Unedited: the plain rendition (3:2).
+        let original = try load(photo)
+        XCTAssertEqual(original.size.width / original.size.height, 1.5, accuracy: 0.05)
+
+        // A committed square crop re-renders the thumbnail square and bumps the generation.
+        let refreshed = expectation(forNotification: RenditionPipeline.editedRenditionDidChange, object: pipeline) { notification in
+            // Lists refresh their stale entry from the notification.
+            (notification.userInfo?[RenditionPipeline.photoUserInfoKey] as? PhotoItemDto)?.hasEdits == true
+        }
+        let generation = pipeline.editGeneration(for: photo.id)
+        var geometry = try XCTUnwrap(try store.editGraph(photoId: photo.id).sourceAdjustments?.geometry)
+        geometry.crop = NormalizedRectDto(x: 1.0 / 6.0, y: 0, width: 2.0 / 3.0, height: 1)
+        _ = try store.updateCropAndStraighten(photoId: photo.id, geometry)
+        wait(for: [refreshed], timeout: 2)
+        XCTAssertEqual(pipeline.editGeneration(for: photo.id), generation + 1)
+
+        let edited = try load(try XCTUnwrap(store.photo(id: photo.id)))
+        XCTAssertEqual(edited.size.width / edited.size.height, 1, accuracy: 0.05)
+    }
+
+    @MainActor
+    func testLoupeShowsEditedFrameAtDisplayAndFullResolution() throws {
+        let (store, photos) = try makeShoot(count: 1, size: CGSize(width: 96, height: 64))
+        let loupe = store.loupeImages
+        XCTAssertNil(loupe.editedPixelSize(for: photos[0]))
+
+        var geometry = try XCTUnwrap(try store.editGraph(photoId: photos[0].id).sourceAdjustments?.geometry)
+        geometry.crop = NormalizedRectDto(x: 1.0 / 6.0, y: 0, width: 2.0 / 3.0, height: 1)
+        _ = try store.updateCropAndStraighten(photoId: photos[0].id, geometry)
+        let photo = try XCTUnwrap(store.photo(id: photos[0].id))
+        XCTAssertEqual(loupe.editedPixelSize(for: photo), CGSize(width: 64, height: 64))
+
+        let display = expectation(description: "display")
+        var displayImage: UIImage?
+        loupe.loadDisplayImage(for: photo, maxPixelSize: 96) { displayImage = $0; display.fulfill() }
+        let full = expectation(description: "full")
+        var fullImage: CGImage?
+        loupe.loadFullResolution(for: photo) { fullImage = $0; full.fulfill() }
+        wait(for: [display, full], timeout: 10)
+
+        let shown = try XCTUnwrap(displayImage)
+        XCTAssertEqual(shown.size.width / shown.size.height, 1, accuracy: 0.05, "the crop, not the original 3:2")
+        let fullResolution = try XCTUnwrap(fullImage)
+        XCTAssertEqual(fullResolution.width, 64)
+        XCTAssertEqual(fullResolution.height, 64)
+    }
+
+    @MainActor
+    func testContextMenuOffersExportToPhotos() throws {
+        let (store, photos) = try makeShoot(count: 1)
+        let controller = ReviewViewController(store: store, project: try XCTUnwrap(store.activeProject()))
+        let menu = controller.makeContextMenu(for: photos[0], isPending: false)
+        let exportSection = try XCTUnwrap(menu.children.dropLast().last as? UIMenu)
+        let completed = try XCTUnwrap(menu.children.compactMap { $0 as? UIAction }.first { $0.title == "Mark Completed" })
+        XCTAssertFalse(completed.attributes.contains(.disabled))
+        let export = try XCTUnwrap(exportSection.children.first as? UIAction)
+        XCTAssertEqual(export.title, "Export to Photos")
+        XCTAssertNotNil(export.subtitle, "shows the remembered preset")
+    }
+
     func testLastViewedPhotoPersistsAcrossRelaunch() throws {
         var expected = ""
         var projectId = ""
@@ -196,7 +302,8 @@ final class ReviewTests: XCTestCase {
             id: "pending-1", fileName: "IMG_0001.JPG", sourcePath: url.path, isManagedCopy: true, format: .jpeg,
             width: 96, height: 64, exifOrientation: 1, fileSizeBytes: 0, contentHash: "", capturedUnixSecs: nil,
             importedUnixSecs: 0, isFlagged: false, isMissing: false, hasEdits: false,
-            metadata: IptcMetadataDto(caption: "", byline: "", credit: "", headline: "", city: "", country: "", keywords: [])
+            metadata: IptcMetadataDto(caption: "", byline: "", credit: "", headline: "", city: "", country: "", keywords: []),
+            isEditCompleted: false, exportedUnixSecs: nil, isExportCurrent: false
         )
         let loaded = expectation(description: "fallback")
         let ticket = store.renditions.request(pending, maxPixelSize: 64) { image in

@@ -8,6 +8,9 @@ import UIKit
 ///   exact grid position.
 /// - The last-viewed photo is persisted in `photo-core`, so Review and Edit share one selection
 ///   and reopening the project scrolls back to it.
+/// - **Export** saves straight to the Photos library: the Selects, all photos, or photos picked in
+///   selection mode, with the remembered newsroom preset. Thumbnails badge edited, exported and
+///   changed-since-export photos.
 final class ReviewViewController: UIViewController {
     private enum Section { case main }
 
@@ -36,6 +39,26 @@ final class ReviewViewController: UIViewController {
     private var isApplyingLocalChange = false
     private var didRestoreInitialPosition = false
 
+    // Export & selection mode
+    private(set) var isSelecting = false
+    private lazy var importItem = Glass.prominentBarItem(
+        title: "Import",
+        image: UIImage(systemName: "square.and.arrow.down"),
+        primaryAction: UIAction(title: "Import", image: UIImage(systemName: "square.and.arrow.down")) { [weak self] _ in self?.presentImport() }
+    )
+    private lazy var exportItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(title: "Export", image: UIImage(systemName: "square.and.arrow.up"), menu: makeExportMenu())
+        item.accessibilityLabel = "Export to Photos"
+        return item
+    }()
+    private lazy var cancelSelectionItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in
+        self?.setSelecting(false)
+    })
+    private lazy var selectAllItem = UIBarButtonItem(title: "Select All", primaryAction: UIAction(title: "Select All") { [weak self] _ in
+        self?.toggleSelectAll()
+    })
+    private let exportSelectionButton = Glass.makeButton(title: "Export", systemImage: "square.and.arrow.up", prominent: true)
+
     init(store: PhotoStore, project: ProjectSummaryDto) {
         self.store = store
         self.project = project
@@ -50,11 +73,7 @@ final class ReviewViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = AppTheme.surfaceBase
         navigationItem.largeTitleDisplayMode = .never
-        navigationItem.rightBarButtonItem = Glass.prominentBarItem(
-            title: "Import",
-            image: UIImage(systemName: "square.and.arrow.down"),
-            primaryAction: UIAction(title: "Import", image: UIImage(systemName: "square.and.arrow.down")) { [weak self] _ in self?.presentImport() }
-        )
+        navigationItem.rightBarButtonItems = [importItem, exportItem]
         // Room for the floating filter bar; the grid scrolls underneath the glass.
         additionalSafeAreaInsets.top = ReviewFilterBar.height + AppTheme.Spacing.s * 2
         currentPhotoId = store.lastViewedPhotoId()
@@ -67,6 +86,8 @@ final class ReviewViewController: UIViewController {
         center.addObserver(self, selector: #selector(importJobFinished(_:)), name: ImportCoordinator.jobDidFinish, object: nil)
         center.addObserver(self, selector: #selector(storeDidChange), name: PhotoStore.projectsDidChange, object: store)
         center.addObserver(self, selector: #selector(filterDidChangeElsewhere(_:)), name: ReviewFilter.didChangeNotification, object: nil)
+        center.addObserver(self, selector: #selector(exportJobsChanged(_:)), name: ExportCoordinator.jobsDidChange, object: nil)
+        center.addObserver(self, selector: #selector(editedRenditionDidChange(_:)), name: RenditionPipeline.editedRenditionDidChange, object: store.renditions)
         reload()
         importJobsChanged()
     }
@@ -100,6 +121,7 @@ final class ReviewViewController: UIViewController {
             let cell = collectionView.dequeueReusableCell(withReuseIdentifier: ReviewThumbnailCell.reuseIdentifier, for: indexPath) as! ReviewThumbnailCell
             if let self, let photo = self.photos[photoId] {
                 cell.configure(with: photo, pipeline: self.store.renditions, pixelSize: self.thumbnailPixelSize)
+                cell.isSelectionMode = self.isSelecting
             }
             return cell
         }
@@ -147,10 +169,20 @@ final class ReviewViewController: UIViewController {
 
         statusCapsule.translatesAutoresizingMaskIntoConstraints = false
         statusCapsule.onCancel = { [weak self] in
-            guard let self, let job = self.store.imports.activeJob(forProject: self.project.id) else { return }
-            self.store.imports.cancel(jobId: job.id)
+            guard let self else { return }
+            if let export = self.store.exports.activeJob(forProject: self.project.id) {
+                self.store.exports.cancel(jobId: export.id)
+            } else if let job = self.store.imports.activeJob(forProject: self.project.id) {
+                self.store.imports.cancel(jobId: job.id)
+            }
         }
         view.addSubview(statusCapsule)
+
+        exportSelectionButton.translatesAutoresizingMaskIntoConstraints = false
+        exportSelectionButton.alpha = 0
+        exportSelectionButton.isHidden = true
+        exportSelectionButton.addAction(UIAction { [weak self] _ in self?.exportSelection() }, for: .primaryActionTriggered)
+        view.addSubview(exportSelectionButton)
 
         let safe = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
@@ -164,6 +196,10 @@ final class ReviewViewController: UIViewController {
             statusCapsule.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
             statusCapsule.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -AppTheme.Spacing.l),
             statusCapsule.widthAnchor.constraint(lessThanOrEqualToConstant: 460),
+
+            exportSelectionButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            exportSelectionButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -AppTheme.Spacing.l),
+            exportSelectionButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 50),
         ])
     }
 
@@ -177,7 +213,7 @@ final class ReviewViewController: UIViewController {
     private func reload(animated: Bool = false, keepingPositionOf anchor: (id: String, offset: CGFloat)? = nil) {
         if let updated = store.project(id: project.id) {
             project = updated
-            title = updated.name
+            if !isSelecting { title = updated.name }
         }
         let allPending = store.imports.pendingPhotos(forProject: project.id)
         pendingPhotoIds = allPending.map(\.id)
@@ -206,6 +242,7 @@ final class ReviewViewController: UIViewController {
         snapshot.reconfigureItems(list.filter { previous[$0.id] != nil && previous[$0.id] != $0 }.map(\.id))
         dataSource.apply(snapshot, animatingDifferences: animated && view.window != nil)
         updateEmptyState()
+        if isSelecting { updateSelectionUI() }
 
         if let anchor {
             restore(anchor: anchor)
@@ -366,6 +403,18 @@ final class ReviewViewController: UIViewController {
         }
     }
 
+    private func toggleCompleted(photoId: String) {
+        do {
+            isApplyingLocalChange = true
+            defer { isApplyingLocalChange = false }
+            let completed = try store.toggleEditCompleted(photoId: photoId)
+            UIImpactFeedbackGenerator(style: completed ? .medium : .light).impactOccurred()
+            reload(animated: false)
+        } catch {
+            presentError(error, title: "Couldn’t update flag")
+        }
+    }
+
     private func confirmRemove(photoId: String) {
         guard let photo = photos[photoId] else { return }
         let message = photo.hasEdits
@@ -439,6 +488,184 @@ final class ReviewViewController: UIViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
     }
 
+    /// Edits were committed (in Edit, or undone): refresh the photo's entry (`hasEdits`, export
+    /// state) and re-render its thumbnail.
+    @objc private func editedRenditionDidChange(_ notification: Notification) {
+        guard let photoId = notification.userInfo?[PhotoStore.photoIdUserInfoKey] as? String,
+              photos[photoId] != nil
+        else { return }
+        if let updated = notification.userInfo?[RenditionPipeline.photoUserInfoKey] as? PhotoItemDto {
+            photos[photoId] = updated
+        }
+        var snapshot = dataSource.snapshot()
+        guard snapshot.indexOfItem(photoId) != nil else { return }
+        snapshot.reconfigureItems([photoId])
+        dataSource.apply(snapshot, animatingDifferences: false)
+    }
+
+    // MARK: - Export
+
+    private func makeExportMenu() -> UIMenu {
+        UIMenu(title: "Save to Photos", children: [UIDeferredMenuElement.uncached { [weak self] completion in
+            completion(self?.exportMenuElements() ?? [])
+        }])
+    }
+
+    /// Built each time the menu opens so counts, export state and the preset are current.
+    private func exportMenuElements() -> [UIMenuElement] {
+        if store.exports.activeJob(forProject: project.id) != nil {
+            return [UIAction(title: "Exporting…", image: UIImage(systemName: "hourglass"), attributes: .disabled) { _ in }]
+        }
+        let all = ((try? store.listPhotos(filter: .all)) ?? []).filter { !$0.isMissing }
+        let selects = all.filter(\.isFlagged)
+        let unexportedSelects = selects.filter { !$0.isExportCurrent }
+        let photosLabel = { (count: Int) in count == 1 ? "1 photo" : "\(count) photos" }
+
+        var actions: [UIMenuElement] = [
+            UIAction(
+                title: "Export Selects",
+                subtitle: photosLabel(selects.count),
+                image: UIImage(systemName: "flag"),
+                attributes: selects.isEmpty ? .disabled : []
+            ) { [weak self] _ in self?.exportToPhotos(photoIds: selects.map(\.id)) },
+        ]
+        if !unexportedSelects.isEmpty, unexportedSelects.count != selects.count {
+            actions.append(UIAction(
+                title: "Export New & Changed Selects",
+                subtitle: photosLabel(unexportedSelects.count),
+                image: UIImage(systemName: "arrow.trianglehead.2.clockwise.rotate.90")
+            ) { [weak self] _ in self?.exportToPhotos(photoIds: unexportedSelects.map(\.id)) })
+        }
+        actions.append(UIAction(
+            title: "Export All Photos",
+            subtitle: photosLabel(all.count),
+            image: UIImage(systemName: "photo.stack"),
+            attributes: all.isEmpty ? .disabled : []
+        ) { [weak self] _ in self?.exportToPhotos(photoIds: all.map(\.id)) })
+        actions.append(UIAction(
+            title: "Select Photos…",
+            image: UIImage(systemName: "checkmark.circle"),
+            attributes: all.isEmpty ? .disabled : []
+        ) { [weak self] _ in self?.setSelecting(true) })
+        return [
+            UIMenu(options: .displayInline, children: actions),
+            UIMenu(options: .displayInline, children: [ExportMenu.presetPicker(store: store)]),
+        ]
+    }
+
+    private func isExportable(_ photoId: String) -> Bool {
+        guard let photo = photos[photoId], !photo.isMissing else { return false }
+        return !pendingPhotoIds.contains(photoId)
+    }
+
+    /// Saves `photoIds` (grid order) to the Photos library with the remembered preset.
+    private func exportToPhotos(photoIds: [String]) {
+        guard !photoIds.isEmpty else { return }
+        guard let preset = store.exports.preferredPreset else {
+            showMessage("No export presets", isError: true)
+            return
+        }
+        messageResetWork?.cancel()
+        statusCapsule.apply(.activity(photoIds.count == 1 ? "Exporting to Photos…" : "Exporting \(photoIds.count) photos to Photos…"))
+        Task { [weak self] in
+            do {
+                try await self?.store.exports.exportToPhotos(photoIds: photoIds, presetId: preset.id)
+            } catch {
+                self?.showMessage("Export failed: \(error.localizedDescription)", isError: true)
+            }
+        }
+    }
+
+    @objc private func exportJobsChanged(_ notification: Notification) {
+        guard let job = notification.userInfo?[ExportCoordinator.jobUserInfoKey] as? ExportCoordinator.Job,
+              job.projectId == project.id
+        else { return }
+        if job.isFinished {
+            if job.saved > 0, job.failed == 0 { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            showMessage(job.resultText, isError: job.failed > 0)
+        } else {
+            messageResetWork?.cancel()
+            statusCapsule.apply(.progress(job.progressText, fraction: job.fraction, cancellable: true))
+        }
+    }
+
+    private func showMessage(_ text: String, isError: Bool) {
+        statusCapsule.apply(.message(text, isError: isError))
+        messageResetWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.statusCapsule.apply(.hidden) }
+        messageResetWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
+    }
+
+    // MARK: - Selection mode
+
+    func setSelecting(_ selecting: Bool) {
+        guard selecting != isSelecting else { return }
+        isSelecting = selecting
+        collectionView.allowsMultipleSelection = selecting
+        if !selecting {
+            collectionView.indexPathsForSelectedItems?.forEach { collectionView.deselectItem(at: $0, animated: false) }
+        }
+        navigationItem.setHidesBackButton(selecting, animated: true)
+        navigationItem.setRightBarButtonItems(selecting ? [cancelSelectionItem, selectAllItem] : [importItem, exportItem], animated: true)
+        filterBar.isUserInteractionEnabled = !selecting
+        for case let cell as ReviewThumbnailCell in collectionView.visibleCells {
+            cell.isSelectionMode = selecting
+        }
+        if selecting {
+            exportSelectionButton.isHidden = false
+            updateSelectionUI()
+        } else {
+            title = project.name
+        }
+        UIView.animate(withDuration: 0.2) {
+            self.exportSelectionButton.alpha = selecting ? 1 : 0
+            // The capsule animates its own alpha on show/hide; restore what its state implies.
+            self.statusCapsule.alpha = selecting || self.statusCapsule.state == .hidden ? 0 : 1
+            self.filterBar.alpha = selecting ? 0.5 : 1
+        } completion: { _ in
+            if !self.isSelecting { self.exportSelectionButton.isHidden = true }
+        }
+    }
+
+    private var selectedPhotoIds: [String] {
+        let selected = Set((collectionView.indexPathsForSelectedItems ?? []).compactMap { dataSource.itemIdentifier(for: $0) })
+        return orderedIds.filter { selected.contains($0) }
+    }
+
+    private func updateSelectionUI() {
+        let count = selectedPhotoIds.count
+        title = count == 0 ? "Select Photos" : (count == 1 ? "1 Selected" : "\(count) Selected")
+        exportSelectionButton.configuration?.title = count == 0
+            ? "Export to Photos"
+            : (count == 1 ? "Export 1 Photo" : "Export \(count) Photos")
+        exportSelectionButton.accessibilityLabel = exportSelectionButton.configuration?.title
+        exportSelectionButton.isEnabled = count > 0
+        let exportableCount = orderedIds.filter(isExportable).count
+        selectAllItem.title = count > 0 && count == exportableCount ? "Deselect All" : "Select All"
+    }
+
+    private func toggleSelectAll() {
+        let exportable = orderedIds.filter(isExportable)
+        let selectAll = selectedPhotoIds.count < exportable.count
+        for id in orderedIds {
+            guard let indexPath = dataSource.indexPath(for: id) else { continue }
+            if selectAll, isExportable(id) {
+                collectionView.selectItem(at: indexPath, animated: false, scrollPosition: [])
+            } else if !selectAll {
+                collectionView.deselectItem(at: indexPath, animated: false)
+            }
+        }
+        updateSelectionUI()
+    }
+
+    private func exportSelection() {
+        let ids = selectedPhotoIds
+        guard !ids.isEmpty else { return }
+        setSelecting(false)
+        exportToPhotos(photoIds: ids)
+    }
+
     // MARK: - Loupe & Edit
 
     private func presentViewer(photoId: String) {
@@ -479,14 +706,29 @@ final class ReviewViewController: UIViewController {
 // MARK: - UICollectionViewDelegate
 
 extension ReviewViewController: UICollectionViewDelegate {
+    func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
+        guard isSelecting else { return true }
+        guard let photoId = dataSource.itemIdentifier(for: indexPath) else { return false }
+        return isExportable(photoId)
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didDeselectItemAt indexPath: IndexPath) {
+        if isSelecting { updateSelectionUI() }
+    }
+
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        if isSelecting {
+            UISelectionFeedbackGenerator().selectionChanged()
+            updateSelectionUI()
+            return
+        }
         collectionView.deselectItem(at: indexPath, animated: false)
         guard let photoId = dataSource.itemIdentifier(for: indexPath), photos[photoId]?.isMissing == false else { return }
         presentViewer(photoId: photoId)
     }
 
     func collectionView(_ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
-        guard indexPaths.count == 1, let photoId = dataSource.itemIdentifier(for: indexPaths[0]), let photo = photos[photoId] else { return nil }
+        guard !isSelecting, indexPaths.count == 1, let photoId = dataSource.itemIdentifier(for: indexPaths[0]), let photo = photos[photoId] else { return nil }
         let isPending = pendingPhotoIds.contains(photoId)
         return UIContextMenuConfiguration(identifier: photoId as NSString, previewProvider: nil) { [weak self] _ in
             self?.makeContextMenu(for: photo, isPending: isPending)
@@ -500,11 +742,24 @@ extension ReviewViewController: UICollectionViewDelegate {
             image: UIImage(systemName: photo.isFlagged ? "flag.slash" : "flag"),
             attributes: isPending ? .disabled : []
         ) { [weak self] _ in self?.toggleFlag(photoId: photoId) }
+        let completed = UIAction(
+            title: photo.isEditCompleted ? "Unmark Completed" : "Mark Completed",
+            image: UIImage(systemName: "flag.pattern.checkered"),
+            attributes: isPending ? .disabled : []
+        ) { [weak self] _ in self?.toggleCompleted(photoId: photoId) }
         let inspect = UIAction(title: "Check Focus", image: UIImage(systemName: "plus.magnifyingglass"), attributes: photo.isMissing ? .disabled : []) { [weak self] _ in
             self?.presentViewer(photoId: photoId)
         }
         let edit = UIAction(title: "Edit", image: UIImage(systemName: "slider.horizontal.3"), attributes: isPending || photo.isMissing ? .disabled : []) { [weak self] _ in
             self?.openEdit(photoId: photoId)
+        }
+        let export = UIAction(
+            title: "Export to Photos",
+            subtitle: store.exports.preferredPreset?.name,
+            image: UIImage(systemName: "square.and.arrow.up"),
+            attributes: isPending || photo.isMissing ? .disabled : []
+        ) { [weak self] _ in
+            self?.exportToPhotos(photoIds: [photoId])
         }
         let remove = UIAction(
             title: "Remove",
@@ -515,8 +770,10 @@ extension ReviewViewController: UICollectionViewDelegate {
         }
         return UIMenu(title: photo.fileName, children: [
             flag,
+            completed,
             inspect,
             edit,
+            UIMenu(options: .displayInline, children: [export]),
             UIMenu(options: .displayInline, children: [remove]),
         ])
     }

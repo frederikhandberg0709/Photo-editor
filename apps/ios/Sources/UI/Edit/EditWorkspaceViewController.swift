@@ -12,7 +12,7 @@ import UIKit
 /// - **Canvas** (`PhotoCanvasView`): GPU preview of the proxy with the live non-destructive edit
 ///   graph, pinch/pan, double-tap 100%, press-and-hold Before. Zooming past the proxy's pixel
 ///   density swaps in the full-resolution original.
-/// - **Chrome**: Undo, Redo, Flag, Before/After, Inspector toggle and Export. On iPad they sit
+/// - **Chrome**: Undo, Redo, Flag, Completed, Before/After, Inspector toggle and Export. On iPad they sit
 ///   in the top bar. Compact widths keep Undo and Flag visible and put secondary actions
 ///   under More. A collapsible filmstrip is synced with
 ///   Review's filter, and a single tap on the photo hides all chrome.
@@ -30,7 +30,7 @@ import UIKit
 ///   undo step per apply. The tab's `active_tool` is `ai_detect` while it is on.
 ///
 /// Keyboard: ⌘Z / ⇧⌘Z undo/redo, ⌘W close tab, ⌘1…9 tabs, ⌃⇥ / ⌃⇧⇥ next/previous tab,
-/// ←/→ previous/next photo, F flag, Z 100%, \ Before/After, ⌘I inspector, C crop,
+/// ←/→ previous/next photo, F flag, ⇧F completed, Z 100%, \ Before/After, ⌘I inspector, C crop,
 /// L layers, B draw blur, D detect faces & plates, ⌘D duplicate layer, ⌫ delete layer,
 /// Return finish crop / apply detected blur, Esc cancel drawing / deselect / clear detections /
 /// leave crop / leave detection / back.
@@ -120,6 +120,7 @@ final class EditWorkspaceViewController: UIViewController {
     let undoButton = EditChrome.iconButton(systemImage: "arrow.uturn.backward", accessibilityLabel: "Undo")
     private let redoButton = EditChrome.iconButton(systemImage: "arrow.uturn.forward", accessibilityLabel: "Redo")
     private let flagButton = EditChrome.iconButton(systemImage: "flag", accessibilityLabel: "Flag")
+    private let completedButton = EditChrome.iconButton(systemImage: "flag.pattern.checkered", accessibilityLabel: "Mark Completed")
     private let beforeButton = EditChrome.iconButton(systemImage: "square.split.2x1", accessibilityLabel: "Before and After")
     private let inspectorButton = EditChrome.iconButton(systemImage: "sidebar.right", accessibilityLabel: "Inspector")
     private let detectButton = EditChrome.iconButton(systemImage: "sparkles", accessibilityLabel: "Detect Faces and Plates")
@@ -340,6 +341,7 @@ final class EditWorkspaceViewController: UIViewController {
         undoButton.addAction(UIAction { [weak self] _ in self?.undo() }, for: .primaryActionTriggered)
         redoButton.addAction(UIAction { [weak self] _ in self?.redo() }, for: .primaryActionTriggered)
         flagButton.addAction(UIAction { [weak self] _ in self?.toggleFlag() }, for: .primaryActionTriggered)
+        completedButton.addAction(UIAction { [weak self] _ in self?.toggleCompleted() }, for: .primaryActionTriggered)
         beforeButton.addAction(UIAction { [weak self] _ in self?.toggleBefore() }, for: .primaryActionTriggered)
         inspectorButton.addAction(UIAction { [weak self] _ in self?.toggleInspector() }, for: .primaryActionTriggered)
         detectButton.addAction(UIAction { [weak self] _ in self?.toggleDetection() }, for: .primaryActionTriggered)
@@ -358,7 +360,7 @@ final class EditWorkspaceViewController: UIViewController {
         [selectionUndo, selectionButton, shapeBar, selectionLayers, selectionDone].forEach { selectionBar.addArrangedSubview($0) }
         view.addSubview(selectionBar)
         configureBrushSize()
-        let actions = UIStackView(arrangedSubviews: [undoButton, redoButton, flagButton, beforeButton, inspectorButton])
+        let actions = UIStackView(arrangedSubviews: [undoButton, redoButton, flagButton, completedButton, beforeButton, inspectorButton])
         actions.axis = .horizontal
         actions.spacing = 0
         actions.translatesAutoresizingMaskIntoConstraints = false
@@ -594,7 +596,7 @@ final class EditWorkspaceViewController: UIViewController {
         exportButton.isHidden = compact
         actionsSurface.isHidden = isSelectingBlur
         moreButton.isHidden = !compact
-        [redoButton, beforeButton, inspectorButton].forEach { $0.isHidden = compact }
+        [redoButton, completedButton, beforeButton, inspectorButton].forEach { $0.isHidden = compact }
         selectionButton.isHidden = !compact
         shapeBar.isHidden = compact
         selectionLayers.isHidden = compact
@@ -1013,6 +1015,10 @@ final class EditWorkspaceViewController: UIViewController {
         let isFlagged = activePhoto?.isFlagged == true
         EditChrome.setIcon(flagButton, systemImage: isFlagged ? "flag.fill" : "flag", color: isFlagged ? AppTheme.flagSelect : AppTheme.textPrimary)
         flagButton.accessibilityLabel = isFlagged ? "Unflag" : "Flag"
+        let isCompleted = activePhoto?.isEditCompleted == true
+        EditChrome.setIcon(completedButton, systemImage: "flag.pattern.checkered", color: isCompleted ? AppTheme.flagCompleted : AppTheme.textPrimary)
+        completedButton.accessibilityLabel = isCompleted ? "Unmark Completed" : "Mark Completed"
+        completedButton.accessibilityTraits = isCompleted ? [.button, .selected] : .button
         EditChrome.setIcon(inspectorButton, systemImage: panelSide == .leading ? "sidebar.left" : "sidebar.right", color: isInspectorVisible ? AppTheme.accentPrimary : AppTheme.textPrimary)
         inspectorButton.accessibilityTraits = isInspectorVisible ? [.button, .selected] : .button
         updateDock()
@@ -1275,6 +1281,18 @@ final class EditWorkspaceViewController: UIViewController {
         }
     }
 
+    /// Completed workflow flag: editing of this photo is finished.
+    func toggleCompleted() {
+        guard let photoId = activePhotoId else { return }
+        do {
+            let completed = try store.toggleEditCompleted(photoId: photoId)
+            UIImpactFeedbackGenerator(style: completed ? .medium : .light).impactOccurred()
+            UIAccessibility.post(notification: .announcement, argument: completed ? "Marked completed" : "Unmarked completed")
+        } catch {
+            presentError(error, title: "Couldn’t update flag")
+        }
+    }
+
     func toggleBefore() {
         guard cropTool == nil else { return }
         canvas.showsBefore.toggle()
@@ -1319,7 +1337,7 @@ final class EditWorkspaceViewController: UIViewController {
         }
     }
 
-    // MARK: - Export (quick share; Milestone 8 adds the full Export screen)
+    // MARK: - Export (saves straight to the Photos library)
 
     private func makeExportMenu(title: String, image: UIImage? = nil) -> UIMenu {
         UIMenu(title: title, image: image, children: [UIDeferredMenuElement.uncached { [weak self] completion in
@@ -1327,16 +1345,8 @@ final class EditWorkspaceViewController: UIViewController {
                 completion([])
                 return
             }
-            let presets = self.store.effectiveExportPresets()
-            if presets.isEmpty {
-                completion([UIAction(title: "No export presets", attributes: .disabled) { _ in }])
-                return
-            }
-            completion(presets.map { preset in
-                let size = preset.maxLongEdgePx == 0 ? "Full size" : "\(preset.maxLongEdgePx) px"
-                return UIAction(title: preset.name, subtitle: "\(size) · \(preset.jpegQuality)%", image: UIImage(systemName: "photo")) { [weak self] _ in
-                    self?.export(presetId: preset.id)
-                }
+            completion(ExportMenu.presetActions(store: self.store) { [weak self] presetId in
+                self?.export(presetId: presetId)
             })
         }])
     }
@@ -1370,8 +1380,15 @@ final class EditWorkspaceViewController: UIViewController {
             self?.toggleFocusZoom()
         }
         let info = UIAction(title: "Info", image: UIImage(systemName: "info.circle")) { [weak self] _ in self?.showInfo() }
+        let isCompleted = activePhoto?.isEditCompleted == true
+        let completed = UIAction(
+            title: isCompleted ? "Unmark Completed" : "Mark Completed",
+            image: UIImage(systemName: "flag.pattern.checkered"),
+            state: isCompleted ? .on : .off
+        ) { [weak self] _ in self?.toggleCompleted() }
         return [
             UIMenu(options: .displayInline, children: [redo, before, zoom, info]),
+            UIMenu(options: .displayInline, children: [completed]),
             UIMenu(options: .displayInline, children: [makeExportMenu(title: "Export", image: UIImage(systemName: "square.and.arrow.up"))]),
         ]
     }
@@ -1379,21 +1396,24 @@ final class EditWorkspaceViewController: UIViewController {
     private func export(presetId: String) {
         guard let photoId = activePhotoId else { return }
         messageResetWork?.cancel()
-        statusCapsule.apply(.activity("Exporting \(activePhoto?.fileName ?? "photo")…"))
+        statusCapsule.apply(.activity("Saving \(activePhoto?.fileName ?? "photo") to Photos…"))
         Task { [weak self] in
             guard let self else { return }
+            let text: String
+            let isError: Bool
             do {
-                let url = try await self.store.exportForSharing(photoId: photoId, presetId: presetId)
-                self.statusCapsule.apply(.hidden)
-                let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-                share.popoverPresentationController?.sourceView = self.isCompact ? self.moreButton : self.exportButton
-                self.presentOverTools(share)
+                let job = try await self.store.exports.exportToPhotos(photoIds: [photoId], presetId: presetId)
+                text = job.saved == 1 ? "Saved to Photos" : job.resultText
+                isError = job.saved == 0
+                if !isError { UINotificationFeedbackGenerator().notificationOccurred(.success) }
             } catch {
-                self.statusCapsule.apply(.message("Export failed: \(error.localizedDescription)", isError: true))
-                let work = DispatchWorkItem { [weak self] in self?.statusCapsule.apply(.hidden) }
-                self.messageResetWork = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
+                text = "Export failed: \(error.localizedDescription)"
+                isError = true
             }
+            self.statusCapsule.apply(.message(text, isError: isError))
+            let work = DispatchWorkItem { [weak self] in self?.statusCapsule.apply(.hidden) }
+            self.messageResetWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + (isError ? 5 : 2.5), execute: work)
         }
     }
 
@@ -1408,6 +1428,7 @@ final class EditWorkspaceViewController: UIViewController {
             UIKeyCommand(title: "Previous Tab", action: #selector(keyPreviousTab), input: "\t", modifierFlags: [.control, .shift]),
             UIKeyCommand(title: "Toggle Inspector", action: #selector(keyInspector), input: "i", modifierFlags: .command),
             UIKeyCommand(title: "Flag", action: #selector(keyFlag), input: "f"),
+            UIKeyCommand(title: "Mark Completed", action: #selector(keyCompleted), input: "f", modifierFlags: .shift),
             UIKeyCommand(title: "Zoom 100%", action: #selector(toggleFocusZoom), input: "z"),
             UIKeyCommand(title: "Before / After", action: #selector(keyBefore), input: "\\"),
             UIKeyCommand(title: "Crop & Straighten", action: #selector(keyCrop), input: "c"),
@@ -1435,6 +1456,7 @@ final class EditWorkspaceViewController: UIViewController {
     @objc private func keyPreviousTab() { switchTab(by: -1) }
     @objc private func keyInspector() { toggleInspector() }
     @objc private func keyFlag() { toggleFlag() }
+    @objc private func keyCompleted() { toggleCompleted() }
     @objc private func keyBefore() { toggleBefore() }
     @objc private func keyBack() {
         if cropTool != nil {

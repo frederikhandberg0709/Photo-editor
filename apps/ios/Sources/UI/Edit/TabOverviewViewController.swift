@@ -237,20 +237,10 @@ private final class TabCardCell: UICollectionViewCell {
         guard let photo = tab.photo, !photo.isMissing else { return }
         photoId = photo.id
         let id = photo.id
-        let isEdited = tab.isEdited
-        ticket = store.renditions.request(photo, priority: .visible, maxPixelSize: PhotoStore.minimumThumbnailLongEdgePxCG) { [weak self, weak store] image in
+        // Show the card with its edits (crop, tone, blur, placed images) like the canvas does.
+        ticket = store.renditions.requestEdited(photo, priority: .visible, maxPixelSize: PhotoStore.minimumThumbnailLongEdgePxCG) { [weak self] image in
             guard let self, self.photoId == id, let image else { return }
             self.imageView.image = image
-            // Show the card with its edits (crop, tone, blur) like the canvas does.
-            guard isEdited, let store, let cgImage = image.cgImage, let graph = try? store.editGraph(photoId: id) else { return }
-            DispatchQueue.global(qos: .userInitiated).async {
-                let output = EditPreviewRenderer.render(source: CIImage(cgImage: cgImage), graph: graph, assets: nil)
-                let rendered = RenderContext.shared.ciContext.createCGImage(output.image, from: CGRect(origin: .zero, size: output.size))
-                DispatchQueue.main.async {
-                    guard self.photoId == id, let rendered else { return }
-                    self.imageView.image = UIImage(cgImage: rendered)
-                }
-            }
         }
     }
 }

@@ -131,28 +131,10 @@ extension PhotoStore {
         return graph
     }
 
-    // MARK: Quick export (Milestone 8 adds the full Export screen)
+    // MARK: Export presets (exports run through `ExportCoordinator`)
 
     func effectiveExportPresets() -> [ExportPresetDto] {
         (try? requireController().effectiveExportPresets()) ?? []
-    }
-
-    /// Renders `photoId` through `photo-core`'s authoritative export engine into a fresh
-    /// temporary folder (for the share sheet). Heavy work runs on `ffiQueue`.
-    func exportForSharing(photoId: String, presetId: String) async throws -> URL {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Export", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let outcome = try await run {
-            try $0.exportPhoto(photoId: photoId, presetId: presetId, destinationDir: directory.path, collisionPolicy: .uniquify)
-        }
-        switch outcome {
-        case .written(let file):
-            return URL(fileURLWithPath: file.outputPath)
-        case .skipped(let existingPath):
-            return URL(fileURLWithPath: existingPath)
-        }
     }
 
     /// Always delivered on a later main-queue turn, so the caller (e.g. a tool that just applied

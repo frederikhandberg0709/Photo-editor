@@ -90,6 +90,10 @@ final class EditWorkspaceViewController: UIViewController {
     private let selectionDone = Glass.makeButton(title: nil, systemImage: "checkmark", prominent: true)
     /// Interactive glass: the bar gives the native Liquid Glass response under the finger.
     let toolDock = Glass.makeSurface(cornerRadius: 28, interactive: true)
+    private var toolScrubber: ToolBarScrubber?
+    /// The glass stand-in while the compact tool bar morphs into the filmstrip (or back).
+    private var morphSurface: UIVisualEffectView?
+    private var morphGeneration = 0
     let blurButton = EditChrome.toolButton("Blur", symbol: "drop.halffull")
     private let adjustButton = EditChrome.toolButton("Adjust", symbol: "slider.horizontal.3")
     private let cropButton = EditChrome.toolButton("Crop", symbol: "crop")
@@ -1912,6 +1916,7 @@ extension EditWorkspaceViewController {
             ])
         }
         fill(toolDock, with: [adjustButton, cropButton, blurButton, layersButton, photosButton], inset: 4)
+        toolScrubber = ToolBarScrubber(host: toolDock.contentView, buttons: [adjustButton, cropButton, blurButton, layersButton, photosButton])
         fill(shapeBar, with: shapeButtons + [detectButton])
         styleButton.setContentHuggingPriority(.required, for: .horizontal)
         styleButton.showsMenuAsPrimaryAction = true
@@ -1944,8 +1949,19 @@ extension EditWorkspaceViewController {
     private func updateDock(animated: Bool = true) {
         let focused = isSelectingBlur || wantsDetection
         filmstripExpandButton.isHidden = focused || isCompact
-        setBottomBar(toolDock, visible: showsToolDock && !isChromeHidden, animated: animated)
-        setBottomBar(filmstrip, visible: !focused && !isFilmstripCollapsed && !isChromeHidden, animated: animated)
+        let dockVisible = showsToolDock && !isChromeHidden
+        let stripVisible = !focused && !isFilmstripCollapsed && !isChromeHidden
+        // iPhone: Photos ↔ tools is one glass element changing shape, not two bars swapping.
+        let swaps = dockVisible != stripVisible
+            && toolDock.isUserInteractionEnabled != dockVisible
+            && filmstrip.isUserInteractionEnabled != stripVisible
+        if isCompact, animated, swaps, view.window != nil, !UIAccessibility.isReduceMotionEnabled {
+            morphBottomBar(from: dockVisible ? filmstrip : toolDock, to: dockVisible ? toolDock : filmstrip)
+        } else {
+            finishMorph()
+            setBottomBar(toolDock, visible: dockVisible, animated: animated)
+            setBottomBar(filmstrip, visible: stripVisible, animated: animated)
+        }
         let active = isInspectorVisible && !isCompact ? toolPanel.page : nil
         for (button, page) in [(adjustButton, EditPanelPage.light), (cropButton, .crop), (layersButton, .layers)] {
             button.configuration?.baseForegroundColor = page == active ? AppTheme.accentPrimary : AppTheme.textPrimary
@@ -1953,6 +1969,86 @@ extension EditWorkspaceViewController {
         }
         selectionLayers.accessibilityValue = isInspectorVisible ? "Open" : "Closed"
         selectionLayers.configuration?.baseForegroundColor = isInspectorVisible ? AppTheme.accentPrimary : AppTheme.textPrimary
+    }
+
+    private func glassContent(of bar: UIView) -> UIView {
+        bar === toolDock ? toolDock.contentView : filmstrip.glassContent
+    }
+
+    private func glassRadius(of bar: UIView) -> CGFloat {
+        bar === toolDock ? 28 : EditFilmstripView.cornerRadius
+    }
+
+    /// A glass stand-in takes the source bar's place, stretches into the target bar's frame
+    /// and corner radius while the source's contents fade, then hands over to the real target,
+    /// whose contents fade in. Both bars are the same glass, so the swap at the end is invisible.
+    private func morphBottomBar(from source: UIView, to target: UIView) {
+        finishMorph()
+        morphGeneration += 1
+        let generation = morphGeneration
+        view.layoutIfNeeded()
+        func restingFrame(_ bar: UIView) -> CGRect {
+            CGRect(x: bar.center.x - bar.bounds.width / 2, y: bar.center.y - bar.bounds.height / 2,
+                   width: bar.bounds.width, height: bar.bounds.height)
+        }
+        let sourceContent = glassContent(of: source)
+        let targetContent = glassContent(of: target)
+
+        let standIn = Glass.makeSurface(cornerRadius: glassRadius(of: source))
+        standIn.isUserInteractionEnabled = false
+        standIn.frame = restingFrame(source)
+        let snapshot = sourceContent.snapshotView(afterScreenUpdates: false)
+        if let snapshot {
+            snapshot.frame = standIn.contentView.bounds
+            snapshot.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
+            standIn.contentView.addSubview(snapshot)
+        }
+        view.insertSubview(standIn, aboveSubview: source)
+        morphSurface = standIn
+
+        source.isUserInteractionEnabled = false
+        source.accessibilityElementsHidden = true
+        source.alpha = 0
+        target.isUserInteractionEnabled = true
+        target.accessibilityElementsHidden = false
+        target.transform = .identity
+        target.isHidden = false
+        target.alpha = 0
+        targetContent.alpha = 0
+        let targetFrame = restingFrame(target)
+
+        UIView.animate(withDuration: 0.12, delay: 0, options: [.allowUserInteraction]) {
+            snapshot?.alpha = 0
+            snapshot?.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
+        }
+        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.84, initialSpringVelocity: 0,
+                       options: [.allowUserInteraction, .beginFromCurrentState]) {
+            standIn.frame = targetFrame
+            standIn.layer.cornerRadius = self.glassRadius(of: target)
+        } completion: { _ in
+            guard generation == self.morphGeneration else { return }
+            target.alpha = 1
+            standIn.removeFromSuperview()
+            self.morphSurface = nil
+            source.isHidden = true
+            UIView.animate(withDuration: 0.18, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
+                targetContent.alpha = 1
+            }
+        }
+    }
+
+    /// Ends a morph in progress and settles both bars on their final state.
+    private func finishMorph() {
+        guard let morphSurface else { return }
+        morphGeneration += 1
+        morphSurface.removeFromSuperview()
+        self.morphSurface = nil
+        for bar in [toolDock, filmstrip] as [UIView] {
+            glassContent(of: bar).alpha = 1
+            bar.transform = .identity
+            bar.alpha = bar.isUserInteractionEnabled ? 1 : 0
+            bar.isHidden = !bar.isUserInteractionEnabled
+        }
     }
 
     /// Disable outgoing controls immediately, but let the glass finish its exit.

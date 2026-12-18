@@ -116,3 +116,111 @@ enum EditChrome {
         return view
     }
 }
+
+/// Slide a finger along a glass tool bar, like the system tab bar: a lifted highlight follows
+/// the finger between tools (with a selection tick on each new tool), and lifting the finger
+/// runs the tool under it. A plain tap is left to the buttons themselves.
+final class ToolBarScrubber: NSObject, UIGestureRecognizerDelegate {
+    private weak var host: UIView?
+    private let buttons: [UIButton]
+    private let lens = UIView()
+    private let feedback = UISelectionFeedbackGenerator()
+    private var current: UIButton?
+    /// How far above the bar the finger may drift before lifting cancels.
+    private let cancelDistance: CGFloat = 64
+
+    /// `host` holds the buttons (the bar's `contentView`); the highlight sits beneath them.
+    init(host: UIView, buttons: [UIButton]) {
+        self.host = host
+        self.buttons = buttons
+        super.init()
+        lens.isUserInteractionEnabled = false
+        lens.backgroundColor = AppTheme.borderHover
+        lens.layer.cornerCurve = .continuous
+        lens.alpha = 0
+        host.insertSubview(lens, at: 0)
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = self
+        host.addGestureRecognizer(pan)
+    }
+
+    private var visibleButtons: [UIButton] {
+        buttons.filter { !$0.isHidden && $0.isEnabled && $0.window != nil }
+    }
+
+    private func frame(of button: UIButton) -> CGRect {
+        guard let host else { return .zero }
+        return button.convert(button.bounds, to: host)
+    }
+
+    private func button(nearestTo x: CGFloat) -> UIButton? {
+        visibleButtons.min { abs(frame(of: $0).midX - x) < abs(frame(of: $1).midX - x) }
+    }
+
+    @objc private func handlePan(_ pan: UIPanGestureRecognizer) {
+        guard let host else { return }
+        let point = pan.location(in: host)
+        switch pan.state {
+        case .began:
+            guard let start = button(nearestTo: point.x) else { return }
+            feedback.prepare()
+            current = start
+            let rect = frame(of: start)
+            lens.bounds = CGRect(origin: .zero, size: rect.size)
+            lens.center = CGPoint(x: rect.midX, y: rect.midY)
+            lens.layer.cornerRadius = rect.height / 2
+            animate { self.lens.alpha = 1; self.lens.transform = CGAffineTransform(scaleX: 1.08, y: 1.08) }
+            follow(point)
+        case .changed:
+            follow(point)
+        case .ended:
+            let lifted = point.y < -cancelDistance || point.y > host.bounds.height + cancelDistance
+            finish(select: lifted ? nil : current)
+        default:
+            finish(select: nil)
+        }
+    }
+
+    /// The highlight tracks the finger (clamped to the bar) and ticks as it reaches a new tool.
+    private func follow(_ point: CGPoint) {
+        guard let host, let first = visibleButtons.first, let last = visibleButtons.last else { return }
+        let half = lens.bounds.width / 2
+        let x = min(max(point.x, frame(of: first).minX + half), frame(of: last).maxX - half)
+        lens.center.x = x
+        lens.center.y = host.bounds.midY
+        if let nearest = button(nearestTo: x), nearest !== current {
+            current = nearest
+            feedback.selectionChanged()
+            feedback.prepare()
+        }
+    }
+
+    private func finish(select button: UIButton?) {
+        current = nil
+        let target = button.map(frame(of:))
+        animate {
+            if let target { self.lens.center = CGPoint(x: target.midX, y: target.midY) }
+            self.lens.transform = .identity
+        } completion: {
+            UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+                self.lens.alpha = 0
+            }
+        }
+        // Buttons whose primary action is a menu present it from here as well.
+        button?.performPrimaryAction()
+    }
+
+    private func animate(_ changes: @escaping () -> Void, completion: (() -> Void)? = nil) {
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        UIView.animate(withDuration: reduceMotion ? 0.1 : 0.32, delay: 0,
+                       usingSpringWithDamping: reduceMotion ? 1 : 0.72, initialSpringVelocity: 0,
+                       options: [.beginFromCurrentState, .allowUserInteraction], animations: changes) { _ in
+            completion?()
+        }
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        visibleButtons.count > 1
+    }
+}

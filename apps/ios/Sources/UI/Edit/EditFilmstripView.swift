@@ -9,6 +9,9 @@ final class EditFilmstripView: UIView {
 
     private weak var pipeline: RenditionPipeline?
     private let surface = Glass.makeSurface(cornerRadius: AppTheme.Radius.card)
+    /// What sits on the glass (faded while the tool bar morphs into the filmstrip).
+    var glassContent: UIView { surface.contentView }
+    static let cornerRadius = AppTheme.Radius.card
     private let collapseButton = EditChrome.iconButton(systemImage: "chevron.down", accessibilityLabel: "Hide Filmstrip")
     private let filterButton = UIButton(type: .system)
     private let layout = UICollectionViewFlowLayout()

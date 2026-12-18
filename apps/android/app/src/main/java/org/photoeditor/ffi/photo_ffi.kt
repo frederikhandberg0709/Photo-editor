@@ -708,6 +708,40 @@ internal open class UniffiForeignFutureResultVoid(
 internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
     fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultVoid.UniffiByValue,)
 }
+internal interface UniffiCallbackInterfacePlatformObjectDetectorMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfacePlatformObjectDetectorMethod1 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfacePlatformObjectDetectorMethod2 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`input`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "detectorId", "detectorVersion", "detectObjects")
+internal open class UniffiVTableCallbackInterfacePlatformObjectDetector(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `detectorId`: UniffiCallbackInterfacePlatformObjectDetectorMethod0? = null,
+    @JvmField internal var `detectorVersion`: UniffiCallbackInterfacePlatformObjectDetectorMethod1? = null,
+    @JvmField internal var `detectObjects`: UniffiCallbackInterfacePlatformObjectDetectorMethod2? = null,
+) : Structure() {
+    class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `detectorId`: UniffiCallbackInterfacePlatformObjectDetectorMethod0? = null,
+        `detectorVersion`: UniffiCallbackInterfacePlatformObjectDetectorMethod1? = null,
+        `detectObjects`: UniffiCallbackInterfacePlatformObjectDetectorMethod2? = null,
+    ): UniffiVTableCallbackInterfacePlatformObjectDetector(`uniffiFree`,`uniffiClone`,`detectorId`,`detectorVersion`,`detectObjects`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfacePlatformObjectDetector) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `detectorId` = other.`detectorId`
+        `detectorVersion` = other.`detectorVersion`
+        `detectObjects` = other.`detectObjects`
+    }
+
+}
 
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
@@ -765,6 +799,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_cache_stats(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_cached_detector_signatures(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_cancel_all_decodes(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_cancel_all_exports(
@@ -778,6 +814,12 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_photo_ffi_checksum_method_photocontroller_cancel_gesture(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_catalog_counts(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_clear_all_detection_caches(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_clear_detection_selection(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_clear_detections(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_clear_disk_cache(
     ): Int
@@ -793,6 +835,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_compute_safe_crop_bounds(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_create_blur_layers_from_selection(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_create_blur_layers_from_selection_with_options(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_create_export_preset(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_create_project(
@@ -806,6 +852,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_photo_ffi_checksum_method_photocontroller_delete_layer(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_delete_project(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_detections_for_photo(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_drain_decode_events(
     ): Int
@@ -839,6 +887,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_get_photo(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_has_cached_detections(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_history_state(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_import_photos(
@@ -869,7 +919,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_photo_metadata(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_prepare_detection_proxy(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_project_export_preset_overrides(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_projected_detections(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_realign_detection_blur_layers(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_redo(
     ): Int
@@ -903,9 +959,19 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_rotate_photo_quarter_turn(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_run_object_detector(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_select_all_by_kind(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_select_all_detections(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_selected_detection_ids(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_set_cache_config(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_set_crop_aspect_ratio_lock(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_set_detection_selection(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_set_flagged(
     ): Int
@@ -918,6 +984,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_photo_ffi_checksum_method_photocontroller_set_tab_dirty(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_start_export(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_submit_detections(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_toggle_detection_selection(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_toggle_flag(
     ): Int
@@ -955,6 +1025,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_constructor_photocontroller_new(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_platformobjectdetector_detector_id(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_platformobjectdetector_detector_version(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_platformobjectdetector_detect_objects(
+    ): Int
     external fun ffi_photo_ffi_uniffi_contract_version(
     ): Int
 
@@ -972,6 +1048,7 @@ internal object UniffiLib {
     init {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "photo_ffi"))
         uniffiEnsureInitialized()
+        uniffiCallbackInterfacePlatformObjectDetector.register(this)
         
     }
 
@@ -1004,6 +1081,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_cache_stats(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_cached_detector_signatures(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_cancel_all_decodes(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_photo_ffi_fn_method_photocontroller_cancel_all_exports(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1018,6 +1097,12 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_catalog_counts(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_clear_all_detection_caches(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_photo_ffi_fn_method_photocontroller_clear_detection_selection(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_photo_ffi_fn_method_photocontroller_clear_detections(`ptr`: Long,`photoId`: RustBuffer.ByValue,`detectorId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_photo_ffi_fn_method_photocontroller_clear_disk_cache(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_photo_ffi_fn_method_photocontroller_clear_memory_cache(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1031,6 +1116,10 @@ internal object UniffiLib {
     external fun uniffi_photo_ffi_fn_method_photocontroller_commit_gesture(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_photo_ffi_fn_method_photocontroller_compute_safe_crop_bounds(`ptr`: Long,`photoId`: RustBuffer.ByValue,`geometry`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_create_blur_layers_from_selection(`ptr`: Long,`photoId`: RustBuffer.ByValue,`borderRadius`: Float,`intensity`: Float,`padding`: Float,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_create_blur_layers_from_selection_with_options(`ptr`: Long,`photoId`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_create_export_preset(`ptr`: Long,`draft`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1046,6 +1135,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_delete_project(`ptr`: Long,`projectId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_photo_ffi_fn_method_photocontroller_detections_for_photo(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_drain_decode_events(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_drain_export_events(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1078,6 +1169,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_get_photo(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_has_cached_detections(`ptr`: Long,`photoId`: RustBuffer.ByValue,`detectorId`: RustBuffer.ByValue,`detectorVersion`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_photo_ffi_fn_method_photocontroller_history_state(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_import_photos(`ptr`: Long,`paths`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1108,7 +1201,13 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_photo_metadata(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_prepare_detection_proxy(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_project_export_preset_overrides(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_projected_detections(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_realign_detection_blur_layers(`ptr`: Long,`photoId`: RustBuffer.ByValue,`padding`: Float,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_redo(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1142,9 +1241,19 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_rotate_photo_quarter_turn(`ptr`: Long,`photoId`: RustBuffer.ByValue,`clockwise`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_run_object_detector(`ptr`: Long,`photoId`: RustBuffer.ByValue,`detector`: Long,`forceRerun`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_select_all_by_kind(`ptr`: Long,`photoId`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_select_all_detections(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_selected_detection_ids(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_set_cache_config(`ptr`: Long,`config`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_photo_ffi_fn_method_photocontroller_set_crop_aspect_ratio_lock(`ptr`: Long,`photoId`: RustBuffer.ByValue,`lock`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_set_detection_selection(`ptr`: Long,`photoId`: RustBuffer.ByValue,`detectionIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_set_flagged(`ptr`: Long,`photoIds`: RustBuffer.ByValue,`isFlagged`: Byte,uniffi_out_err: Pointer, 
     ): Int
@@ -1158,6 +1267,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_start_export(`ptr`: Long,`photoIds`: RustBuffer.ByValue,`presetId`: RustBuffer.ByValue,`destinationDir`: RustBuffer.ByValue,`collisionPolicy`: RustBuffer.ByValue,`maxParallel`: Int,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_photo_ffi_fn_method_photocontroller_submit_detections(`ptr`: Long,`photoId`: RustBuffer.ByValue,`detectorId`: RustBuffer.ByValue,`detectorVersion`: RustBuffer.ByValue,`detections`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_toggle_detection_selection(`ptr`: Long,`photoId`: RustBuffer.ByValue,`detectionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_photo_ffi_fn_method_photocontroller_toggle_flag(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_photo_ffi_fn_method_photocontroller_toggle_flags(`ptr`: Long,`photoIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1192,6 +1305,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_workspace_summary(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_init_callback_vtable_platformobjectdetector(`vtable`: UniffiVTableCallbackInterfacePlatformObjectDetector,
+    ): Unit
     external fun uniffi_photo_ffi_fn_func_compare_image_buffers(`width`: Int,`height`: Int,`pixelFormat`: RustBuffer.ByValue,`pixelsA`: RustBuffer.ByValue,`pixelsB`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_func_compute_safe_crop_transform(`sourceWidth`: Int,`sourceHeight`: Int,`geometry`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1369,6 +1484,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_cache_stats() and 0xFFFF) != 17718) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_cached_detector_signatures() and 0xFFFF) != 60574) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_cancel_all_decodes() and 0xFFFF) != 33798) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1388,6 +1506,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_catalog_counts() and 0xFFFF) != 56850) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_clear_all_detection_caches() and 0xFFFF) != 6353) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_clear_detection_selection() and 0xFFFF) != 8386) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_clear_detections() and 0xFFFF) != 33116) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_clear_disk_cache() and 0xFFFF) != 49604) {
@@ -1411,6 +1538,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_compute_safe_crop_bounds() and 0xFFFF) != 60206) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_create_blur_layers_from_selection() and 0xFFFF) != 21603) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_create_blur_layers_from_selection_with_options() and 0xFFFF) != 14123) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_create_export_preset() and 0xFFFF) != 58002) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1430,6 +1563,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_delete_project() and 0xFFFF) != 52181) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_detections_for_photo() and 0xFFFF) != 59705) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_drain_decode_events() and 0xFFFF) != 55445) {
@@ -1480,6 +1616,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_get_photo() and 0xFFFF) != 12269) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_has_cached_detections() and 0xFFFF) != 37234) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_history_state() and 0xFFFF) != 257) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1525,7 +1664,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_photo_metadata() and 0xFFFF) != 55054) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_prepare_detection_proxy() and 0xFFFF) != 18286) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_project_export_preset_overrides() and 0xFFFF) != 42152) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_projected_detections() and 0xFFFF) != 38546) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_realign_detection_blur_layers() and 0xFFFF) != 11804) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_redo() and 0xFFFF) != 62413) {
@@ -1576,10 +1724,25 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_rotate_photo_quarter_turn() and 0xFFFF) != 51494) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_run_object_detector() and 0xFFFF) != 30722) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_select_all_by_kind() and 0xFFFF) != 34205) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_select_all_detections() and 0xFFFF) != 44532) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_selected_detection_ids() and 0xFFFF) != 10125) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_cache_config() and 0xFFFF) != 55626) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_crop_aspect_ratio_lock() and 0xFFFF) != 55551) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_detection_selection() and 0xFFFF) != 9718) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_flagged() and 0xFFFF) != 62224) {
@@ -1598,6 +1761,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_start_export() and 0xFFFF) != 54513) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_submit_detections() and 0xFFFF) != 45516) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_toggle_detection_selection() and 0xFFFF) != 35287) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_toggle_flag() and 0xFFFF) != 37233) {
@@ -1652,6 +1821,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_constructor_photocontroller_new() and 0xFFFF) != 44586) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_platformobjectdetector_detector_id() and 0xFFFF) != 57910) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_platformobjectdetector_detector_version() and 0xFFFF) != 53641) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_platformobjectdetector_detect_objects() and 0xFFFF) != 1004) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1745,7 +1923,38 @@ object UniffiWithHandle
  *
  * @suppress
  * */
-object NoHandle
+object NoHandle// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+internal const val IDX_CALLBACK_FREE = 0
+// Callback return codes
+internal const val UNIFFI_CALLBACK_SUCCESS = 0
+internal const val UNIFFI_CALLBACK_ERROR = 1
+internal const val UNIFFI_CALLBACK_UNEXPECTED_ERROR = 2
+
+/**
+ * @suppress
+ */
+public abstract class FfiConverterCallbackInterface<CallbackInterface: Any>: FfiConverter<CallbackInterface, Long> {
+    internal val handleMap = UniffiHandleMap<CallbackInterface>()
+
+    internal fun drop(handle: Long) {
+        handleMap.remove(handle)
+    }
+
+    override fun lift(value: Long): CallbackInterface {
+        return handleMap.get(value)
+    }
+
+    override fun read(buf: ByteBuffer) = lift(buf.getLong())
+
+    override fun lower(value: CallbackInterface) = handleMap.insert(value)
+
+    override fun allocationSize(value: CallbackInterface) = 8UL
+
+    override fun write(value: CallbackInterface, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
 /**
  * The cleaner interface for Object finalization code to run.
  * This is the entry point to any implementation that we're using.
@@ -2178,6 +2387,8 @@ public interface PhotoControllerInterface {
     
     fun `cacheStats`(): CacheStatsDto
     
+    fun `cachedDetectorSignatures`(`photoId`: kotlin.String): List<DetectorSignatureDto>
+    
     fun `cancelAllDecodes`(): kotlin.UInt
     
     fun `cancelAllExports`(): kotlin.UInt
@@ -2191,6 +2402,12 @@ public interface PhotoControllerInterface {
     fun `cancelGesture`(`photoId`: kotlin.String): PhotoEditGraphDto
     
     fun `catalogCounts`(): CatalogCountsDto
+    
+    fun `clearAllDetectionCaches`()
+    
+    fun `clearDetectionSelection`(`photoId`: kotlin.String)
+    
+    fun `clearDetections`(`photoId`: kotlin.String, `detectorId`: kotlin.String?): kotlin.Boolean
     
     fun `clearDiskCache`()
     
@@ -2208,6 +2425,10 @@ public interface PhotoControllerInterface {
      * Computes safe-bounds crop & straighten geometry for a catalog photo.
      */
     fun `computeSafeCropBounds`(`photoId`: kotlin.String, `geometry`: CropAndStraightenDto): SafeCropTransformDto
+    
+    fun `createBlurLayersFromSelection`(`photoId`: kotlin.String, `borderRadius`: kotlin.Float, `intensity`: kotlin.Float, `padding`: kotlin.Float): BatchBlurResultDto
+    
+    fun `createBlurLayersFromSelectionWithOptions`(`photoId`: kotlin.String, `options`: BatchBlurOptionsDto): BatchBlurResultDto
     
     /**
      * Creates a custom preset (`id` / `is_builtin` of the draft are ignored).
@@ -2228,6 +2449,8 @@ public interface PhotoControllerInterface {
     fun `deleteLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String): PhotoEditGraphDto
     
     fun `deleteProject`(`projectId`: kotlin.String)
+    
+    fun `detectionsForPhoto`(`photoId`: kotlin.String): List<DetectedObjectDto>
     
     fun `drainDecodeEvents`(): List<DecodeEventDto>
     
@@ -2276,6 +2499,8 @@ public interface PhotoControllerInterface {
     
     fun `getPhoto`(`photoId`: kotlin.String): PhotoItemDto?
     
+    fun `hasCachedDetections`(`photoId`: kotlin.String, `detectorId`: kotlin.String, `detectorVersion`: kotlin.String): kotlin.Boolean
+    
     fun `historyState`(`photoId`: kotlin.String): HistoryStateDto
     
     fun `importPhotos`(`paths`: List<kotlin.String>, `mode`: ImportModeDto): ImportReportDto
@@ -2323,7 +2548,17 @@ public interface PhotoControllerInterface {
     
     fun `photoMetadata`(`photoId`: kotlin.String): IptcMetadataDto
     
+    /**
+     * Loads or generates the oriented proxy image for native on-device detection without holding
+     * the controller mutex during decoding.
+     */
+    fun `prepareDetectionProxy`(`photoId`: kotlin.String): DetectionProxyInputDto
+    
     fun `projectExportPresetOverrides`(): List<ExportPresetDto>
+    
+    fun `projectedDetections`(`photoId`: kotlin.String): List<ProjectedDetectionDto>
+    
+    fun `realignDetectionBlurLayers`(`photoId`: kotlin.String, `padding`: kotlin.Float): List<LayerDto>
     
     fun `redo`(`photoId`: kotlin.String): PhotoEditGraphDto?
     
@@ -2365,9 +2600,23 @@ public interface PhotoControllerInterface {
     
     fun `rotatePhotoQuarterTurn`(`photoId`: kotlin.String, `clockwise`: kotlin.Boolean): PhotoEditGraphDto
     
+    /**
+     * Runs a platform detector callback against `photo_id` with content-hash + version caching.
+     * Proxy decoding and native inference run completely outside the controller mutex.
+     */
+    fun `runObjectDetector`(`photoId`: kotlin.String, `detector`: PlatformObjectDetector, `forceRerun`: kotlin.Boolean): DetectionRunReportDto
+    
+    fun `selectAllByKind`(`photoId`: kotlin.String, `kind`: DetectedObjectKindDto): List<kotlin.String>
+    
+    fun `selectAllDetections`(`photoId`: kotlin.String): List<kotlin.String>
+    
+    fun `selectedDetectionIds`(`photoId`: kotlin.String): List<kotlin.String>
+    
     fun `setCacheConfig`(`config`: CacheConfigDto)
     
     fun `setCropAspectRatioLock`(`photoId`: kotlin.String, `lock`: AspectRatioLockDto?): PhotoEditGraphDto
+    
+    fun `setDetectionSelection`(`photoId`: kotlin.String, `detectionIds`: List<kotlin.String>): List<kotlin.String>
     
     fun `setFlagged`(`photoIds`: List<kotlin.String>, `isFlagged`: kotlin.Boolean): kotlin.UInt
     
@@ -2384,6 +2633,14 @@ public interface PhotoControllerInterface {
      * `max_parallel = 0` picks an automatic, memory-friendly concurrency.
      */
     fun `startExport`(`photoIds`: List<kotlin.String>, `presetId`: kotlin.String, `destinationDir`: kotlin.String, `collisionPolicy`: ExportCollisionPolicyDto, `maxParallel`: kotlin.UInt): kotlin.ULong
+    
+    /**
+     * Ingests detected bounding boxes produced by a native platform detector on the oriented
+     * proxy image and returns all projected detections aligned to the current crop/straighten.
+     */
+    fun `submitDetections`(`photoId`: kotlin.String, `detectorId`: kotlin.String, `detectorVersion`: kotlin.String, `detections`: List<DetectedObjectInputDto>): List<ProjectedDetectionDto>
+    
+    fun `toggleDetectionSelection`(`photoId`: kotlin.String, `detectionId`: kotlin.String): kotlin.Boolean
     
     fun `toggleFlag`(`photoId`: kotlin.String): kotlin.Boolean
     
@@ -2715,6 +2972,21 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    @Throws(PhotoFfiException::class)override fun `cachedDetectorSignatures`(`photoId`: kotlin.String): List<DetectorSignatureDto> {
+            return FfiConverterSequenceTypeDetectorSignatureDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_cached_detector_signatures(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `cancelAllDecodes`(): kotlin.UInt {
             return FfiConverterUInt.lift(
     callWithHandle {
@@ -2817,6 +3089,49 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    @Throws(PhotoFfiException::class)override fun `clearAllDetectionCaches`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_clear_all_detection_caches(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `clearDetectionSelection`(`photoId`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_clear_detection_selection(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `clearDetections`(`photoId`: kotlin.String, `detectorId`: kotlin.String?): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_clear_detections(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterOptionalString.lower(`detectorId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `clearDiskCache`()
         = 
     callWithHandle {
@@ -2911,6 +3226,40 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         
         FfiConverterString.lower(`photoId`),
         FfiConverterTypeCropAndStraightenDto.lower(`geometry`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `createBlurLayersFromSelection`(`photoId`: kotlin.String, `borderRadius`: kotlin.Float, `intensity`: kotlin.Float, `padding`: kotlin.Float): BatchBlurResultDto {
+            return FfiConverterTypeBatchBlurResultDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_create_blur_layers_from_selection(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterFloat.lower(`borderRadius`),
+        FfiConverterFloat.lower(`intensity`),
+        FfiConverterFloat.lower(`padding`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `createBlurLayersFromSelectionWithOptions`(`photoId`: kotlin.String, `options`: BatchBlurOptionsDto): BatchBlurResultDto {
+            return FfiConverterTypeBatchBlurResultDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_create_blur_layers_from_selection_with_options(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterTypeBatchBlurOptionsDto.lower(`options`),_status)
 }
     }
     )
@@ -3027,6 +3376,21 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
 }
     }
     
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `detectionsForPhoto`(`photoId`: kotlin.String): List<DetectedObjectDto> {
+            return FfiConverterSequenceTypeDetectedObjectDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_detections_for_photo(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -3295,6 +3659,23 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    @Throws(PhotoFfiException::class)override fun `hasCachedDetections`(`photoId`: kotlin.String, `detectorId`: kotlin.String, `detectorVersion`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_has_cached_detections(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterString.lower(`detectorId`),
+        FfiConverterString.lower(`detectorVersion`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `historyState`(`photoId`: kotlin.String): HistoryStateDto {
             return FfiConverterTypeHistoryStateDto.lift(
     callWithHandle {
@@ -3542,6 +3923,25 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    /**
+     * Loads or generates the oriented proxy image for native on-device detection without holding
+     * the controller mutex during decoding.
+     */
+    @Throws(PhotoFfiException::class)override fun `prepareDetectionProxy`(`photoId`: kotlin.String): DetectionProxyInputDto {
+            return FfiConverterTypeDetectionProxyInputDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_prepare_detection_proxy(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `projectExportPresetOverrides`(): List<ExportPresetDto> {
             return FfiConverterSequenceTypeExportPresetDto.lift(
     callWithHandle {
@@ -3549,6 +3949,37 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_project_export_preset_overrides(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `projectedDetections`(`photoId`: kotlin.String): List<ProjectedDetectionDto> {
+            return FfiConverterSequenceTypeProjectedDetectionDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_projected_detections(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `realignDetectionBlurLayers`(`photoId`: kotlin.String, `padding`: kotlin.Float): List<LayerDto> {
+            return FfiConverterSequenceTypeLayerDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_realign_detection_blur_layers(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterFloat.lower(`padding`),_status)
 }
     }
     )
@@ -3819,6 +4250,73 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    /**
+     * Runs a platform detector callback against `photo_id` with content-hash + version caching.
+     * Proxy decoding and native inference run completely outside the controller mutex.
+     */
+    @Throws(PhotoFfiException::class)override fun `runObjectDetector`(`photoId`: kotlin.String, `detector`: PlatformObjectDetector, `forceRerun`: kotlin.Boolean): DetectionRunReportDto {
+            return FfiConverterTypeDetectionRunReportDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_run_object_detector(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterTypePlatformObjectDetector.lower(`detector`),
+        FfiConverterBoolean.lower(`forceRerun`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `selectAllByKind`(`photoId`: kotlin.String, `kind`: DetectedObjectKindDto): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_select_all_by_kind(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterTypeDetectedObjectKindDto.lower(`kind`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `selectAllDetections`(`photoId`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_select_all_detections(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `selectedDetectionIds`(`photoId`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_selected_detection_ids(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `setCacheConfig`(`config`: CacheConfigDto)
         = 
     callWithHandle {
@@ -3842,6 +4340,22 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         
         FfiConverterString.lower(`photoId`),
         FfiConverterOptionalTypeAspectRatioLockDto.lower(`lock`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `setDetectionSelection`(`photoId`: kotlin.String, `detectionIds`: List<kotlin.String>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_set_detection_selection(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterSequenceString.lower(`detectionIds`),_status)
 }
     }
     )
@@ -3943,6 +4457,44 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         FfiConverterString.lower(`destinationDir`),
         FfiConverterTypeExportCollisionPolicyDto.lower(`collisionPolicy`),
         FfiConverterUInt.lower(`maxParallel`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Ingests detected bounding boxes produced by a native platform detector on the oriented
+     * proxy image and returns all projected detections aligned to the current crop/straighten.
+     */
+    @Throws(PhotoFfiException::class)override fun `submitDetections`(`photoId`: kotlin.String, `detectorId`: kotlin.String, `detectorVersion`: kotlin.String, `detections`: List<DetectedObjectInputDto>): List<ProjectedDetectionDto> {
+            return FfiConverterSequenceTypeProjectedDetectionDto.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_submit_detections(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterString.lower(`detectorId`),
+        FfiConverterString.lower(`detectorVersion`),
+        FfiConverterSequenceTypeDetectedObjectInputDto.lower(`detections`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(PhotoFfiException::class)override fun `toggleDetectionSelection`(`photoId`: kotlin.String, `detectionId`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_toggle_detection_selection(
+        it,
+        
+        FfiConverterString.lower(`photoId`),
+        FfiConverterString.lower(`detectionId`),_status)
 }
     }
     )
@@ -4257,6 +4809,112 @@ public object FfiConverterTypePhotoController: FfiConverter<PhotoController, Lon
 
     override fun write(value: PhotoController, buf: ByteBuffer) {
         buf.putLong(lower(value))
+    }
+}
+
+
+
+data class BatchBlurOptionsDto (
+    var `borderRadius`: kotlin.Float
+    , 
+    var `intensity`: kotlin.Float
+    , 
+    var `padding`: kotlin.Float
+    , 
+    var `linkToDetection`: kotlin.Boolean
+    , 
+    var `updateExistingLinked`: kotlin.Boolean
+    , 
+    var `clearSelectionAfter`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBatchBlurOptionsDto: FfiConverterRustBuffer<BatchBlurOptionsDto> {
+    override fun read(buf: ByteBuffer): BatchBlurOptionsDto {
+        return BatchBlurOptionsDto(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BatchBlurOptionsDto) = (
+            FfiConverterFloat.allocationSize(value.`borderRadius`) +
+            FfiConverterFloat.allocationSize(value.`intensity`) +
+            FfiConverterFloat.allocationSize(value.`padding`) +
+            FfiConverterBoolean.allocationSize(value.`linkToDetection`) +
+            FfiConverterBoolean.allocationSize(value.`updateExistingLinked`) +
+            FfiConverterBoolean.allocationSize(value.`clearSelectionAfter`)
+    )
+
+    override fun write(value: BatchBlurOptionsDto, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`borderRadius`, buf)
+            FfiConverterFloat.write(value.`intensity`, buf)
+            FfiConverterFloat.write(value.`padding`, buf)
+            FfiConverterBoolean.write(value.`linkToDetection`, buf)
+            FfiConverterBoolean.write(value.`updateExistingLinked`, buf)
+            FfiConverterBoolean.write(value.`clearSelectionAfter`, buf)
+    }
+}
+
+
+
+data class BatchBlurResultDto (
+    var `createdLayers`: List<LayerDto>
+    , 
+    var `updatedLayers`: List<LayerDto>
+    , 
+    var `skippedDuplicateDetectionIds`: List<kotlin.String>
+    , 
+    var `skippedOutsideCropDetectionIds`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBatchBlurResultDto: FfiConverterRustBuffer<BatchBlurResultDto> {
+    override fun read(buf: ByteBuffer): BatchBlurResultDto {
+        return BatchBlurResultDto(
+            FfiConverterSequenceTypeLayerDto.read(buf),
+            FfiConverterSequenceTypeLayerDto.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BatchBlurResultDto) = (
+            FfiConverterSequenceTypeLayerDto.allocationSize(value.`createdLayers`) +
+            FfiConverterSequenceTypeLayerDto.allocationSize(value.`updatedLayers`) +
+            FfiConverterSequenceString.allocationSize(value.`skippedDuplicateDetectionIds`) +
+            FfiConverterSequenceString.allocationSize(value.`skippedOutsideCropDetectionIds`)
+    )
+
+    override fun write(value: BatchBlurResultDto, buf: ByteBuffer) {
+            FfiConverterSequenceTypeLayerDto.write(value.`createdLayers`, buf)
+            FfiConverterSequenceTypeLayerDto.write(value.`updatedLayers`, buf)
+            FfiConverterSequenceString.write(value.`skippedDuplicateDetectionIds`, buf)
+            FfiConverterSequenceString.write(value.`skippedOutsideCropDetectionIds`, buf)
     }
 }
 
@@ -5008,6 +5666,266 @@ public object FfiConverterTypeDecodedImageDto: FfiConverterRustBuffer<DecodedIma
             FfiConverterUByte.write(value.`exifOrientation`, buf)
             FfiConverterOptionalByteArray.write(value.`iccProfile`, buf)
             FfiConverterBoolean.write(value.`usedEmbeddedPreview`, buf)
+    }
+}
+
+
+
+data class DetectedObjectDto (
+    var `id`: kotlin.String
+    , 
+    var `kind`: DetectedObjectKindDto
+    , 
+    var `boundingBox`: NormalizedRectDto
+    , 
+    var `confidence`: kotlin.Float
+    , 
+    var `detectorId`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDetectedObjectDto: FfiConverterRustBuffer<DetectedObjectDto> {
+    override fun read(buf: ByteBuffer): DetectedObjectDto {
+        return DetectedObjectDto(
+            FfiConverterString.read(buf),
+            FfiConverterTypeDetectedObjectKindDto.read(buf),
+            FfiConverterTypeNormalizedRectDto.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DetectedObjectDto) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterTypeDetectedObjectKindDto.allocationSize(value.`kind`) +
+            FfiConverterTypeNormalizedRectDto.allocationSize(value.`boundingBox`) +
+            FfiConverterFloat.allocationSize(value.`confidence`) +
+            FfiConverterString.allocationSize(value.`detectorId`)
+    )
+
+    override fun write(value: DetectedObjectDto, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterTypeDetectedObjectKindDto.write(value.`kind`, buf)
+            FfiConverterTypeNormalizedRectDto.write(value.`boundingBox`, buf)
+            FfiConverterFloat.write(value.`confidence`, buf)
+            FfiConverterString.write(value.`detectorId`, buf)
+    }
+}
+
+
+
+data class DetectedObjectInputDto (
+    var `id`: kotlin.String?
+    , 
+    var `kind`: DetectedObjectKindDto
+    , 
+    var `boundingBox`: NormalizedRectDto
+    , 
+    var `confidence`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDetectedObjectInputDto: FfiConverterRustBuffer<DetectedObjectInputDto> {
+    override fun read(buf: ByteBuffer): DetectedObjectInputDto {
+        return DetectedObjectInputDto(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterTypeDetectedObjectKindDto.read(buf),
+            FfiConverterTypeNormalizedRectDto.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DetectedObjectInputDto) = (
+            FfiConverterOptionalString.allocationSize(value.`id`) +
+            FfiConverterTypeDetectedObjectKindDto.allocationSize(value.`kind`) +
+            FfiConverterTypeNormalizedRectDto.allocationSize(value.`boundingBox`) +
+            FfiConverterFloat.allocationSize(value.`confidence`)
+    )
+
+    override fun write(value: DetectedObjectInputDto, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`id`, buf)
+            FfiConverterTypeDetectedObjectKindDto.write(value.`kind`, buf)
+            FfiConverterTypeNormalizedRectDto.write(value.`boundingBox`, buf)
+            FfiConverterFloat.write(value.`confidence`, buf)
+    }
+}
+
+
+
+data class DetectionProxyInputDto (
+    var `photoId`: kotlin.String
+    , 
+    var `contentHash`: kotlin.String
+    , 
+    var `width`: kotlin.UInt
+    , 
+    var `height`: kotlin.UInt
+    , 
+    var `pixelFormat`: PixelFormatDto
+    , 
+    var `pixels`: kotlin.ByteArray
+    , 
+    var `diskPath`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDetectionProxyInputDto: FfiConverterRustBuffer<DetectionProxyInputDto> {
+    override fun read(buf: ByteBuffer): DetectionProxyInputDto {
+        return DetectionProxyInputDto(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterTypePixelFormatDto.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DetectionProxyInputDto) = (
+            FfiConverterString.allocationSize(value.`photoId`) +
+            FfiConverterString.allocationSize(value.`contentHash`) +
+            FfiConverterUInt.allocationSize(value.`width`) +
+            FfiConverterUInt.allocationSize(value.`height`) +
+            FfiConverterTypePixelFormatDto.allocationSize(value.`pixelFormat`) +
+            FfiConverterByteArray.allocationSize(value.`pixels`) +
+            FfiConverterOptionalString.allocationSize(value.`diskPath`)
+    )
+
+    override fun write(value: DetectionProxyInputDto, buf: ByteBuffer) {
+            FfiConverterString.write(value.`photoId`, buf)
+            FfiConverterString.write(value.`contentHash`, buf)
+            FfiConverterUInt.write(value.`width`, buf)
+            FfiConverterUInt.write(value.`height`, buf)
+            FfiConverterTypePixelFormatDto.write(value.`pixelFormat`, buf)
+            FfiConverterByteArray.write(value.`pixels`, buf)
+            FfiConverterOptionalString.write(value.`diskPath`, buf)
+    }
+}
+
+
+
+data class DetectionRunReportDto (
+    var `photoId`: kotlin.String
+    , 
+    var `detectorId`: kotlin.String
+    , 
+    var `detectorVersion`: kotlin.String
+    , 
+    var `cacheHit`: kotlin.Boolean
+    , 
+    var `detectorObjects`: List<DetectedObjectDto>
+    , 
+    var `projectedDetections`: List<ProjectedDetectionDto>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDetectionRunReportDto: FfiConverterRustBuffer<DetectionRunReportDto> {
+    override fun read(buf: ByteBuffer): DetectionRunReportDto {
+        return DetectionRunReportDto(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeDetectedObjectDto.read(buf),
+            FfiConverterSequenceTypeProjectedDetectionDto.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DetectionRunReportDto) = (
+            FfiConverterString.allocationSize(value.`photoId`) +
+            FfiConverterString.allocationSize(value.`detectorId`) +
+            FfiConverterString.allocationSize(value.`detectorVersion`) +
+            FfiConverterBoolean.allocationSize(value.`cacheHit`) +
+            FfiConverterSequenceTypeDetectedObjectDto.allocationSize(value.`detectorObjects`) +
+            FfiConverterSequenceTypeProjectedDetectionDto.allocationSize(value.`projectedDetections`)
+    )
+
+    override fun write(value: DetectionRunReportDto, buf: ByteBuffer) {
+            FfiConverterString.write(value.`photoId`, buf)
+            FfiConverterString.write(value.`detectorId`, buf)
+            FfiConverterString.write(value.`detectorVersion`, buf)
+            FfiConverterBoolean.write(value.`cacheHit`, buf)
+            FfiConverterSequenceTypeDetectedObjectDto.write(value.`detectorObjects`, buf)
+            FfiConverterSequenceTypeProjectedDetectionDto.write(value.`projectedDetections`, buf)
+    }
+}
+
+
+
+data class DetectorSignatureDto (
+    var `detectorId`: kotlin.String
+    , 
+    var `detectorVersion`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDetectorSignatureDto: FfiConverterRustBuffer<DetectorSignatureDto> {
+    override fun read(buf: ByteBuffer): DetectorSignatureDto {
+        return DetectorSignatureDto(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DetectorSignatureDto) = (
+            FfiConverterString.allocationSize(value.`detectorId`) +
+            FfiConverterString.allocationSize(value.`detectorVersion`)
+    )
+
+    override fun write(value: DetectorSignatureDto, buf: ByteBuffer) {
+            FfiConverterString.write(value.`detectorId`, buf)
+            FfiConverterString.write(value.`detectorVersion`, buf)
     }
 }
 
@@ -6679,6 +7597,69 @@ public object FfiConverterTypeProjectSummaryDto: FfiConverterRustBuffer<ProjectS
 
 
 
+data class ProjectedDetectionDto (
+    var `detection`: DetectedObjectDto
+    , 
+    var `canvasBounds`: NormalizedRectDto?
+    , 
+    var `orientedBounds`: NormalizedRectDto?
+    , 
+    var `rotationDeg`: kotlin.Float
+    , 
+    var `isVisibleInCrop`: kotlin.Boolean
+    , 
+    var `isSelected`: kotlin.Boolean
+    , 
+    var `linkedBlurLayerId`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeProjectedDetectionDto: FfiConverterRustBuffer<ProjectedDetectionDto> {
+    override fun read(buf: ByteBuffer): ProjectedDetectionDto {
+        return ProjectedDetectionDto(
+            FfiConverterTypeDetectedObjectDto.read(buf),
+            FfiConverterOptionalTypeNormalizedRectDto.read(buf),
+            FfiConverterOptionalTypeNormalizedRectDto.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ProjectedDetectionDto) = (
+            FfiConverterTypeDetectedObjectDto.allocationSize(value.`detection`) +
+            FfiConverterOptionalTypeNormalizedRectDto.allocationSize(value.`canvasBounds`) +
+            FfiConverterOptionalTypeNormalizedRectDto.allocationSize(value.`orientedBounds`) +
+            FfiConverterFloat.allocationSize(value.`rotationDeg`) +
+            FfiConverterBoolean.allocationSize(value.`isVisibleInCrop`) +
+            FfiConverterBoolean.allocationSize(value.`isSelected`) +
+            FfiConverterOptionalString.allocationSize(value.`linkedBlurLayerId`)
+    )
+
+    override fun write(value: ProjectedDetectionDto, buf: ByteBuffer) {
+            FfiConverterTypeDetectedObjectDto.write(value.`detection`, buf)
+            FfiConverterOptionalTypeNormalizedRectDto.write(value.`canvasBounds`, buf)
+            FfiConverterOptionalTypeNormalizedRectDto.write(value.`orientedBounds`, buf)
+            FfiConverterFloat.write(value.`rotationDeg`, buf)
+            FfiConverterBoolean.write(value.`isVisibleInCrop`, buf)
+            FfiConverterBoolean.write(value.`isSelected`, buf)
+            FfiConverterOptionalString.write(value.`linkedBlurLayerId`, buf)
+    }
+}
+
+
+
 data class RenderOptionsDto (
     var `pixelFormat`: PixelFormatDto
     , 
@@ -7373,6 +8354,93 @@ public object FfiConverterTypeDecodePriorityDto: FfiConverterRustBuffer<DecodePr
 
     override fun write(value: DecodePriorityDto, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+sealed class DetectedObjectKindDto {
+    
+    object Face : DetectedObjectKindDto()
+    
+    
+    object LicensePlate : DetectedObjectKindDto()
+    
+    
+    data class Custom(
+        val `label`: kotlin.String) : DetectedObjectKindDto()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDetectedObjectKindDto : FfiConverterRustBuffer<DetectedObjectKindDto>{
+    override fun read(buf: ByteBuffer): DetectedObjectKindDto {
+        return when(buf.getInt()) {
+            1 -> DetectedObjectKindDto.Face
+            2 -> DetectedObjectKindDto.LicensePlate
+            3 -> DetectedObjectKindDto.Custom(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: DetectedObjectKindDto): ULong = when(value) {
+        is DetectedObjectKindDto.Face -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is DetectedObjectKindDto.LicensePlate -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is DetectedObjectKindDto.Custom -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`label`)
+            )
+        }
+    }
+
+    override fun write(value: DetectedObjectKindDto, buf: ByteBuffer) {
+        when(value) {
+            is DetectedObjectKindDto.Face -> {
+                buf.putInt(1)
+                Unit
+            }
+            is DetectedObjectKindDto.LicensePlate -> {
+                buf.putInt(2)
+                Unit
+            }
+            is DetectedObjectKindDto.Custom -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`label`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -8822,6 +9890,103 @@ public object FfiConverterTypeSourceStagingModeDto: FfiConverterRustBuffer<Sourc
 
 
 
+
+/**
+ * Platform-implemented callback interface for on-device hardware-accelerated object detection
+ * (e.g. Apple Neural Engine via Vision / Core ML, Android NNAPI, Desktop ONNX/DirectML).
+ */
+public interface PlatformObjectDetector {
+    
+    fun `detectorId`(): kotlin.String
+    
+    fun `detectorVersion`(): kotlin.String
+    
+    fun `detectObjects`(`input`: DetectionProxyInputDto): List<DetectedObjectInputDto>
+    
+    companion object
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfacePlatformObjectDetector {
+    internal object `detectorId`: UniffiCallbackInterfacePlatformObjectDetectorMethod0 {
+        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypePlatformObjectDetector.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`detectorId`(
+                )
+            }
+            val writeReturn = { value: kotlin.String -> uniffiOutReturn.setValue(FfiConverterString.lower(value)) }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `detectorVersion`: UniffiCallbackInterfacePlatformObjectDetectorMethod1 {
+        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypePlatformObjectDetector.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`detectorVersion`(
+                )
+            }
+            val writeReturn = { value: kotlin.String -> uniffiOutReturn.setValue(FfiConverterString.lower(value)) }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+    internal object `detectObjects`: UniffiCallbackInterfacePlatformObjectDetectorMethod2 {
+        override fun callback(`uniffiHandle`: Long,`input`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypePlatformObjectDetector.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`detectObjects`(
+                    FfiConverterTypeDetectionProxyInputDto.lift(`input`),
+                )
+            }
+            val writeReturn = { value: List<DetectedObjectInputDto> -> uniffiOutReturn.setValue(FfiConverterSequenceTypeDetectedObjectInputDto.lower(value)) }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: PhotoFfiException -> FfiConverterTypePhotoFfiError.lower(e) }
+            )
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypePlatformObjectDetector.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypePlatformObjectDetector.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfacePlatformObjectDetector.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `detectorId`,
+        `detectorVersion`,
+        `detectObjects`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_photo_ffi_fn_init_callback_vtable_platformobjectdetector(vtable)
+    }
+}
+
+/**
+ * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
+ *
+ * @suppress
+ */
+public object FfiConverterTypePlatformObjectDetector: FfiConverterCallbackInterface<PlatformObjectDetector>()
+
+
+
+
 /**
  * @suppress
  */
@@ -9209,6 +10374,38 @@ public object FfiConverterOptionalTypeIptcMetadataDto: FfiConverterRustBuffer<Ip
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeNormalizedRectDto: FfiConverterRustBuffer<NormalizedRectDto?> {
+    override fun read(buf: ByteBuffer): NormalizedRectDto? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeNormalizedRectDto.read(buf)
+    }
+
+    override fun allocationSize(value: NormalizedRectDto?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeNormalizedRectDto.allocationSize(value)
+        }
+    }
+
+    override fun write(value: NormalizedRectDto?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeNormalizedRectDto.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypePhotoEditGraphDto: FfiConverterRustBuffer<PhotoEditGraphDto?> {
     override fun read(buf: ByteBuffer): PhotoEditGraphDto? {
         if (buf.get().toInt() == 0) {
@@ -9485,6 +10682,90 @@ public object FfiConverterSequenceTypeDecodeEventDto: FfiConverterRustBuffer<Lis
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeDetectedObjectDto: FfiConverterRustBuffer<List<DetectedObjectDto>> {
+    override fun read(buf: ByteBuffer): List<DetectedObjectDto> {
+        val len = buf.getInt()
+        return List<DetectedObjectDto>(len) {
+            FfiConverterTypeDetectedObjectDto.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DetectedObjectDto>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDetectedObjectDto.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DetectedObjectDto>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDetectedObjectDto.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeDetectedObjectInputDto: FfiConverterRustBuffer<List<DetectedObjectInputDto>> {
+    override fun read(buf: ByteBuffer): List<DetectedObjectInputDto> {
+        val len = buf.getInt()
+        return List<DetectedObjectInputDto>(len) {
+            FfiConverterTypeDetectedObjectInputDto.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DetectedObjectInputDto>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDetectedObjectInputDto.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DetectedObjectInputDto>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDetectedObjectInputDto.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeDetectorSignatureDto: FfiConverterRustBuffer<List<DetectorSignatureDto>> {
+    override fun read(buf: ByteBuffer): List<DetectorSignatureDto> {
+        val len = buf.getInt()
+        return List<DetectorSignatureDto>(len) {
+            FfiConverterTypeDetectorSignatureDto.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DetectorSignatureDto>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDetectorSignatureDto.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DetectorSignatureDto>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDetectorSignatureDto.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeExportEventDto: FfiConverterRustBuffer<List<ExportEventDto>> {
     override fun read(buf: ByteBuffer): List<ExportEventDto> {
         val len = buf.getInt()
@@ -9699,6 +10980,34 @@ public object FfiConverterSequenceTypeProjectSummaryDto: FfiConverterRustBuffer<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeProjectSummaryDto.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeProjectedDetectionDto: FfiConverterRustBuffer<List<ProjectedDetectionDto>> {
+    override fun read(buf: ByteBuffer): List<ProjectedDetectionDto> {
+        val len = buf.getInt()
+        return List<ProjectedDetectionDto>(len) {
+            FfiConverterTypeProjectedDetectionDto.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ProjectedDetectionDto>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeProjectedDetectionDto.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ProjectedDetectionDto>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeProjectedDetectionDto.write(it, buf)
         }
     }
 }

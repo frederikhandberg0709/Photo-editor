@@ -1,6 +1,7 @@
 pub mod cache;
 pub mod controller;
 pub mod decoder;
+pub mod detection;
 pub mod edit;
 pub mod error;
 pub mod export;
@@ -18,12 +19,20 @@ pub use cache::{
     DEFAULT_THUMBNAIL_LONG_EDGE_PX,
 };
 pub use controller::{
-    default_newsroom_presets, merge_export_presets, render_source_photo_file, render_source_photo_file_cancellable,
-    AppController, ControllerRevisions,
+    default_newsroom_presets, merge_export_presets, render_source_photo_file,
+    render_source_photo_file_cancellable, AppController, ControllerRevisions,
+    DetectionProxyResolution,
 };
 pub use decoder::{
     DecodeMode, DecodeOptions, DecodedImage, DecodedLinearImage, DefaultImageDecoder, ImageDecoder,
     PixelFormat,
+};
+pub use detection::{
+    pad_source_rect, project_detection_rect, project_source_detection_to_canvas,
+    sanitize_detection_rect, BatchBlurOptions, BatchBlurResult, DetectedObjectInput,
+    DetectionCache, DetectionProxyInput, DetectionRunReport, DetectorCacheEntry,
+    DetectorSignature, ObjectDetectorProvider, ProjectedDetection, DETECTION_PADDING_MAX,
+    DETECTION_PADDING_MIN, MIN_DETECTION_BOX_SIZE,
 };
 pub use edit::{
     BeforeAfterSnapshot, GestureUpdate, HistoryState, PhotoEditGraph, PhotoHistory, ResizeAnchor,

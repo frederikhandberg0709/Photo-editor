@@ -9,6 +9,7 @@ use crate::decoder::{
     DecodeOptions, DecodedImage, DecodedLinearImage, DefaultImageDecoder, ImageDecoder,
     PixelFormat,
 };
+use crate::detection::DetectionCache;
 use crate::edit::{
     BeforeAfterSnapshot, GestureUpdate, HistoryState, PhotoEditGraph, PhotoHistory, ResizeAnchor,
 };
@@ -32,8 +33,10 @@ use crate::worker::{
 use crate::export::ExportEngine;
 use crate::{core_version, PROJECT_SCHEMA_VERSION};
 
+mod detection;
 mod metadata_export;
 mod package;
+pub use detection::DetectionProxyResolution;
 pub use metadata_export::merge_export_presets;
 
 /// Monotonic revision counters so frontends refresh only changed slices.
@@ -51,12 +54,14 @@ pub struct ControllerRevisions {
 pub struct AppController {
     store: ProjectStore,
     cache: Arc<ImageCache>,
+    detection_cache: Arc<DetectionCache>,
     worker: Arc<DecodeWorker>,
     revisions: ControllerRevisions,
     project_index: Vec<ProjectIndexEntry>,
     project_summaries: Vec<ProjectSummary>,
     active_project: Option<ProjectManifest>,
     edit_histories: HashMap<String, PhotoHistory>,
+    detection_selections: HashMap<String, HashSet<String>>,
     export_presets: Vec<ExportPreset>,
     export_engine: Arc<ExportEngine>,
     last_timestamp_millis: i64,
@@ -71,7 +76,9 @@ impl AppController {
         } else {
             Some(store.data_dir().join("cache"))
         };
+        let detection_cache_dir = cache_dir.as_ref().map(|d| d.join("detections"));
         let cache = Arc::new(ImageCache::new(cache_dir, CacheConfig::default())?);
+        let detection_cache = Arc::new(DetectionCache::new(detection_cache_dir)?);
         let worker = Arc::new(DecodeWorker::new(Arc::clone(&cache)));
 
         let project_index = store.load_index()?;
@@ -89,12 +96,14 @@ impl AppController {
         Ok(Self {
             store,
             cache,
+            detection_cache,
             worker,
             revisions: ControllerRevisions::default(),
             project_index,
             project_summaries,
             active_project: None,
             edit_histories: HashMap::new(),
+            detection_selections: HashMap::new(),
             export_presets,
             export_engine: Arc::new(ExportEngine::new()),
             last_timestamp_millis,
@@ -178,6 +187,7 @@ impl AppController {
         self.worker.cancel_all();
         self.active_project = Some(manifest);
         self.edit_histories.clear();
+        self.detection_selections.clear();
 
         self.revisions.projects += 1;
         self.revisions.catalog += 1;
@@ -334,6 +344,7 @@ impl AppController {
         self.worker.cancel_all();
         self.active_project = Some(manifest);
         self.edit_histories.clear();
+        self.detection_selections.clear();
 
         self.revisions.catalog += 1;
         self.revisions.tabs += 1;
@@ -347,6 +358,7 @@ impl AppController {
         if self.active_project.take().is_some() {
             self.worker.cancel_all();
             self.edit_histories.clear();
+            self.detection_selections.clear();
             self.revisions.catalog += 1;
             self.revisions.tabs += 1;
             self.revisions.active_photo += 1;
@@ -425,6 +437,7 @@ impl AppController {
         {
             self.active_project = None;
             self.edit_histories.clear();
+            self.detection_selections.clear();
             self.revisions.catalog += 1;
             self.revisions.tabs += 1;
             self.revisions.active_photo += 1;
@@ -766,6 +779,7 @@ impl AppController {
         self.upsert_index_entry(summary_and_millis.0, summary_and_millis.1)?;
         for id in photo_ids {
             self.edit_histories.remove(id);
+            self.detection_selections.remove(id);
         }
         self.revisions.catalog += 1;
         self.revisions.projects += 1;
@@ -932,6 +946,7 @@ impl AppController {
         self.upsert_index_entry(summary_and_millis.0, summary_and_millis.1)?;
         for id in photo_ids {
             self.edit_histories.remove(id);
+            self.detection_selections.remove(id);
         }
         self.revisions.catalog += 1;
         self.revisions.projects += 1;

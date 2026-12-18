@@ -341,20 +341,50 @@ fn check_len(field: &str, value: &str, max: usize) -> Result<(), crate::error::C
 }
 
 /// Classification of an AI-detected sensitive object.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DetectedObjectKind {
     Face,
     LicensePlate,
-    Other(String),
+    Custom(String),
 }
 
-/// A single object detected by an on-device detector (e.g. Apple Neural Engine).
+impl DetectedObjectKind {
+    /// Normalizes a custom label (trimming whitespace) and returns a human-readable display label.
+    pub fn sanitized(self) -> Self {
+        match self {
+            Self::Custom(label) => {
+                let trimmed = label.trim();
+                if trimmed.is_empty() {
+                    Self::Custom("Object".to_string())
+                } else {
+                    Self::Custom(trimmed.to_string())
+                }
+            }
+            other => other,
+        }
+    }
+
+    pub fn display_label(&self) -> &str {
+        match self {
+            Self::Face => "Face",
+            Self::LicensePlate => "License Plate",
+            Self::Custom(label) => label.as_str(),
+        }
+    }
+}
+
+/// A single object detected by an on-device detector (e.g. Apple Neural Engine, ONNX/NNAPI)
+/// in normalized coordinates (`0.0..=1.0`, top-left origin) relative to the oriented source photo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DetectedObject {
     pub id: String,
     pub kind: DetectedObjectKind,
-    pub bounds: NormalizedRect,
+    /// Normalized bounding box in `[0.0, 1.0]^2` relative to the oriented source photo.
+    pub bounding_box: NormalizedRect,
+    /// Detector confidence score clamped to `0.0..=1.0`.
     pub confidence: f32,
+    /// Identifier of the detector that produced this box (e.g. `"apple.vision.face"`).
+    pub detector_id: String,
 }
 
 /// Catalog entry representing an imported photo in a project.

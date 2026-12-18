@@ -4,19 +4,22 @@ use std::time::Duration;
 use photo_core::{
     compare_image_buffers as core_compare_image_buffers,
     compute_safe_crop_transform as core_compute_safe_crop_transform, render_source_photo_file,
-    AppController, AspectRatioLock, BeforeAfterSnapshot, BlurRegionLayer, CacheConfig, CacheStats,
-    CachedImageInfo, CatalogCounts, ControllerRevisions, CoreError, CropAndStraighten, DecodeEvent,
-    DecodeJobStatus, DecodeMode, DecodeOptions, DecodePriority, DecodeQueueStats, DecodedImage,
-    DefaultImageDecoder, EditTool, EmbeddedJpegMetadata, ExportCollisionPolicy, ExportEvent,
-    ExportEventKind, ExportItemResult, ExportItemStatus, ExportJobSummary, ExportOutcome,
-    ExportPreset, ExportedFile, CaptureExif, IptcMetadataPatch, GestureUpdate, HistoryState, ImageDecoder,
-    ImageParityMetrics, ImageTier, ImportFailure, ImportMode, ImportReport, IptcMetadata, Layer,
-    LayerKind, LightAndColor, NormalizedRect, PackageExportOptions, PackageExportReport,
-    PackageFormat, PackageImportConflictPolicy, PackageImportOptions, PackageImportReport,
-    PackageInspectionReport, PackageIntegrityIssue, PackageIntegrityPolicy, PackageIssueKind,
-    PhotoAdjustments, PhotoEditGraph, PhotoFilter, PhotoFormat, PhotoItem, PixelFormat,
-    PlacedImageLayer, ProjectSummary, RenderOptions, RenderedImage, ResampleFilter, ResizeAnchor,
-    SafeCropTransform, SourceStagingMode, TabItem, TabViewState, WorkspaceSummary,
+    AppController, AspectRatioLock, BatchBlurOptions, BatchBlurResult, BeforeAfterSnapshot,
+    BlurRegionLayer, CacheConfig, CacheStats, CachedImageInfo, CaptureExif, CatalogCounts,
+    ControllerRevisions, CoreError, CropAndStraighten, DecodeEvent, DecodeJobStatus, DecodeMode,
+    DecodeOptions, DecodePriority, DecodeQueueStats, DecodedImage, DefaultImageDecoder,
+    DetectedObject, DetectedObjectInput, DetectedObjectKind, DetectionProxyInput,
+    DetectionRunReport, DetectorSignature, EditTool, EmbeddedJpegMetadata, ExportCollisionPolicy,
+    ExportEvent, ExportEventKind, ExportItemResult, ExportItemStatus, ExportJobSummary,
+    ExportOutcome, ExportPreset, ExportedFile, GestureUpdate, HistoryState, ImageDecoder,
+    ImageParityMetrics, ImageTier, ImportFailure, ImportMode, ImportReport, IptcMetadata,
+    IptcMetadataPatch, Layer, LayerKind, LightAndColor, NormalizedRect, PackageExportOptions,
+    PackageExportReport, PackageFormat, PackageImportConflictPolicy, PackageImportOptions,
+    PackageImportReport, PackageInspectionReport, PackageIntegrityIssue, PackageIntegrityPolicy,
+    PackageIssueKind, PhotoAdjustments, PhotoEditGraph, PhotoFilter, PhotoFormat, PhotoItem,
+    PixelFormat, PlacedImageLayer, ProjectSummary, ProjectedDetection, RenderOptions,
+    RenderedImage, ResampleFilter, ResizeAnchor, SafeCropTransform, SourceStagingMode, TabItem,
+    TabViewState, WorkspaceSummary,
 };
 
 uniffi::setup_scaffolding!();
@@ -1991,6 +1994,237 @@ pub fn inspect_project_package(
     Ok(photo_core::inspect_project_package(std::path::Path::new(&package_path))?.into())
 }
 
+// -----------------------------------------------------------------------------
+// Milestone 7 DTOs & Callback Interface: AI Detection & Multi-Select Blur
+// -----------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum DetectedObjectKindDto {
+    Face,
+    LicensePlate,
+    Custom { label: String },
+}
+
+impl From<DetectedObjectKind> for DetectedObjectKindDto {
+    fn from(value: DetectedObjectKind) -> Self {
+        match value {
+            DetectedObjectKind::Face => Self::Face,
+            DetectedObjectKind::LicensePlate => Self::LicensePlate,
+            DetectedObjectKind::Custom(label) => Self::Custom { label },
+        }
+    }
+}
+
+impl From<DetectedObjectKindDto> for DetectedObjectKind {
+    fn from(value: DetectedObjectKindDto) -> Self {
+        match value {
+            DetectedObjectKindDto::Face => Self::Face,
+            DetectedObjectKindDto::LicensePlate => Self::LicensePlate,
+            DetectedObjectKindDto::Custom { label } => Self::Custom(label),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DetectorSignatureDto {
+    pub detector_id: String,
+    pub detector_version: String,
+}
+
+impl From<DetectorSignature> for DetectorSignatureDto {
+    fn from(value: DetectorSignature) -> Self {
+        Self {
+            detector_id: value.detector_id,
+            detector_version: value.detector_version,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DetectedObjectDto {
+    pub id: String,
+    pub kind: DetectedObjectKindDto,
+    pub bounding_box: NormalizedRectDto,
+    pub confidence: f32,
+    pub detector_id: String,
+}
+
+impl From<DetectedObject> for DetectedObjectDto {
+    fn from(value: DetectedObject) -> Self {
+        Self {
+            id: value.id,
+            kind: value.kind.into(),
+            bounding_box: value.bounding_box.into(),
+            confidence: value.confidence,
+            detector_id: value.detector_id,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DetectedObjectInputDto {
+    pub id: Option<String>,
+    pub kind: DetectedObjectKindDto,
+    pub bounding_box: NormalizedRectDto,
+    pub confidence: f32,
+}
+
+impl From<DetectedObjectInputDto> for DetectedObjectInput {
+    fn from(value: DetectedObjectInputDto) -> Self {
+        Self {
+            id: value.id,
+            kind: value.kind.into(),
+            bounding_box: value.bounding_box.into(),
+            confidence: value.confidence,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DetectionProxyInputDto {
+    pub photo_id: String,
+    pub content_hash: String,
+    pub width: u32,
+    pub height: u32,
+    pub pixel_format: PixelFormatDto,
+    pub pixels: Vec<u8>,
+    pub disk_path: Option<String>,
+}
+
+impl From<DetectionProxyInput> for DetectionProxyInputDto {
+    fn from(value: DetectionProxyInput) -> Self {
+        Self {
+            photo_id: value.photo_id,
+            content_hash: value.content_hash,
+            width: value.width,
+            height: value.height,
+            pixel_format: value.pixel_format.into(),
+            pixels: value.pixels,
+            disk_path: value.disk_path.map(|p| p.to_string_lossy().into_owned()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ProjectedDetectionDto {
+    pub detection: DetectedObjectDto,
+    pub canvas_bounds: Option<NormalizedRectDto>,
+    pub oriented_bounds: Option<NormalizedRectDto>,
+    pub rotation_deg: f32,
+    pub is_visible_in_crop: bool,
+    pub is_selected: bool,
+    pub linked_blur_layer_id: Option<String>,
+}
+
+impl From<ProjectedDetection> for ProjectedDetectionDto {
+    fn from(value: ProjectedDetection) -> Self {
+        Self {
+            detection: value.detection.into(),
+            canvas_bounds: value.canvas_bounds.map(Into::into),
+            oriented_bounds: value.oriented_bounds.map(Into::into),
+            rotation_deg: value.rotation_deg,
+            is_visible_in_crop: value.is_visible_in_crop,
+            is_selected: value.is_selected,
+            linked_blur_layer_id: value.linked_blur_layer_id,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DetectionRunReportDto {
+    pub photo_id: String,
+    pub detector_id: String,
+    pub detector_version: String,
+    pub cache_hit: bool,
+    pub detector_objects: Vec<DetectedObjectDto>,
+    pub projected_detections: Vec<ProjectedDetectionDto>,
+}
+
+impl From<DetectionRunReport> for DetectionRunReportDto {
+    fn from(value: DetectionRunReport) -> Self {
+        Self {
+            photo_id: value.photo_id,
+            detector_id: value.detector_id,
+            detector_version: value.detector_version,
+            cache_hit: value.cache_hit,
+            detector_objects: value.detector_objects.into_iter().map(Into::into).collect(),
+            projected_detections: value
+                .projected_detections
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct BatchBlurOptionsDto {
+    pub border_radius: f32,
+    pub intensity: f32,
+    pub padding: f32,
+    pub link_to_detection: bool,
+    pub update_existing_linked: bool,
+    pub clear_selection_after: bool,
+}
+
+impl Default for BatchBlurOptionsDto {
+    fn default() -> Self {
+        let d = BatchBlurOptions::default();
+        Self {
+            border_radius: d.border_radius,
+            intensity: d.intensity,
+            padding: d.padding,
+            link_to_detection: d.link_to_detection,
+            update_existing_linked: d.update_existing_linked,
+            clear_selection_after: d.clear_selection_after,
+        }
+    }
+}
+
+impl From<BatchBlurOptionsDto> for BatchBlurOptions {
+    fn from(value: BatchBlurOptionsDto) -> Self {
+        Self {
+            border_radius: value.border_radius,
+            intensity: value.intensity,
+            padding: value.padding,
+            link_to_detection: value.link_to_detection,
+            update_existing_linked: value.update_existing_linked,
+            clear_selection_after: value.clear_selection_after,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct BatchBlurResultDto {
+    pub created_layers: Vec<LayerDto>,
+    pub updated_layers: Vec<LayerDto>,
+    pub skipped_duplicate_detection_ids: Vec<String>,
+    pub skipped_outside_crop_detection_ids: Vec<String>,
+}
+
+impl From<BatchBlurResult> for BatchBlurResultDto {
+    fn from(value: BatchBlurResult) -> Self {
+        Self {
+            created_layers: value.created_layers.into_iter().map(Into::into).collect(),
+            updated_layers: value.updated_layers.into_iter().map(Into::into).collect(),
+            skipped_duplicate_detection_ids: value.skipped_duplicate_detection_ids,
+            skipped_outside_crop_detection_ids: value.skipped_outside_crop_detection_ids,
+        }
+    }
+}
+
+/// Platform-implemented callback interface for on-device hardware-accelerated object detection
+/// (e.g. Apple Neural Engine via Vision / Core ML, Android NNAPI, Desktop ONNX/DirectML).
+#[uniffi::export(callback_interface)]
+pub trait PlatformObjectDetector: Send + Sync {
+    fn detector_id(&self) -> String;
+    fn detector_version(&self) -> String;
+    fn detect_objects(
+        &self,
+        input: DetectionProxyInputDto,
+    ) -> Result<Vec<DetectedObjectInputDto>, PhotoFfiError>;
+}
+
 /// Thread-safe UniFFI facade over `photo_core::AppController`.
 #[derive(uniffi::Object)]
 pub struct PhotoController {
@@ -2980,6 +3214,240 @@ impl PhotoController {
             .import_project_package(&package_path, &options.into())?
             .into())
     }
+
+    // -------------------------------------------------------------------------
+    // Milestone 7: AI Detection Contract & Multi-Select Blur Workflows
+    // -------------------------------------------------------------------------
+
+    pub fn has_cached_detections(
+        &self,
+        photo_id: String,
+        detector_id: String,
+        detector_version: String,
+    ) -> Result<bool, PhotoFfiError> {
+        let guard = self.lock()?;
+        Ok(guard.has_cached_detections(&photo_id, &detector_id, &detector_version)?)
+    }
+
+    pub fn cached_detector_signatures(
+        &self,
+        photo_id: String,
+    ) -> Result<Vec<DetectorSignatureDto>, PhotoFfiError> {
+        let guard = self.lock()?;
+        Ok(guard
+            .cached_detector_signatures(&photo_id)?
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    pub fn detections_for_photo(
+        &self,
+        photo_id: String,
+    ) -> Result<Vec<DetectedObjectDto>, PhotoFfiError> {
+        let guard = self.lock()?;
+        Ok(guard
+            .detections_for_photo(&photo_id)?
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    pub fn projected_detections(
+        &self,
+        photo_id: String,
+    ) -> Result<Vec<ProjectedDetectionDto>, PhotoFfiError> {
+        let guard = self.lock()?;
+        Ok(guard
+            .projected_detections(&photo_id)?
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    /// Loads or generates the oriented proxy image for native on-device detection without holding
+    /// the controller mutex during decoding.
+    pub fn prepare_detection_proxy(
+        &self,
+        photo_id: String,
+    ) -> Result<DetectionProxyInputDto, PhotoFfiError> {
+        let resolution = {
+            let guard = self.lock()?;
+            guard.resolve_detection_proxy_inputs(&photo_id)?
+        };
+        Ok(resolution.load_or_generate_proxy()?.into())
+    }
+
+    /// Ingests detected bounding boxes produced by a native platform detector on the oriented
+    /// proxy image and returns all projected detections aligned to the current crop/straighten.
+    pub fn submit_detections(
+        &self,
+        photo_id: String,
+        detector_id: String,
+        detector_version: String,
+        detections: Vec<DetectedObjectInputDto>,
+    ) -> Result<Vec<ProjectedDetectionDto>, PhotoFfiError> {
+        let core_inputs: Vec<DetectedObjectInput> =
+            detections.into_iter().map(Into::into).collect();
+        let mut guard = self.lock()?;
+        Ok(guard
+            .submit_detections(&photo_id, &detector_id, &detector_version, &core_inputs)?
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    /// Runs a platform detector callback against `photo_id` with content-hash + version caching.
+    /// Proxy decoding and native inference run completely outside the controller mutex.
+    pub fn run_object_detector(
+        &self,
+        photo_id: String,
+        detector: Box<dyn PlatformObjectDetector>,
+        force_rerun: bool,
+    ) -> Result<DetectionRunReportDto, PhotoFfiError> {
+        let sig = DetectorSignature::new(detector.detector_id(), detector.detector_version())?;
+        let resolution = {
+            let guard = self.lock()?;
+            let res = guard.resolve_detection_proxy_inputs(&photo_id)?;
+            if !force_rerun {
+                if let Some(cached) = res.detection_cache.get_for_detector(&res.content_hash, &sig)
+                {
+                    let projected = guard.projected_detections(&photo_id)?;
+                    return Ok(DetectionRunReport {
+                        photo_id,
+                        detector_id: sig.detector_id,
+                        detector_version: sig.detector_version,
+                        cache_hit: true,
+                        detector_objects: cached,
+                        projected_detections: projected,
+                    }
+                    .into());
+                }
+            }
+            res
+        };
+
+        // Run proxy generation and platform ML inference outside the controller mutex.
+        let proxy = resolution.load_or_generate_proxy()?;
+        let raw_dtos = detector.detect_objects(proxy.into())?;
+        let raw_inputs: Vec<DetectedObjectInput> = raw_dtos.into_iter().map(Into::into).collect();
+
+        let mut guard = self.lock()?;
+        let projected = guard.submit_detections(
+            &photo_id,
+            &sig.detector_id,
+            &sig.detector_version,
+            &raw_inputs,
+        )?;
+        let detector_objects = resolution
+            .detection_cache
+            .get_for_detector(&resolution.content_hash, &sig)
+            .unwrap_or_default();
+
+        Ok(DetectionRunReport {
+            photo_id,
+            detector_id: sig.detector_id,
+            detector_version: sig.detector_version,
+            cache_hit: false,
+            detector_objects,
+            projected_detections: projected,
+        }
+        .into())
+    }
+
+    pub fn clear_detections(
+        &self,
+        photo_id: String,
+        detector_id: Option<String>,
+    ) -> Result<bool, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.clear_detections(&photo_id, detector_id.as_deref())?)
+    }
+
+    pub fn clear_all_detection_caches(&self) -> Result<(), PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.clear_all_detection_caches()?)
+    }
+
+    pub fn toggle_detection_selection(
+        &self,
+        photo_id: String,
+        detection_id: String,
+    ) -> Result<bool, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.toggle_detection_selection(&photo_id, &detection_id)?)
+    }
+
+    pub fn set_detection_selection(
+        &self,
+        photo_id: String,
+        detection_ids: Vec<String>,
+    ) -> Result<Vec<String>, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.set_detection_selection(&photo_id, &detection_ids)?)
+    }
+
+    pub fn select_all_detections(&self, photo_id: String) -> Result<Vec<String>, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.select_all_detections(&photo_id)?)
+    }
+
+    pub fn select_all_by_kind(
+        &self,
+        photo_id: String,
+        kind: DetectedObjectKindDto,
+    ) -> Result<Vec<String>, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        let core_kind: DetectedObjectKind = kind.into();
+        Ok(guard.select_all_by_kind(&photo_id, &core_kind)?)
+    }
+
+    pub fn clear_detection_selection(&self, photo_id: String) -> Result<(), PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.clear_detection_selection(&photo_id)?)
+    }
+
+    pub fn selected_detection_ids(&self, photo_id: String) -> Result<Vec<String>, PhotoFfiError> {
+        let guard = self.lock()?;
+        Ok(guard.selected_detection_ids(&photo_id)?)
+    }
+
+    pub fn create_blur_layers_from_selection(
+        &self,
+        photo_id: String,
+        border_radius: f32,
+        intensity: f32,
+        padding: f32,
+    ) -> Result<BatchBlurResultDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .create_blur_layers_from_selection(&photo_id, border_radius, intensity, padding)?
+            .into())
+    }
+
+    pub fn create_blur_layers_from_selection_with_options(
+        &self,
+        photo_id: String,
+        options: BatchBlurOptionsDto,
+    ) -> Result<BatchBlurResultDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .create_blur_layers_from_selection_with_options(&photo_id, options.into())?
+            .into())
+    }
+
+    pub fn realign_detection_blur_layers(
+        &self,
+        photo_id: String,
+        padding: f32,
+    ) -> Result<Vec<LayerDto>, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard
+            .realign_detection_blur_layers(&photo_id, padding)?
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
 }
 
 impl PhotoController {
@@ -3857,6 +4325,195 @@ mod tests {
             ),
             Err(PhotoFfiError::IntegrityError { .. })
         ));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn ffi_milestone7_callback_ingestion_multiselect_batch_blur_and_crop_alignment() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct MockFfiFaceDetector {
+            calls: Arc<AtomicUsize>,
+        }
+        impl PlatformObjectDetector for MockFfiFaceDetector {
+            fn detector_id(&self) -> String {
+                "apple.vision.face".into()
+            }
+            fn detector_version(&self) -> String {
+                "vn-rev3".into()
+            }
+            fn detect_objects(
+                &self,
+                input: DetectionProxyInputDto,
+            ) -> Result<Vec<DetectedObjectInputDto>, PhotoFfiError> {
+                assert!(input.width > 0 && input.height > 0);
+                assert!(!input.pixels.is_empty());
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                Ok(vec![
+                    DetectedObjectInputDto {
+                        id: Some("ffi-face-1".into()),
+                        kind: DetectedObjectKindDto::Face,
+                        bounding_box: NormalizedRectDto {
+                            x: 0.25,
+                            y: 0.25,
+                            width: 0.15,
+                            height: 0.20,
+                        },
+                        confidence: 0.96,
+                    },
+                    DetectedObjectInputDto {
+                        id: Some("ffi-face-2".into()),
+                        kind: DetectedObjectKindDto::Face,
+                        bounding_box: NormalizedRectDto {
+                            x: 0.55,
+                            y: 0.30,
+                            width: 0.14,
+                            height: 0.18,
+                        },
+                        confidence: 0.91,
+                    },
+                ])
+            }
+        }
+
+        let root = std::env::temp_dir().join(format!("photo-ffi-m7-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let (w, h) = (320u32, 240u32);
+        let jpeg = DecodedImage {
+            width: w,
+            height: h,
+            pixel_format: PixelFormat::Rgb8,
+            pixels: vec![140u8; (w * h * 3) as usize],
+            original_width: w,
+            original_height: h,
+            exif_orientation: 1,
+            icc_profile: None,
+            used_embedded_preview: false,
+        }
+        .encode_jpeg(90)
+        .unwrap();
+        let photo_path = root.join("FFI_M7.jpg");
+        std::fs::write(&photo_path, jpeg).unwrap();
+
+        let ctrl = PhotoController::new(root.join("data").to_string_lossy().into_owned()).unwrap();
+        ctrl.create_project("FFI AI Blur".into()).unwrap();
+        let imp = ctrl
+            .import_photos(
+                vec![photo_path.to_string_lossy().into_owned()],
+                ImportModeDto::ReferenceInPlace,
+            )
+            .unwrap();
+        let photo_id = imp.imported[0].id.clone();
+
+        // 1. Run mock Apple Neural Engine callback detector twice -> second call hits cache!
+        let calls = Arc::new(AtomicUsize::new(0));
+        let run1 = ctrl
+            .run_object_detector(
+                photo_id.clone(),
+                Box::new(MockFfiFaceDetector {
+                    calls: Arc::clone(&calls),
+                }),
+                false,
+            )
+            .unwrap();
+        assert!(!run1.cache_hit);
+        assert_eq!(run1.detector_objects.len(), 2);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        let run2 = ctrl
+            .run_object_detector(
+                photo_id.clone(),
+                Box::new(MockFfiFaceDetector {
+                    calls: Arc::clone(&calls),
+                }),
+                false,
+            )
+            .unwrap();
+        assert!(run2.cache_hit);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        // 2. Also submit a license plate detection via direct ingestion API.
+        ctrl.submit_detections(
+            photo_id.clone(),
+            "apple.coreml.plate".into(),
+            "plate-v1".into(),
+            vec![DetectedObjectInputDto {
+                id: Some("ffi-plate-1".into()),
+                kind: DetectedObjectKindDto::LicensePlate,
+                bounding_box: NormalizedRectDto {
+                    x: 0.35,
+                    y: 0.70,
+                    width: 0.22,
+                    height: 0.09,
+                },
+                confidence: 0.94,
+            }],
+        )
+        .unwrap();
+        assert_eq!(ctrl.cached_detector_signatures(photo_id.clone()).unwrap().len(), 2);
+
+        // 3. Apply Crop & Straighten, verify projected detections remain aligned.
+        ctrl.update_crop_and_straighten(
+            photo_id.clone(),
+            CropAndStraightenDto {
+                crop: NormalizedRectDto {
+                    x: 0.10,
+                    y: 0.10,
+                    width: 0.80,
+                    height: 0.80,
+                },
+                straighten_deg: 8.0,
+                quarter_turns: 0,
+                aspect_ratio_lock: None,
+            },
+        )
+        .unwrap();
+        let projected = ctrl.projected_detections(photo_id.clone()).unwrap();
+        assert_eq!(projected.len(), 3);
+        assert!(projected.iter().all(|p| p.is_visible_in_crop));
+        assert!(projected.iter().all(|p| (p.rotation_deg - 8.0).abs() < 1e-5));
+
+        // 4. Multi-select a subset (1 face + 1 plate) and apply blur in ONE undo step!
+        ctrl.select_all_by_kind(photo_id.clone(), DetectedObjectKindDto::Face)
+            .unwrap();
+        assert!(!ctrl
+            .toggle_detection_selection(photo_id.clone(), "ffi-face-2".into())
+            .unwrap());
+        ctrl.select_all_by_kind(photo_id.clone(), DetectedObjectKindDto::LicensePlate)
+            .unwrap();
+        assert_eq!(
+            ctrl.selected_detection_ids(photo_id.clone()).unwrap(),
+            vec!["ffi-face-1", "ffi-plate-1"]
+        );
+
+        let before_undo_count = ctrl.history_state(photo_id.clone()).unwrap().undo_count;
+        let result = ctrl
+            .create_blur_layers_from_selection(photo_id.clone(), 0.75, 0.85, 0.08)
+            .unwrap();
+        assert_eq!(result.created_layers.len(), 2);
+        assert_eq!(
+            ctrl.history_state(photo_id.clone()).unwrap().undo_count,
+            before_undo_count + 1
+        );
+        assert_eq!(ctrl.get_edit_graph(photo_id.clone()).unwrap().layers.len(), 3);
+
+        // Verify blur layer carries aligned rotation_deg and chosen border_radius/intensity.
+        for layer in &result.created_layers {
+            let LayerKindDto::BlurRegion { blur } = &layer.kind else {
+                panic!("expected BlurRegion");
+            };
+            assert!((blur.border_radius - 0.75).abs() < 1e-6);
+            assert!((blur.intensity - 0.85).abs() < 1e-6);
+            assert!((blur.rotation_deg - 8.0).abs() < 1e-5);
+            assert!(blur.source_detection_id.is_some());
+        }
+
+        // Single undo removes both blur layers cleanly.
+        let undone = ctrl.undo(photo_id.clone()).unwrap().expect("undo batch blur");
+        assert_eq!(undone.layers.len(), 1);
+        let redone = ctrl.redo(photo_id).unwrap().expect("redo batch blur");
+        assert_eq!(redone.layers.len(), 3);
 
         let _ = std::fs::remove_dir_all(&root);
     }

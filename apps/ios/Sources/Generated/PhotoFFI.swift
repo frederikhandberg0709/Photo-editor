@@ -482,7 +482,13 @@ fileprivate final class UniffiHandleMap<T>: @unchecked Sendable {
 
 
 // Public interface members begin here.
-
+// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+private let IDX_CALLBACK_FREE: Int32 = 0
+// Callback return codes
+private let UNIFFI_CALLBACK_SUCCESS: Int32 = 0
+private let UNIFFI_CALLBACK_ERROR: Int32 = 1
+private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -701,6 +707,8 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func cacheStats() throws  -> CacheStatsDto
     
+    func cachedDetectorSignatures(photoId: String) throws  -> [DetectorSignatureDto]
+    
     func cancelAllDecodes() throws  -> UInt32
     
     func cancelAllExports() throws  -> UInt32
@@ -714,6 +722,12 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     func cancelGesture(photoId: String) throws  -> PhotoEditGraphDto
     
     func catalogCounts() throws  -> CatalogCountsDto
+    
+    func clearAllDetectionCaches() throws 
+    
+    func clearDetectionSelection(photoId: String) throws 
+    
+    func clearDetections(photoId: String, detectorId: String?) throws  -> Bool
     
     func clearDiskCache() throws 
     
@@ -731,6 +745,10 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
      * Computes safe-bounds crop & straighten geometry for a catalog photo.
      */
     func computeSafeCropBounds(photoId: String, geometry: CropAndStraightenDto) throws  -> SafeCropTransformDto
+    
+    func createBlurLayersFromSelection(photoId: String, borderRadius: Float, intensity: Float, padding: Float) throws  -> BatchBlurResultDto
+    
+    func createBlurLayersFromSelectionWithOptions(photoId: String, options: BatchBlurOptionsDto) throws  -> BatchBlurResultDto
     
     /**
      * Creates a custom preset (`id` / `is_builtin` of the draft are ignored).
@@ -751,6 +769,8 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     func deleteLayer(photoId: String, layerId: String) throws  -> PhotoEditGraphDto
     
     func deleteProject(projectId: String) throws 
+    
+    func detectionsForPhoto(photoId: String) throws  -> [DetectedObjectDto]
     
     func drainDecodeEvents() throws  -> [DecodeEventDto]
     
@@ -799,6 +819,8 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func getPhoto(photoId: String) throws  -> PhotoItemDto?
     
+    func hasCachedDetections(photoId: String, detectorId: String, detectorVersion: String) throws  -> Bool
+    
     func historyState(photoId: String) throws  -> HistoryStateDto
     
     func importPhotos(paths: [String], mode: ImportModeDto) throws  -> ImportReportDto
@@ -846,7 +868,17 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func photoMetadata(photoId: String) throws  -> IptcMetadataDto
     
+    /**
+     * Loads or generates the oriented proxy image for native on-device detection without holding
+     * the controller mutex during decoding.
+     */
+    func prepareDetectionProxy(photoId: String) throws  -> DetectionProxyInputDto
+    
     func projectExportPresetOverrides() throws  -> [ExportPresetDto]
+    
+    func projectedDetections(photoId: String) throws  -> [ProjectedDetectionDto]
+    
+    func realignDetectionBlurLayers(photoId: String, padding: Float) throws  -> [LayerDto]
     
     func redo(photoId: String) throws  -> PhotoEditGraphDto?
     
@@ -888,9 +920,23 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func rotatePhotoQuarterTurn(photoId: String, clockwise: Bool) throws  -> PhotoEditGraphDto
     
+    /**
+     * Runs a platform detector callback against `photo_id` with content-hash + version caching.
+     * Proxy decoding and native inference run completely outside the controller mutex.
+     */
+    func runObjectDetector(photoId: String, detector: PlatformObjectDetector, forceRerun: Bool) throws  -> DetectionRunReportDto
+    
+    func selectAllByKind(photoId: String, kind: DetectedObjectKindDto) throws  -> [String]
+    
+    func selectAllDetections(photoId: String) throws  -> [String]
+    
+    func selectedDetectionIds(photoId: String) throws  -> [String]
+    
     func setCacheConfig(config: CacheConfigDto) throws 
     
     func setCropAspectRatioLock(photoId: String, lock: AspectRatioLockDto?) throws  -> PhotoEditGraphDto
+    
+    func setDetectionSelection(photoId: String, detectionIds: [String]) throws  -> [String]
     
     func setFlagged(photoIds: [String], isFlagged: Bool) throws  -> UInt32
     
@@ -907,6 +953,14 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
      * `max_parallel = 0` picks an automatic, memory-friendly concurrency.
      */
     func startExport(photoIds: [String], presetId: String, destinationDir: String, collisionPolicy: ExportCollisionPolicyDto, maxParallel: UInt32) throws  -> UInt64
+    
+    /**
+     * Ingests detected bounding boxes produced by a native platform detector on the oriented
+     * proxy image and returns all projected detections aligned to the current crop/straighten.
+     */
+    func submitDetections(photoId: String, detectorId: String, detectorVersion: String, detections: [DetectedObjectInputDto]) throws  -> [ProjectedDetectionDto]
+    
+    func toggleDetectionSelection(photoId: String, detectionId: String) throws  -> Bool
     
     func toggleFlag(photoId: String) throws  -> Bool
     
@@ -1127,6 +1181,16 @@ open func cacheStats()throws  -> CacheStatsDto  {
 })
 }
     
+open func cachedDetectorSignatures(photoId: String)throws  -> [DetectorSignatureDto]  {
+    return try  FfiConverterSequenceTypeDetectorSignatureDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_cached_detector_signatures(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
+}
+    
 open func cancelAllDecodes()throws  -> UInt32  {
     return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -1194,6 +1258,34 @@ open func catalogCounts()throws  -> CatalogCountsDto  {
 })
 }
     
+open func clearAllDetectionCaches()throws   {try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_clear_all_detection_caches(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func clearDetectionSelection(photoId: String)throws   {try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_clear_detection_selection(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+}
+}
+    
+open func clearDetections(photoId: String, detectorId: String?)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_clear_detections(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterOptionString.lower(detectorId),uniffiCallStatus
+    )
+})
+}
+    
 open func clearDiskCache()throws   {try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
     uniffi_photo_ffi_fn_method_photocontroller_clear_disk_cache(
@@ -1256,6 +1348,30 @@ open func computeSafeCropBounds(photoId: String, geometry: CropAndStraightenDto)
             self.uniffiCloneHandle(),
         FfiConverterString.lower(photoId),
         FfiConverterTypeCropAndStraightenDto_lower(geometry),uniffiCallStatus
+    )
+})
+}
+    
+open func createBlurLayersFromSelection(photoId: String, borderRadius: Float, intensity: Float, padding: Float)throws  -> BatchBlurResultDto  {
+    return try  FfiConverterTypeBatchBlurResultDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_create_blur_layers_from_selection(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterFloat.lower(borderRadius),
+        FfiConverterFloat.lower(intensity),
+        FfiConverterFloat.lower(padding),uniffiCallStatus
+    )
+})
+}
+    
+open func createBlurLayersFromSelectionWithOptions(photoId: String, options: BatchBlurOptionsDto)throws  -> BatchBlurResultDto  {
+    return try  FfiConverterTypeBatchBlurResultDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_create_blur_layers_from_selection_with_options(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterTypeBatchBlurOptionsDto_lower(options),uniffiCallStatus
     )
 })
 }
@@ -1335,6 +1451,16 @@ open func deleteProject(projectId: String)throws   {try rustCallWithError(FfiCon
         FfiConverterString.lower(projectId),uniffiCallStatus
     )
 }
+}
+    
+open func detectionsForPhoto(photoId: String)throws  -> [DetectedObjectDto]  {
+    return try  FfiConverterSequenceTypeDetectedObjectDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_detections_for_photo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
 }
     
 open func drainDecodeEvents()throws  -> [DecodeEventDto]  {
@@ -1522,6 +1648,18 @@ open func getPhoto(photoId: String)throws  -> PhotoItemDto?  {
 })
 }
     
+open func hasCachedDetections(photoId: String, detectorId: String, detectorVersion: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_has_cached_detections(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterString.lower(detectorId),
+        FfiConverterString.lower(detectorVersion),uniffiCallStatus
+    )
+})
+}
+    
 open func historyState(photoId: String)throws  -> HistoryStateDto  {
     return try  FfiConverterTypeHistoryStateDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -1694,11 +1832,46 @@ open func photoMetadata(photoId: String)throws  -> IptcMetadataDto  {
 })
 }
     
+    /**
+     * Loads or generates the oriented proxy image for native on-device detection without holding
+     * the controller mutex during decoding.
+     */
+open func prepareDetectionProxy(photoId: String)throws  -> DetectionProxyInputDto  {
+    return try  FfiConverterTypeDetectionProxyInputDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_prepare_detection_proxy(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
+}
+    
 open func projectExportPresetOverrides()throws  -> [ExportPresetDto]  {
     return try  FfiConverterSequenceTypeExportPresetDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
     uniffi_photo_ffi_fn_method_photocontroller_project_export_preset_overrides(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func projectedDetections(photoId: String)throws  -> [ProjectedDetectionDto]  {
+    return try  FfiConverterSequenceTypeProjectedDetectionDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_projected_detections(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
+}
+    
+open func realignDetectionBlurLayers(photoId: String, padding: Float)throws  -> [LayerDto]  {
+    return try  FfiConverterSequenceTypeLayerDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_realign_detection_blur_layers(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterFloat.lower(padding),uniffiCallStatus
     )
 })
 }
@@ -1886,6 +2059,53 @@ open func rotatePhotoQuarterTurn(photoId: String, clockwise: Bool)throws  -> Pho
 })
 }
     
+    /**
+     * Runs a platform detector callback against `photo_id` with content-hash + version caching.
+     * Proxy decoding and native inference run completely outside the controller mutex.
+     */
+open func runObjectDetector(photoId: String, detector: PlatformObjectDetector, forceRerun: Bool)throws  -> DetectionRunReportDto  {
+    return try  FfiConverterTypeDetectionRunReportDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_run_object_detector(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterCallbackInterfacePlatformObjectDetector_lower(detector),
+        FfiConverterBool.lower(forceRerun),uniffiCallStatus
+    )
+})
+}
+    
+open func selectAllByKind(photoId: String, kind: DetectedObjectKindDto)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_select_all_by_kind(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterTypeDetectedObjectKindDto_lower(kind),uniffiCallStatus
+    )
+})
+}
+    
+open func selectAllDetections(photoId: String)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_select_all_detections(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
+}
+    
+open func selectedDetectionIds(photoId: String)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_selected_detection_ids(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
+}
+    
 open func setCacheConfig(config: CacheConfigDto)throws   {try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
     uniffi_photo_ffi_fn_method_photocontroller_set_cache_config(
@@ -1902,6 +2122,17 @@ open func setCropAspectRatioLock(photoId: String, lock: AspectRatioLockDto?)thro
             self.uniffiCloneHandle(),
         FfiConverterString.lower(photoId),
         FfiConverterOptionTypeAspectRatioLockDto.lower(lock),uniffiCallStatus
+    )
+})
+}
+    
+open func setDetectionSelection(photoId: String, detectionIds: [String])throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_set_detection_selection(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterSequenceString.lower(detectionIds),uniffiCallStatus
     )
 })
 }
@@ -1973,6 +2204,34 @@ open func startExport(photoIds: [String], presetId: String, destinationDir: Stri
         FfiConverterString.lower(destinationDir),
         FfiConverterTypeExportCollisionPolicyDto_lower(collisionPolicy),
         FfiConverterUInt32.lower(maxParallel),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Ingests detected bounding boxes produced by a native platform detector on the oriented
+     * proxy image and returns all projected detections aligned to the current crop/straighten.
+     */
+open func submitDetections(photoId: String, detectorId: String, detectorVersion: String, detections: [DetectedObjectInputDto])throws  -> [ProjectedDetectionDto]  {
+    return try  FfiConverterSequenceTypeProjectedDetectionDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_submit_detections(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterString.lower(detectorId),
+        FfiConverterString.lower(detectorVersion),
+        FfiConverterSequenceTypeDetectedObjectInputDto.lower(detections),uniffiCallStatus
+    )
+})
+}
+    
+open func toggleDetectionSelection(photoId: String, detectionId: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_toggle_detection_selection(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterString.lower(detectionId),uniffiCallStatus
     )
 })
 }
@@ -2211,6 +2470,138 @@ public func FfiConverterTypePhotoController_lift(_ handle: UInt64) throws -> Pho
 }
 
 
+
+
+public struct BatchBlurOptionsDto: Equatable, Hashable {
+    public var borderRadius: Float
+    public var intensity: Float
+    public var padding: Float
+    public var linkToDetection: Bool
+    public var updateExistingLinked: Bool
+    public var clearSelectionAfter: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(borderRadius: Float, intensity: Float, padding: Float, linkToDetection: Bool, updateExistingLinked: Bool, clearSelectionAfter: Bool) {
+        self.borderRadius = borderRadius
+        self.intensity = intensity
+        self.padding = padding
+        self.linkToDetection = linkToDetection
+        self.updateExistingLinked = updateExistingLinked
+        self.clearSelectionAfter = clearSelectionAfter
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BatchBlurOptionsDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBatchBlurOptionsDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BatchBlurOptionsDto {
+        return
+            try BatchBlurOptionsDto(
+                borderRadius: FfiConverterFloat.read(from: &buf), 
+                intensity: FfiConverterFloat.read(from: &buf), 
+                padding: FfiConverterFloat.read(from: &buf), 
+                linkToDetection: FfiConverterBool.read(from: &buf), 
+                updateExistingLinked: FfiConverterBool.read(from: &buf), 
+                clearSelectionAfter: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BatchBlurOptionsDto, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.borderRadius, into: &buf)
+        FfiConverterFloat.write(value.intensity, into: &buf)
+        FfiConverterFloat.write(value.padding, into: &buf)
+        FfiConverterBool.write(value.linkToDetection, into: &buf)
+        FfiConverterBool.write(value.updateExistingLinked, into: &buf)
+        FfiConverterBool.write(value.clearSelectionAfter, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBatchBlurOptionsDto_lift(_ buf: RustBuffer) throws -> BatchBlurOptionsDto {
+    return try FfiConverterTypeBatchBlurOptionsDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeBatchBlurOptionsDto_lower(_ value: BatchBlurOptionsDto) -> RustBuffer {
+    return FfiConverterTypeBatchBlurOptionsDto.lower(value)
+}
+
+
+public struct BatchBlurResultDto: Equatable, Hashable {
+    public var createdLayers: [LayerDto]
+    public var updatedLayers: [LayerDto]
+    public var skippedDuplicateDetectionIds: [String]
+    public var skippedOutsideCropDetectionIds: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(createdLayers: [LayerDto], updatedLayers: [LayerDto], skippedDuplicateDetectionIds: [String], skippedOutsideCropDetectionIds: [String]) {
+        self.createdLayers = createdLayers
+        self.updatedLayers = updatedLayers
+        self.skippedDuplicateDetectionIds = skippedDuplicateDetectionIds
+        self.skippedOutsideCropDetectionIds = skippedOutsideCropDetectionIds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BatchBlurResultDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBatchBlurResultDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BatchBlurResultDto {
+        return
+            try BatchBlurResultDto(
+                createdLayers: FfiConverterSequenceTypeLayerDto.read(from: &buf), 
+                updatedLayers: FfiConverterSequenceTypeLayerDto.read(from: &buf), 
+                skippedDuplicateDetectionIds: FfiConverterSequenceString.read(from: &buf), 
+                skippedOutsideCropDetectionIds: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BatchBlurResultDto, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeLayerDto.write(value.createdLayers, into: &buf)
+        FfiConverterSequenceTypeLayerDto.write(value.updatedLayers, into: &buf)
+        FfiConverterSequenceString.write(value.skippedDuplicateDetectionIds, into: &buf)
+        FfiConverterSequenceString.write(value.skippedOutsideCropDetectionIds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBatchBlurResultDto_lift(_ buf: RustBuffer) throws -> BatchBlurResultDto {
+    return try FfiConverterTypeBatchBlurResultDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeBatchBlurResultDto_lower(_ value: BatchBlurResultDto) -> RustBuffer {
+    return FfiConverterTypeBatchBlurResultDto.lower(value)
+}
 
 
 public struct BeforeAfterSnapshotDto: Equatable, Hashable {
@@ -3094,6 +3485,332 @@ public func FfiConverterTypeDecodedImageDto_lift(_ buf: RustBuffer) throws -> De
 #endif
 @Sendable public func FfiConverterTypeDecodedImageDto_lower(_ value: DecodedImageDto) -> RustBuffer {
     return FfiConverterTypeDecodedImageDto.lower(value)
+}
+
+
+public struct DetectedObjectDto: Equatable, Hashable {
+    public var id: String
+    public var kind: DetectedObjectKindDto
+    public var boundingBox: NormalizedRectDto
+    public var confidence: Float
+    public var detectorId: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, kind: DetectedObjectKindDto, boundingBox: NormalizedRectDto, confidence: Float, detectorId: String) {
+        self.id = id
+        self.kind = kind
+        self.boundingBox = boundingBox
+        self.confidence = confidence
+        self.detectorId = detectorId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DetectedObjectDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDetectedObjectDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DetectedObjectDto {
+        return
+            try DetectedObjectDto(
+                id: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterTypeDetectedObjectKindDto.read(from: &buf), 
+                boundingBox: FfiConverterTypeNormalizedRectDto.read(from: &buf), 
+                confidence: FfiConverterFloat.read(from: &buf), 
+                detectorId: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DetectedObjectDto, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeDetectedObjectKindDto.write(value.kind, into: &buf)
+        FfiConverterTypeNormalizedRectDto.write(value.boundingBox, into: &buf)
+        FfiConverterFloat.write(value.confidence, into: &buf)
+        FfiConverterString.write(value.detectorId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDetectedObjectDto_lift(_ buf: RustBuffer) throws -> DetectedObjectDto {
+    return try FfiConverterTypeDetectedObjectDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDetectedObjectDto_lower(_ value: DetectedObjectDto) -> RustBuffer {
+    return FfiConverterTypeDetectedObjectDto.lower(value)
+}
+
+
+public struct DetectedObjectInputDto: Equatable, Hashable {
+    public var id: String?
+    public var kind: DetectedObjectKindDto
+    public var boundingBox: NormalizedRectDto
+    public var confidence: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String?, kind: DetectedObjectKindDto, boundingBox: NormalizedRectDto, confidence: Float) {
+        self.id = id
+        self.kind = kind
+        self.boundingBox = boundingBox
+        self.confidence = confidence
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DetectedObjectInputDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDetectedObjectInputDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DetectedObjectInputDto {
+        return
+            try DetectedObjectInputDto(
+                id: FfiConverterOptionString.read(from: &buf), 
+                kind: FfiConverterTypeDetectedObjectKindDto.read(from: &buf), 
+                boundingBox: FfiConverterTypeNormalizedRectDto.read(from: &buf), 
+                confidence: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DetectedObjectInputDto, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.id, into: &buf)
+        FfiConverterTypeDetectedObjectKindDto.write(value.kind, into: &buf)
+        FfiConverterTypeNormalizedRectDto.write(value.boundingBox, into: &buf)
+        FfiConverterFloat.write(value.confidence, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDetectedObjectInputDto_lift(_ buf: RustBuffer) throws -> DetectedObjectInputDto {
+    return try FfiConverterTypeDetectedObjectInputDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDetectedObjectInputDto_lower(_ value: DetectedObjectInputDto) -> RustBuffer {
+    return FfiConverterTypeDetectedObjectInputDto.lower(value)
+}
+
+
+public struct DetectionProxyInputDto: Equatable, Hashable {
+    public var photoId: String
+    public var contentHash: String
+    public var width: UInt32
+    public var height: UInt32
+    public var pixelFormat: PixelFormatDto
+    public var pixels: Data
+    public var diskPath: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(photoId: String, contentHash: String, width: UInt32, height: UInt32, pixelFormat: PixelFormatDto, pixels: Data, diskPath: String?) {
+        self.photoId = photoId
+        self.contentHash = contentHash
+        self.width = width
+        self.height = height
+        self.pixelFormat = pixelFormat
+        self.pixels = pixels
+        self.diskPath = diskPath
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DetectionProxyInputDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDetectionProxyInputDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DetectionProxyInputDto {
+        return
+            try DetectionProxyInputDto(
+                photoId: FfiConverterString.read(from: &buf), 
+                contentHash: FfiConverterString.read(from: &buf), 
+                width: FfiConverterUInt32.read(from: &buf), 
+                height: FfiConverterUInt32.read(from: &buf), 
+                pixelFormat: FfiConverterTypePixelFormatDto.read(from: &buf), 
+                pixels: FfiConverterData.read(from: &buf), 
+                diskPath: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DetectionProxyInputDto, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.photoId, into: &buf)
+        FfiConverterString.write(value.contentHash, into: &buf)
+        FfiConverterUInt32.write(value.width, into: &buf)
+        FfiConverterUInt32.write(value.height, into: &buf)
+        FfiConverterTypePixelFormatDto.write(value.pixelFormat, into: &buf)
+        FfiConverterData.write(value.pixels, into: &buf)
+        FfiConverterOptionString.write(value.diskPath, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDetectionProxyInputDto_lift(_ buf: RustBuffer) throws -> DetectionProxyInputDto {
+    return try FfiConverterTypeDetectionProxyInputDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDetectionProxyInputDto_lower(_ value: DetectionProxyInputDto) -> RustBuffer {
+    return FfiConverterTypeDetectionProxyInputDto.lower(value)
+}
+
+
+public struct DetectionRunReportDto: Equatable, Hashable {
+    public var photoId: String
+    public var detectorId: String
+    public var detectorVersion: String
+    public var cacheHit: Bool
+    public var detectorObjects: [DetectedObjectDto]
+    public var projectedDetections: [ProjectedDetectionDto]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(photoId: String, detectorId: String, detectorVersion: String, cacheHit: Bool, detectorObjects: [DetectedObjectDto], projectedDetections: [ProjectedDetectionDto]) {
+        self.photoId = photoId
+        self.detectorId = detectorId
+        self.detectorVersion = detectorVersion
+        self.cacheHit = cacheHit
+        self.detectorObjects = detectorObjects
+        self.projectedDetections = projectedDetections
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DetectionRunReportDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDetectionRunReportDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DetectionRunReportDto {
+        return
+            try DetectionRunReportDto(
+                photoId: FfiConverterString.read(from: &buf), 
+                detectorId: FfiConverterString.read(from: &buf), 
+                detectorVersion: FfiConverterString.read(from: &buf), 
+                cacheHit: FfiConverterBool.read(from: &buf), 
+                detectorObjects: FfiConverterSequenceTypeDetectedObjectDto.read(from: &buf), 
+                projectedDetections: FfiConverterSequenceTypeProjectedDetectionDto.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DetectionRunReportDto, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.photoId, into: &buf)
+        FfiConverterString.write(value.detectorId, into: &buf)
+        FfiConverterString.write(value.detectorVersion, into: &buf)
+        FfiConverterBool.write(value.cacheHit, into: &buf)
+        FfiConverterSequenceTypeDetectedObjectDto.write(value.detectorObjects, into: &buf)
+        FfiConverterSequenceTypeProjectedDetectionDto.write(value.projectedDetections, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDetectionRunReportDto_lift(_ buf: RustBuffer) throws -> DetectionRunReportDto {
+    return try FfiConverterTypeDetectionRunReportDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDetectionRunReportDto_lower(_ value: DetectionRunReportDto) -> RustBuffer {
+    return FfiConverterTypeDetectionRunReportDto.lower(value)
+}
+
+
+public struct DetectorSignatureDto: Equatable, Hashable {
+    public var detectorId: String
+    public var detectorVersion: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(detectorId: String, detectorVersion: String) {
+        self.detectorId = detectorId
+        self.detectorVersion = detectorVersion
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DetectorSignatureDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDetectorSignatureDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DetectorSignatureDto {
+        return
+            try DetectorSignatureDto(
+                detectorId: FfiConverterString.read(from: &buf), 
+                detectorVersion: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DetectorSignatureDto, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.detectorId, into: &buf)
+        FfiConverterString.write(value.detectorVersion, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDetectorSignatureDto_lift(_ buf: RustBuffer) throws -> DetectorSignatureDto {
+    return try FfiConverterTypeDetectorSignatureDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDetectorSignatureDto_lower(_ value: DetectorSignatureDto) -> RustBuffer {
+    return FfiConverterTypeDetectorSignatureDto.lower(value)
 }
 
 
@@ -5079,6 +5796,80 @@ public func FfiConverterTypeProjectSummaryDto_lift(_ buf: RustBuffer) throws -> 
 }
 
 
+public struct ProjectedDetectionDto: Equatable, Hashable {
+    public var detection: DetectedObjectDto
+    public var canvasBounds: NormalizedRectDto?
+    public var orientedBounds: NormalizedRectDto?
+    public var rotationDeg: Float
+    public var isVisibleInCrop: Bool
+    public var isSelected: Bool
+    public var linkedBlurLayerId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(detection: DetectedObjectDto, canvasBounds: NormalizedRectDto?, orientedBounds: NormalizedRectDto?, rotationDeg: Float, isVisibleInCrop: Bool, isSelected: Bool, linkedBlurLayerId: String?) {
+        self.detection = detection
+        self.canvasBounds = canvasBounds
+        self.orientedBounds = orientedBounds
+        self.rotationDeg = rotationDeg
+        self.isVisibleInCrop = isVisibleInCrop
+        self.isSelected = isSelected
+        self.linkedBlurLayerId = linkedBlurLayerId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ProjectedDetectionDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeProjectedDetectionDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ProjectedDetectionDto {
+        return
+            try ProjectedDetectionDto(
+                detection: FfiConverterTypeDetectedObjectDto.read(from: &buf), 
+                canvasBounds: FfiConverterOptionTypeNormalizedRectDto.read(from: &buf), 
+                orientedBounds: FfiConverterOptionTypeNormalizedRectDto.read(from: &buf), 
+                rotationDeg: FfiConverterFloat.read(from: &buf), 
+                isVisibleInCrop: FfiConverterBool.read(from: &buf), 
+                isSelected: FfiConverterBool.read(from: &buf), 
+                linkedBlurLayerId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ProjectedDetectionDto, into buf: inout [UInt8]) {
+        FfiConverterTypeDetectedObjectDto.write(value.detection, into: &buf)
+        FfiConverterOptionTypeNormalizedRectDto.write(value.canvasBounds, into: &buf)
+        FfiConverterOptionTypeNormalizedRectDto.write(value.orientedBounds, into: &buf)
+        FfiConverterFloat.write(value.rotationDeg, into: &buf)
+        FfiConverterBool.write(value.isVisibleInCrop, into: &buf)
+        FfiConverterBool.write(value.isSelected, into: &buf)
+        FfiConverterOptionString.write(value.linkedBlurLayerId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeProjectedDetectionDto_lift(_ buf: RustBuffer) throws -> ProjectedDetectionDto {
+    return try FfiConverterTypeProjectedDetectionDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeProjectedDetectionDto_lower(_ value: ProjectedDetectionDto) -> RustBuffer {
+    return FfiConverterTypeProjectedDetectionDto.lower(value)
+}
+
+
 public struct RenderOptionsDto: Equatable, Hashable {
     public var pixelFormat: PixelFormatDto
     public var maxLongEdge: UInt32?
@@ -5852,6 +6643,82 @@ public func FfiConverterTypeDecodePriorityDto_lift(_ buf: RustBuffer) throws -> 
 #endif
 @Sendable public func FfiConverterTypeDecodePriorityDto_lower(_ value: DecodePriorityDto) -> RustBuffer {
     return FfiConverterTypeDecodePriorityDto.lower(value)
+}
+
+
+
+
+public enum DetectedObjectKindDto: Equatable, Hashable {
+    
+    case face
+    case licensePlate
+    case custom(label: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension DetectedObjectKindDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDetectedObjectKindDto: FfiConverterRustBuffer {
+    typealias SwiftType = DetectedObjectKindDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DetectedObjectKindDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .face
+        
+        case 2: return .licensePlate
+        
+        case 3: return .custom(label: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: DetectedObjectKindDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .face:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .licensePlate:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .custom(label):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(label, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDetectedObjectKindDto_lift(_ buf: RustBuffer) throws -> DetectedObjectKindDto {
+    return try FfiConverterTypeDetectedObjectKindDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDetectedObjectKindDto_lower(_ value: DetectedObjectKindDto) -> RustBuffer {
+    return FfiConverterTypeDetectedObjectKindDto.lower(value)
 }
 
 
@@ -7533,6 +8400,198 @@ public func FfiConverterTypeSourceStagingModeDto_lift(_ buf: RustBuffer) throws 
 }
 
 
+
+
+
+/**
+ * Platform-implemented callback interface for on-device hardware-accelerated object detection
+ * (e.g. Apple Neural Engine via Vision / Core ML, Android NNAPI, Desktop ONNX/DirectML).
+ */
+public protocol PlatformObjectDetector: AnyObject, Sendable {
+    
+    func detectorId()  -> String
+    
+    func detectorVersion()  -> String
+    
+    func detectObjects(input: DetectionProxyInputDto) throws  -> [DetectedObjectInputDto]
+    
+}
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfacePlatformObjectDetector {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfacePlatformObjectDetector = UniffiVTableCallbackInterfacePlatformObjectDetector(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterCallbackInterfacePlatformObjectDetector.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface PlatformObjectDetector: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterCallbackInterfacePlatformObjectDetector.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface PlatformObjectDetector: handle missing in uniffiClone")
+            }
+        },
+        detectorId: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> String = {
+                () throws -> String in
+                guard let uniffiObj = try? FfiConverterCallbackInterfacePlatformObjectDetector.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.detectorId(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterString.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        detectorVersion: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> String = {
+                () throws -> String in
+                guard let uniffiObj = try? FfiConverterCallbackInterfacePlatformObjectDetector.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.detectorVersion(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterString.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        detectObjects: { (
+            uniffiHandle: UInt64,
+            input: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let input = input
+
+            let makeCall: @Sendable () throws -> [DetectedObjectInputDto] = {
+                () throws -> [DetectedObjectInputDto] in
+                guard let uniffiObj = try? FfiConverterCallbackInterfacePlatformObjectDetector.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.detectObjects(
+                     input: try FfiConverterTypeDetectionProxyInputDto_lift(input)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterSequenceTypeDetectedObjectInputDto.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypePhotoFfiError_lower
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfacePlatformObjectDetector> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfacePlatformObjectDetector>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitPlatformObjectDetector() {
+    uniffi_photo_ffi_fn_init_callback_vtable_platformobjectdetector(UniffiCallbackInterfacePlatformObjectDetector.vtablePtr)
+}
+
+// FfiConverter protocol for callback interfaces
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterCallbackInterfacePlatformObjectDetector {
+    fileprivate static let handleMap = UniffiHandleMap<PlatformObjectDetector>()
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+extension FfiConverterCallbackInterfacePlatformObjectDetector : FfiConverter {
+    typealias SwiftType = PlatformObjectDetector
+    typealias FfiType = UInt64
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lift(_ handle: UInt64) throws -> SwiftType {
+        try handleMap.get(handle: handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lower(_ v: SwiftType) -> UInt64 {
+        return handleMap.insert(obj: v)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(v))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfacePlatformObjectDetector_lift(_ handle: UInt64) throws -> PlatformObjectDetector {
+    return try FfiConverterCallbackInterfacePlatformObjectDetector.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterCallbackInterfacePlatformObjectDetector_lower(_ v: PlatformObjectDetector) -> UInt64 {
+    return FfiConverterCallbackInterfacePlatformObjectDetector.lower(v)
+}
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -7824,6 +8883,30 @@ fileprivate struct FfiConverterOptionTypeIptcMetadataDto: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeNormalizedRectDto: FfiConverterRustBuffer {
+    typealias SwiftType = NormalizedRectDto?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeNormalizedRectDto.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeNormalizedRectDto.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypePhotoEditGraphDto: FfiConverterRustBuffer {
     typealias SwiftType = PhotoEditGraphDto?
 
@@ -8043,6 +9126,81 @@ fileprivate struct FfiConverterSequenceTypeDecodeEventDto: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeDetectedObjectDto: FfiConverterRustBuffer {
+    typealias SwiftType = [DetectedObjectDto]
+
+    public static func write(_ value: [DetectedObjectDto], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDetectedObjectDto.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DetectedObjectDto] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DetectedObjectDto]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDetectedObjectDto.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDetectedObjectInputDto: FfiConverterRustBuffer {
+    typealias SwiftType = [DetectedObjectInputDto]
+
+    public static func write(_ value: [DetectedObjectInputDto], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDetectedObjectInputDto.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DetectedObjectInputDto] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DetectedObjectInputDto]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDetectedObjectInputDto.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDetectorSignatureDto: FfiConverterRustBuffer {
+    typealias SwiftType = [DetectorSignatureDto]
+
+    public static func write(_ value: [DetectorSignatureDto], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDetectorSignatureDto.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DetectorSignatureDto] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DetectorSignatureDto]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDetectorSignatureDto.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeExportEventDto: FfiConverterRustBuffer {
     typealias SwiftType = [ExportEventDto]
 
@@ -8243,6 +9401,31 @@ fileprivate struct FfiConverterSequenceTypeProjectSummaryDto: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeProjectedDetectionDto: FfiConverterRustBuffer {
+    typealias SwiftType = [ProjectedDetectionDto]
+
+    public static func write(_ value: [ProjectedDetectionDto], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeProjectedDetectionDto.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ProjectedDetectionDto] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ProjectedDetectionDto]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeProjectedDetectionDto.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeTabItemDto: FfiConverterRustBuffer {
     typealias SwiftType = [TabItemDto]
 
@@ -8391,6 +9574,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_cache_stats() != 17718) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_cached_detector_signatures() != 60574) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_cancel_all_decodes() != 33798) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8410,6 +9596,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_catalog_counts() != 56850) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_clear_all_detection_caches() != 6353) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_clear_detection_selection() != 8386) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_clear_detections() != 33116) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_clear_disk_cache() != 49604) {
@@ -8433,6 +9628,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_compute_safe_crop_bounds() != 60206) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_create_blur_layers_from_selection() != 21603) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_create_blur_layers_from_selection_with_options() != 14123) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_create_export_preset() != 58002) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8452,6 +9653,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_delete_project() != 52181) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_detections_for_photo() != 59705) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_drain_decode_events() != 55445) {
@@ -8502,6 +9706,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_get_photo() != 12269) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_has_cached_detections() != 37234) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_history_state() != 257) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8547,7 +9754,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_photo_metadata() != 55054) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_prepare_detection_proxy() != 18286) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_project_export_preset_overrides() != 42152) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_projected_detections() != 38546) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_realign_detection_blur_layers() != 11804) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_redo() != 62413) {
@@ -8598,10 +9814,25 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_rotate_photo_quarter_turn() != 51494) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_run_object_detector() != 30722) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_select_all_by_kind() != 34205) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_select_all_detections() != 44532) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_selected_detection_ids() != 10125) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_set_cache_config() != 55626) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_set_crop_aspect_ratio_lock() != 55551) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_set_detection_selection() != 9718) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_set_flagged() != 62224) {
@@ -8620,6 +9851,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_start_export() != 54513) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_submit_detections() != 45516) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_toggle_detection_selection() != 35287) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_toggle_flag() != 37233) {
@@ -8676,7 +9913,17 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_constructor_photocontroller_new() != 44586) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_platformobjectdetector_detector_id() != 57910) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_platformobjectdetector_detector_version() != 53641) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_platformobjectdetector_detect_objects() != 1004) {
+        return InitializationResult.apiChecksumMismatch
+    }
 
+    uniffiCallbackInitPlatformObjectDetector()
     return InitializationResult.ok
 }()
 

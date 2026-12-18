@@ -28,7 +28,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 | 4 | Authoritative Rendering & Blur/Overlay Compositing | ✅ | Deterministic light/color math, crop/straighten resampling, rounded blur regions with configurable radius/intensity, PNG logo alpha compositing |
 | 5 | IPTC Metadata & Newsroom JPEG Export | ✅ | Caption, byline, credit editing; IPTC/XMP embedding in exported JPEGs; newsroom presets; single & batch export with progress/cancellation |
 | 6 | Cross-Platform Project Sharing & Portable Bundles | ✅ | Self-contained `.photoproject` package export/import carrying source photos, placed assets, layer stacks, selects, and captions |
-| 7 | AI Detection Contract & Batch Blur Workflows | ⬜ | Normalized detection model (faces, license plates), caching per photo, multi-select -> blur layer generation with shared radius/intensity |
+| 7 | AI Detection Contract & Batch Blur Workflows | ✅ | Normalized detection model (faces, license plates), caching per photo, multi-select -> blur layer generation with shared radius/intensity |
 | 8 | FFI Hardening, Performance & Concurrency | ⬜ | Non-blocking background job queue (import, thumbnailing, export), lock contention audit, corrupt-file resilience, cross-platform golden render tests |
 
 ---
@@ -150,7 +150,7 @@ Portable bundle layout, manifest schema, SHA-256 integrity checks, and security 
 
 ---
 
-### Milestone 7 — AI Detection Contract & Multi-Select Blur Workflows
+### Milestone 7 — AI Detection Contract & Multi-Select Blur Workflows (✅ Done)
 
 **Deliverables**
 - **Platform-agnostic AI detection model in `photo-core`:**
@@ -165,6 +165,8 @@ Portable bundle layout, manifest schema, SHA-256 integrity checks, and security 
 **Exit Criteria**
 - Submitting mock face & license-plate detections through `photo-ffi`, multi-selecting a subset, and applying blur creates accurately positioned `BlurRegion` layers with the chosen border radius and intensity in a single undo step.
 - Detections remain aligned when source photo crop/straighten transforms are applied.
+
+Detection schema, cache keying, callback/ingestion APIs, and crop/straighten projection math are documented in `crates/photo-core/AI_DETECTION.md`.
 
 ---
 

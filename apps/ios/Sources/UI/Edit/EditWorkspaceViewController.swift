@@ -119,7 +119,8 @@ final class EditWorkspaceViewController: UIViewController {
     /// Secondary actions on compact screens.
     private let moreButton = Glass.makeButton(title: nil, systemImage: "ellipsis")
     private weak var infoSheet: EditInfoViewController?
-    private lazy var filmstrip = EditFilmstripView(pipeline: store.renditions)
+    let photosButton = EditChrome.toolButton("Photos", symbol: "photo.on.rectangle")
+    private(set) lazy var filmstrip = EditFilmstripView(pipeline: store.renditions)
     private let filmstripExpandButton = Glass.makeButton(title: nil, systemImage: "chevron.up")
     private let zoomChip = Glass.makeSurface(style: .clear, cornerRadius: 17, interactive: true)
     private let zoomLabel = UILabel()
@@ -157,9 +158,11 @@ final class EditWorkspaceViewController: UIViewController {
     private var isChromeHidden = false
     private var messageResetWork: DispatchWorkItem?
 
+    // Compact widths swap tools for thumbnails temporarily. Keep the iPad preference separate.
+    private var browsingPhotos = false
+    private var zoomDismissal: DispatchWorkItem?
     private var isFilmstripCollapsed: Bool {
-        get { UserDefaults.standard.bool(forKey: DefaultsKey.filmstripCollapsed) }
-        set { UserDefaults.standard.set(newValue, forKey: DefaultsKey.filmstripCollapsed) }
+        isCompact ? !browsingPhotos : UserDefaults.standard.bool(forKey: DefaultsKey.filmstripCollapsed)
     }
 
     private var isInspectorVisible: Bool {
@@ -205,7 +208,6 @@ final class EditWorkspaceViewController: UIViewController {
         configureCanvas()
         configureChrome()
         applySizeClassLayout()
-        applyFilmstripState(animated: false)
         applyInspectorState(animated: false)
         registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (controller: EditWorkspaceViewController, _: UITraitCollection) in
             controller.applySizeClassLayout()
@@ -281,6 +283,7 @@ final class EditWorkspaceViewController: UIViewController {
             self?.layerTool?.render()
             self?.detectionTool?.render()
         }
+        canvas.onZoomActivity = { [weak self] pinching in self?.showZoomReadout(pinching: pinching) }
         canvas.onSingleTap = { [weak self] point in self?.canvasTapped(at: point) }
         canvas.onBeforePress = { [weak self] _ in self?.updateBeforeState() }
         canvas.onNeedsSharperSource = { [weak self] in self?.loadFullResolutionIfNeeded() }
@@ -358,7 +361,12 @@ final class EditWorkspaceViewController: UIViewController {
         imageImporter.onPick = { [weak self] picked in self?.importPlacedImage(picked) }
         imageImporter.onError = { [weak self] error in self?.presentToolError(error) }
 
-        filmstrip.onSelect = { [weak self] photo in self?.openPhoto(photo) }
+        photosButton.addAction(UIAction { [weak self] _ in self?.setFilmstripCollapsed(false) }, for: .primaryActionTriggered)
+        filmstrip.onSelect = { [weak self] photo in
+            guard let self else { return }
+            if self.isCompact { self.setFilmstripCollapsed(true) }
+            self.openPhoto(photo)
+        }
         filmstrip.onCollapse = { [weak self] in self?.setFilmstripCollapsed(true) }
         filmstrip.onFilterChange = { [weak self] filter in self?.setFilter(filter, broadcast: true) }
         filmstripExpandButton.accessibilityLabel = "Show Filmstrip"
@@ -371,7 +379,6 @@ final class EditWorkspaceViewController: UIViewController {
         zoomChip.contentView.addSubview(zoomLabel)
         zoomChip.isAccessibilityElement = true
         zoomChip.accessibilityTraits = .button
-        zoomChip.accessibilityHint = "Toggles between fit to screen and 100 percent"
         zoomChip.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(toggleFocusZoom)))
 
         let beforeLabel = UILabel()
@@ -432,7 +439,7 @@ final class EditWorkspaceViewController: UIViewController {
             selectionDone.widthAnchor.constraint(equalTo: selectionUndo.widthAnchor),
 
             toolDock.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
-            dockCenter, dockWidth, dockClearance,
+            dockCenter,
             toolDock.leadingAnchor.constraint(greaterThanOrEqualTo: canvasAreaGuide.leadingAnchor),
             toolDock.trailingAnchor.constraint(lessThanOrEqualTo: canvasAreaGuide.trailingAnchor),
             toolDock.heightAnchor.constraint(equalToConstant: 56),
@@ -500,6 +507,7 @@ final class EditWorkspaceViewController: UIViewController {
         ])
 
         regularConstraints = [
+            dockWidth, dockClearance,
             tabStrip.leadingAnchor.constraint(equalTo: backButton.trailingAnchor, constant: AppTheme.Spacing.m),
             tabStrip.trailingAnchor.constraint(equalTo: actionsSurface.leadingAnchor, constant: -AppTheme.Spacing.m),
             actionsSurface.trailingAnchor.constraint(equalTo: exportButton.leadingAnchor, constant: -AppTheme.Spacing.s),
@@ -520,22 +528,36 @@ final class EditWorkspaceViewController: UIViewController {
         ]
         let pillWidth = tabPill.widthAnchor.constraint(equalToConstant: 240)
         pillWidth.priority = .defaultHigh
+        let phoneDockWidth = toolDock.widthAnchor.constraint(equalToConstant: 340)
+        phoneDockWidth.priority = .defaultHigh
         compactConstraints = [
+            phoneDockWidth,
+            toolDock.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
+            toolDock.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -AppTheme.Spacing.l),
+            bottomGuide.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -AppTheme.Spacing.s),
             actionsSurface.trailingAnchor.constraint(equalTo: moreButton.leadingAnchor, constant: -AppTheme.Spacing.s),
             actionsSurface.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             tabPill.leadingAnchor.constraint(equalTo: backButton.trailingAnchor, constant: AppTheme.Spacing.s),
             tabPill.trailingAnchor.constraint(lessThanOrEqualTo: actionsSurface.leadingAnchor, constant: -AppTheme.Spacing.s),
             pillWidth,
-            zoomChip.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
-            zoomChip.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
+            zoomChip.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            zoomChip.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: AppTheme.Spacing.s),
         ]
     }
 
     private func applySizeClassLayout() {
         let compact = isCompact
+        NSLayoutConstraint.deactivate([bottomToFilmstrip, bottomToExpandButton])
         NSLayoutConstraint.deactivate(compact ? regularConstraints + panelLeadingConstraints + panelTrailingConstraints : compactConstraints)
         NSLayoutConstraint.activate(compact ? compactConstraints : regularConstraints)
         if !compact { applyPanelSideConstraints() }
+        browsingPhotos = false
+        photosButton.isHidden = !compact
+        zoomDismissal?.cancel()
+        zoomDismissal = nil
+        zoomChip.isUserInteractionEnabled = !compact
+        zoomChip.accessibilityTraits = compact ? .staticText : .button
+        zoomChip.accessibilityHint = compact ? nil : "Toggles between fit to screen and 100 percent"
         tabStrip.isHidden = compact
         tabPill.isHidden = !compact
         // Compact widths use a menu. Regular widths open the last shape immediately.
@@ -554,6 +576,8 @@ final class EditWorkspaceViewController: UIViewController {
             toolSheetTop = nil
         }
         view.setNeedsLayout()
+        applyFilmstripState(animated: false)
+        updateBeforeState()
         applyInspectorState(animated: false)
     }
 
@@ -568,7 +592,8 @@ final class EditWorkspaceViewController: UIViewController {
         guard view.bounds.height > 0 else { return }
         if layoutFirst { view.layoutIfNeeded() }
         let top = topBar.frame.maxY + AppTheme.Spacing.s
-        let bottomChromeTop = isFilmstripCollapsed ? filmstripExpandButton.frame.minY : filmstrip.frame.minY
+        let collapsedTop = isCompact ? toolDock.frame.minY : filmstripExpandButton.frame.minY
+        let bottomChromeTop = isFilmstripCollapsed ? collapsedTop : filmstrip.frame.minY
         let bottom = max(view.safeAreaInsets.bottom, view.bounds.height - bottomChromeTop + AppTheme.Spacing.s)
         var bottomInset = isSelectingBlur || wantsDetection ? view.safeAreaInsets.bottom : bottom
         if !toolDock.isHidden {
@@ -978,6 +1003,18 @@ final class EditWorkspaceViewController: UIViewController {
         )
     }
 
+    private func showZoomReadout(pinching: Bool) {
+        guard isCompact, !isChromeHidden, !isSelectingBlur, cropTool == nil, detectionTool == nil else { return }
+        zoomDismissal?.cancel()
+        zoomChip.isHidden = false
+        let dismiss = DispatchWorkItem { [weak self] in
+            self?.zoomChip.isHidden = true
+            self?.zoomDismissal = nil
+        }
+        zoomDismissal = dismiss
+        if !pinching { DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: dismiss) }
+    }
+
     private func updateZoomChip() {
         let readout = canvas.zoomReadout
         if zoomLabel.text != readout {
@@ -991,7 +1028,7 @@ final class EditWorkspaceViewController: UIViewController {
         beforeBadge.isHidden = !showing || isChromeHidden
         layerTool?.isEnabled = !showing && !isChromeHidden
         detectionTool?.isEnabled = !showing && !isChromeHidden
-        zoomChip.isHidden = isSelectingBlur || cropTool != nil || detectionTool != nil
+        zoomChip.isHidden = (isCompact && zoomDismissal == nil) || isSelectingBlur || cropTool != nil || detectionTool != nil || showing
         EditChrome.setIcon(beforeButton, systemImage: canvas.showsBefore ? "square.split.2x1.fill" : "square.split.2x1", color: canvas.showsBefore ? AppTheme.accentPrimary : AppTheme.textPrimary)
         beforeButton.accessibilityValue = canvas.showsBefore ? "Showing Before" : "Showing After"
     }
@@ -1027,6 +1064,7 @@ final class EditWorkspaceViewController: UIViewController {
         isChromeHidden = hidden
         let views: [UIView] = [topBar, actionsSurface, toolDock, zoomChip, cropOverlay, layerOverlay, detectionOverlay]
         views.forEach { $0.isUserInteractionEnabled = !hidden }
+        zoomChip.isUserInteractionEnabled = !hidden && !isCompact
         detectionOverlay.isUserInteractionEnabled = false
         detectionBar.isUserInteractionEnabled = !hidden
         UIView.animate(withDuration: 0.2) {
@@ -1041,14 +1079,19 @@ final class EditWorkspaceViewController: UIViewController {
     }
 
     private func setFilmstripCollapsed(_ collapsed: Bool) {
-        isFilmstripCollapsed = collapsed
+        if isCompact {
+            browsingPhotos = !collapsed
+        } else {
+            UserDefaults.standard.set(collapsed, forKey: DefaultsKey.filmstripCollapsed)
+        }
         applyFilmstripState(animated: true)
     }
 
     private func applyFilmstripState(animated: Bool) {
         let collapsed = isFilmstripCollapsed
-        bottomToFilmstrip.isActive = !collapsed
-        bottomToExpandButton.isActive = collapsed
+        bottomToFilmstrip.isActive = !isCompact && !collapsed
+        bottomToExpandButton.isActive = !isCompact && collapsed
+        updateDock()
         let changes = {
             self.filmstrip.alpha = collapsed || self.isChromeHidden ? 0 : 1
             self.filmstripExpandButton.alpha = !collapsed || self.isChromeHidden ? 0 : 1
@@ -1263,9 +1306,14 @@ final class EditWorkspaceViewController: UIViewController {
             image: UIImage(systemName: "square.split.2x1"),
             state: canvas.showsBefore ? .on : .off
         ) { [weak self] _ in self?.toggleBefore() }
+        let fitted = canvas.viewport.isFit
+        let zoom = UIAction(title: fitted ? "Zoom to 100%" : "Fit to Screen",
+                            image: UIImage(systemName: fitted ? "plus.magnifyingglass" : "arrow.down.right.and.arrow.up.left")) { [weak self] _ in
+            self?.toggleFocusZoom()
+        }
         let info = UIAction(title: "Info", image: UIImage(systemName: "info.circle")) { [weak self] _ in self?.showInfo() }
         return [
-            UIMenu(options: .displayInline, children: [redo, before, info]),
+            UIMenu(options: .displayInline, children: [redo, before, zoom, info]),
             UIMenu(options: .displayInline, children: [makeExportMenu(title: "Export", image: UIImage(systemName: "square.and.arrow.up"))]),
         ]
     }
@@ -1864,7 +1912,7 @@ extension EditWorkspaceViewController {
                 stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -6),
             ])
         }
-        fill(toolDock, with: [adjustButton, cropButton, blurButton, layersButton])
+        fill(toolDock, with: [adjustButton, cropButton, blurButton, layersButton, photosButton])
         fill(shapeBar, with: shapeButtons + [detectButton])
         styleButton.setContentHuggingPriority(.required, for: .horizontal)
         styleButton.showsMenuAsPrimaryAction = true
@@ -1892,9 +1940,9 @@ extension EditWorkspaceViewController {
 
     private func updateDock() {
         let focused = isSelectingBlur || wantsDetection
-        filmstrip.isHidden = focused
-        filmstripExpandButton.isHidden = focused
-        toolDock.isHidden = focused || (isCompact && toolSheet != nil)
+        filmstrip.isHidden = focused || (isCompact && !browsingPhotos)
+        filmstripExpandButton.isHidden = focused || isCompact
+        toolDock.isHidden = focused || (isCompact && (browsingPhotos || toolSheet != nil))
         let active = isInspectorVisible && !isCompact ? toolPanel.page : nil
         for (button, page) in [(adjustButton, EditPanelPage.light), (cropButton, .crop), (layersButton, .layers)] {
             button.configuration?.baseForegroundColor = page == active ? AppTheme.accentPrimary : AppTheme.textPrimary

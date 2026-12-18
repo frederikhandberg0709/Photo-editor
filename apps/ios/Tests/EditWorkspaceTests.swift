@@ -428,10 +428,18 @@ extension EditWorkspaceTests {
             }
         }
         let elements = workspace.moreMenuElements()
-        XCTAssertEqual(titles(elements), ["Redo", "Show Before", "Info", "Export"])
+        XCTAssertEqual(titles(elements), ["Redo", "Show Before", "Zoom to 100%", "Info", "Export"])
         XCTAssertEqual(titles(try XCTUnwrap(workspace.blurButton.menu).children),
                        ["Rectangle", "Circle", "Ellipse", "Brush", "Detect Faces & Plates"])
         XCTAssertFalse(workspace.toolDock.isHidden)
+        XCTAssertEqual(workspace.toolDock.frame.midX, workspace.view.bounds.midX, accuracy: 1)
+        XCTAssertTrue(workspace.filmstrip.isHidden)
+        workspace.photosButton.sendActions(for: .primaryActionTriggered)
+        XCTAssertTrue(workspace.toolDock.isHidden)
+        XCTAssertFalse(workspace.filmstrip.isHidden)
+        workspace.filmstrip.onSelect?(photo)
+        XCTAssertFalse(workspace.toolDock.isHidden)
+        XCTAssertTrue(workspace.filmstrip.isHidden)
         XCTAssertTrue(workspace.undoButton.isEnabled, "An edit exists, so Undo is enabled")
         XCTAssertFalse(workspace.undoButton.isHidden)
         workspace.showInfo()

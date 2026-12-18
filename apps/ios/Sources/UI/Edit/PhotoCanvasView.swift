@@ -105,6 +105,8 @@ struct CanvasCropPresentation {
 ///   sticky toolbar toggle. Switching is a pure redraw: 0 ms.
 final class PhotoCanvasView: UIView {
     var onViewportChange: (() -> Void)?
+    /// True during a pinch, false on release or a discrete focus zoom.
+    var onZoomActivity: ((Bool) -> Void)?
     /// A single tap at a point in canvas coordinates.
     var onSingleTap: ((CGPoint) -> Void)?
     /// Called when press-and-hold starts (`true`) or ends (`false`).
@@ -380,6 +382,7 @@ final class PhotoCanvasView: UIView {
         stopZoomAnimation()
         scrollView.setContentOffset(scrollView.contentOffset, animated: false)
 
+        onZoomActivity?(false)
         let fromScale = scrollView.zoomScale
         let isZoomedIn = fromScale > scrollView.minimumZoomScale + 0.01
         let toScale = isZoomedIn
@@ -594,7 +597,12 @@ extension PhotoCanvasView: UIScrollViewDelegate {
         zoomView
     }
 
+    func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+        onZoomActivity?(false)
+    }
+
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        onZoomActivity?(true)
         selectionGesture.tool?.cancelDrawing()
         stopZoomAnimation()
     }

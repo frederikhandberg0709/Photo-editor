@@ -434,12 +434,19 @@ extension EditWorkspaceTests {
         XCTAssertFalse(workspace.toolDock.isHidden)
         XCTAssertEqual(workspace.toolDock.frame.midX, workspace.view.bounds.midX, accuracy: 1)
         XCTAssertFalse(workspace.filmstrip.isUserInteractionEnabled)
-        workspace.photosButton.sendActions(for: .primaryActionTriggered)
-        XCTAssertFalse(workspace.toolDock.isUserInteractionEnabled)
+        // The pill opens the strip in the header's place; the tools stay.
+        workspace.tabPill.onTap?()
+        XCTAssertTrue(workspace.filmstrip.isUserInteractionEnabled)
         XCTAssertFalse(workspace.filmstrip.isHidden)
+        XCTAssertTrue(workspace.toolDock.isUserInteractionEnabled)
+        XCTAssertLessThan(workspace.filmstrip.frame.minY, workspace.view.bounds.midY, "The strip sits at the top on iPhone")
+        // Picking a photo keeps it open for switching and zooming.
         workspace.filmstrip.onSelect?(photo)
-        XCTAssertFalse(workspace.toolDock.isHidden)
+        XCTAssertTrue(workspace.filmstrip.isUserInteractionEnabled)
+        // Reaching for a tool closes it.
+        workspace.blurButton.sendActions(for: .menuActionTriggered)
         XCTAssertFalse(workspace.filmstrip.isUserInteractionEnabled)
+        XCTAssertFalse(workspace.toolDock.isHidden)
         XCTAssertTrue(workspace.undoButton.isEnabled, "An edit exists, so Undo is enabled")
         XCTAssertFalse(workspace.undoButton.isHidden)
         workspace.showInfo()

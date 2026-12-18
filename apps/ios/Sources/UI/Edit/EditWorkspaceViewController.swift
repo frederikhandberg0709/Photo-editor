@@ -91,9 +91,11 @@ final class EditWorkspaceViewController: UIViewController {
     /// Interactive glass: the bar gives the native Liquid Glass response under the finger.
     let toolDock = Glass.makeSurface(cornerRadius: 28, interactive: true)
     private var toolScrubber: ToolBarScrubber?
-    /// The glass stand-in while the compact tool bar morphs into the filmstrip (or back).
+    /// The glass stand-in while the iPhone tab pill grows into the filmstrip (or back).
     private var morphSurface: UIVisualEffectView?
     private var morphGeneration = 0
+    private var headerShown = true
+    private var glidesFitInsets = false
     let blurButton = EditChrome.toolButton("Blur", symbol: "drop.halffull")
     private let adjustButton = EditChrome.toolButton("Adjust", symbol: "slider.horizontal.3")
     private let cropButton = EditChrome.toolButton("Crop", symbol: "crop")
@@ -112,7 +114,7 @@ final class EditWorkspaceViewController: UIViewController {
     private let shapeButtons = EditWorkspaceViewController.shapeOptions.map { EditChrome.iconButton(systemImage: $0.1, accessibilityLabel: $0.0) }
     private let backButton = Glass.makeButton(title: nil, systemImage: "chevron.left")
     private lazy var tabStrip = EditTabStripView(pipeline: store.renditions)
-    private lazy var tabPill = EditTabPillView(pipeline: store.renditions)
+    private(set) lazy var tabPill = EditTabPillView(pipeline: store.renditions)
     private let actionsSurface = Glass.makeSurface(cornerRadius: EditChrome.barHeight / 2)
     let undoButton = EditChrome.iconButton(systemImage: "arrow.uturn.backward", accessibilityLabel: "Undo")
     private let redoButton = EditChrome.iconButton(systemImage: "arrow.uturn.forward", accessibilityLabel: "Redo")
@@ -124,8 +126,8 @@ final class EditWorkspaceViewController: UIViewController {
     /// Secondary actions on compact screens.
     private let moreButton = Glass.makeButton(title: nil, systemImage: "ellipsis")
     private weak var infoSheet: EditInfoViewController?
-    let photosButton = EditChrome.toolButton("Photos", symbol: "photo.on.rectangle")
     private(set) lazy var filmstrip = EditFilmstripView(pipeline: store.renditions)
+    private let filmstripSwipeUp = UISwipeGestureRecognizer()
     private let filmstripExpandButton = Glass.makeButton(title: nil, systemImage: "chevron.up")
     private let zoomChip = Glass.makeSurface(style: .clear, cornerRadius: 17, interactive: true)
     private let zoomLabel = UILabel()
@@ -159,11 +161,12 @@ final class EditWorkspaceViewController: UIViewController {
     private var panelLeadingConstraints: [NSLayoutConstraint] = []
     private var panelTrailingConstraints: [NSLayoutConstraint] = []
     private var bottomToFilmstrip: NSLayoutConstraint!
+    private lazy var compactZoomChipTop = zoomChip.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: AppTheme.Spacing.s)
     private var bottomToExpandButton: NSLayoutConstraint!
     private var isChromeHidden = false
     private var messageResetWork: DispatchWorkItem?
 
-    // Compact widths swap tools for thumbnails temporarily. Keep the iPad preference separate.
+    // iPhone: the filmstrip drops out of the tab pill on demand. Keep the iPad preference separate.
     private var browsingPhotos = false
     private var zoomDismissal: DispatchWorkItem?
     private var isFilmstripCollapsed: Bool {
@@ -320,8 +323,15 @@ final class EditWorkspaceViewController: UIViewController {
         tabStrip.onAdd = { [weak self] in self?.presentAddTab() }
         tabStrip.onOverview = { [weak self] in self?.presentOverview() }
         tabStrip.menuProvider = { [weak self] id in self?.tabMenu(for: id) }
-        tabPill.onSwitch = { [weak self] direction in self?.switchTab(by: direction) }
-        tabPill.onTap = { [weak self] in self?.presentOverview() }
+        // iPhone has no visible tabs: the pill shows the photo and walks the project's photos.
+        tabPill.onSwitch = { [weak self] direction in
+            guard let self else { return }
+            self.filmstrip.neighbour(direction).map(self.openPhoto)
+        }
+        tabPill.onTap = { [weak self] in
+            guard let self else { return }
+            self.setFilmstripCollapsed(!self.isFilmstripCollapsed)
+        }
 
         undoButton.addAction(UIAction { [weak self] _ in self?.undo() }, for: .primaryActionTriggered)
         redoButton.addAction(UIAction { [weak self] _ in self?.redo() }, for: .primaryActionTriggered)
@@ -366,12 +376,12 @@ final class EditWorkspaceViewController: UIViewController {
         imageImporter.onPick = { [weak self] picked in self?.importPlacedImage(picked) }
         imageImporter.onError = { [weak self] error in self?.presentToolError(error) }
 
-        photosButton.addAction(UIAction { [weak self] _ in self?.setFilmstripCollapsed(false) }, for: .primaryActionTriggered)
-        filmstrip.onSelect = { [weak self] photo in
-            guard let self else { return }
-            if self.isCompact { self.setFilmstripCollapsed(true) }
-            self.openPhoto(photo)
-        }
+        // Picking a photo keeps the strip open, so you can flick between photos and zoom.
+        filmstrip.onSelect = { [weak self] photo in self?.openPhoto(photo) }
+        filmstripSwipeUp.direction = .up
+        filmstripSwipeUp.delegate = self
+        filmstripSwipeUp.addTarget(self, action: #selector(handleFilmstripSwipeUp))
+        filmstrip.addGestureRecognizer(filmstripSwipeUp)
         filmstrip.onCollapse = { [weak self] in self?.setFilmstripCollapsed(true) }
         filmstrip.onFilterChange = { [weak self] filter in self?.setFilter(filter, broadcast: true) }
         filmstripExpandButton.accessibilityLabel = "Show Filmstrip"
@@ -472,7 +482,6 @@ final class EditWorkspaceViewController: UIViewController {
             filmstrip.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
             filmstrip.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -AppTheme.Spacing.l),
             filmstripWidth,
-            filmstrip.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -AppTheme.Spacing.s),
             filmstripExpandButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             filmstripExpandButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -AppTheme.Spacing.s),
             filmstripExpandButton.widthAnchor.constraint(equalToConstant: AppTheme.minimumTouchTarget),
@@ -521,6 +530,7 @@ final class EditWorkspaceViewController: UIViewController {
             toolPanel.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
             toolPanel.widthAnchor.constraint(equalToConstant: 340),
             zoomChip.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
+            filmstrip.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -AppTheme.Spacing.s),
         ]
         // Docked right (default): zoom chip bottom-left. Docked left: the chip sits beside it.
         panelTrailingConstraints = [
@@ -546,7 +556,9 @@ final class EditWorkspaceViewController: UIViewController {
             tabPill.trailingAnchor.constraint(lessThanOrEqualTo: actionsSurface.leadingAnchor, constant: -AppTheme.Spacing.s),
             pillWidth,
             zoomChip.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            zoomChip.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: AppTheme.Spacing.s),
+            compactZoomChipTop,
+            // The open strip takes the header's place.
+            filmstrip.topAnchor.constraint(equalTo: topBar.topAnchor),
         ]
     }
 
@@ -557,7 +569,8 @@ final class EditWorkspaceViewController: UIViewController {
         NSLayoutConstraint.activate(compact ? compactConstraints : regularConstraints)
         if !compact { applyPanelSideConstraints() }
         browsingPhotos = false
-        photosButton.isHidden = !compact
+        filmstrip.collapsesUpward = compact
+        filmstripSwipeUp.isEnabled = compact
         zoomDismissal?.cancel()
         zoomDismissal = nil
         zoomChip.isUserInteractionEnabled = !compact
@@ -593,12 +606,14 @@ final class EditWorkspaceViewController: UIViewController {
     }
 
     /// Fit keeps the photo clear of the chrome; zoomed in, it scrolls underneath the glass.
-    private func updateFitInsets(layoutFirst: Bool = true) {
+    private func updateFitInsets(layoutFirst: Bool = true, animated: Bool = false) {
         guard view.bounds.height > 0 else { return }
         if layoutFirst { view.layoutIfNeeded() }
-        let top = topBar.frame.maxY + AppTheme.Spacing.s
+        // iPhone: the open strip replaces the header, so the photo starts below it.
+        let headerBottom = compactStripCoversHeader ? restingFrame(filmstrip).maxY : topBar.frame.maxY
+        let top = headerBottom + AppTheme.Spacing.s
         let collapsedTop = isCompact ? (toolDock.center.y - toolDock.bounds.height / 2) : filmstripExpandButton.frame.minY
-        let bottomChromeTop = isFilmstripCollapsed ? collapsedTop : (filmstrip.center.y - filmstrip.bounds.height / 2)
+        let bottomChromeTop = isFilmstripCollapsed || isCompact ? collapsedTop : (filmstrip.center.y - filmstrip.bounds.height / 2)
         let bottom = max(view.safeAreaInsets.bottom, view.bounds.height - bottomChromeTop + AppTheme.Spacing.s)
         var bottomInset = isSelectingBlur || wantsDetection ? view.safeAreaInsets.bottom : bottom
         if showsToolDock {
@@ -644,7 +659,7 @@ final class EditWorkspaceViewController: UIViewController {
                 bottomInset = max(bottomInset, view.bounds.height - barTop + AppTheme.Spacing.s)
             }
         }
-        canvas.fitInsets = UIEdgeInsets(top: top, left: left, bottom: bottomInset, right: right)
+        canvas.setFitInsets(UIEdgeInsets(top: top, left: left, bottom: bottomInset, right: right), animated: animated || glidesFitInsets)
         positionBrushPreview()
         updateCropFitArea()
     }
@@ -972,7 +987,10 @@ final class EditWorkspaceViewController: UIViewController {
     private func updateTabChrome() {
         let index = tabs.firstIndex(where: { $0.id == activeTabId }) ?? 0
         tabStrip.apply(tabs: tabs, activeId: activeTabId)
-        tabPill.configure(active: tabs.indices.contains(index) ? tabs[index] : nil, index: index, count: tabs.count)
+        // The pill walks the project's photos (as the strip it opens shows them), not tabs.
+        let photos = filmstripPhotos
+        let photoIndex = photos.firstIndex(where: { $0.id == activePhotoId }) ?? 0
+        tabPill.configure(active: tabs.indices.contains(index) ? tabs[index] : nil, index: photoIndex, count: photos.count)
     }
 
     private func updateActionButtons() {
@@ -1083,6 +1101,16 @@ final class EditWorkspaceViewController: UIViewController {
         updateBeforeState()
     }
 
+    /// iPhone: swipe up on the strip, or reach for a tool, and the header comes back.
+    private func closeCompactFilmstrip() {
+        guard isCompact, browsingPhotos else { return }
+        setFilmstripCollapsed(true)
+    }
+
+    @objc private func handleFilmstripSwipeUp() {
+        closeCompactFilmstrip()
+    }
+
     private func setFilmstripCollapsed(_ collapsed: Bool) {
         if isCompact {
             browsingPhotos = !collapsed
@@ -1093,6 +1121,9 @@ final class EditWorkspaceViewController: UIViewController {
     }
 
     private func applyFilmstripState(animated: Bool) {
+        // Layout passes in here must glide the photo too, not jump it to the new insets.
+        glidesFitInsets = animated
+        defer { glidesFitInsets = false }
         let collapsed = isFilmstripCollapsed
         bottomToFilmstrip.isActive = !isCompact && !collapsed
         bottomToExpandButton.isActive = !isCompact && collapsed
@@ -1108,7 +1139,7 @@ final class EditWorkspaceViewController: UIViewController {
             changes()
         }
         if !collapsed { filmstrip.scrollToCurrent(animated: false) }
-        updateFitInsets()
+        updateFitInsets(animated: animated)
     }
 
     private func toggleInspector() {
@@ -1881,6 +1912,7 @@ extension EditWorkspaceViewController {
         for (button, page) in [(adjustButton, EditPanelPage.light), (cropButton, .crop), (layersButton, .layers)] {
             button.addAction(UIAction { [weak self] _ in
                 guard let self else { return }
+                self.closeCompactFilmstrip()
                 if !self.isCompact, self.isInspectorVisible, self.toolPanel.page == page {
                     self.toggleInspector()
                 } else {
@@ -1892,6 +1924,8 @@ extension EditWorkspaceViewController {
             guard let self, !self.isCompact else { return }
             self.setDrawBlurArmed(true)
         }, for: .primaryActionTriggered)
+        // iPhone: Blur opens its menu; the strip makes way for it.
+        blurButton.addAction(UIAction { [weak self] _ in self?.closeCompactFilmstrip() }, for: .menuActionTriggered)
         let layersWidth = selectionLayers.widthAnchor.constraint(equalToConstant: EditChrome.barHeight)
         layersWidth.priority = .required - 1
         layersWidth.isActive = true
@@ -1915,8 +1949,8 @@ extension EditWorkspaceViewController {
                 stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -6),
             ])
         }
-        fill(toolDock, with: [adjustButton, cropButton, blurButton, layersButton, photosButton], inset: 4)
-        toolScrubber = ToolBarScrubber(host: toolDock.contentView, buttons: [adjustButton, cropButton, blurButton, layersButton, photosButton])
+        fill(toolDock, with: [adjustButton, cropButton, blurButton, layersButton], inset: 4)
+        toolScrubber = ToolBarScrubber(host: toolDock.contentView, buttons: [adjustButton, cropButton, blurButton, layersButton])
         fill(shapeBar, with: shapeButtons + [detectButton])
         styleButton.setContentHuggingPriority(.required, for: .horizontal)
         styleButton.showsMenuAsPrimaryAction = true
@@ -1943,7 +1977,7 @@ extension EditWorkspaceViewController {
     }
 
     private var showsToolDock: Bool {
-        !isSelectingBlur && !wantsDetection && !(isCompact && (browsingPhotos || toolSheet != nil))
+        !isSelectingBlur && !wantsDetection && !(isCompact && toolSheet != nil)
     }
 
     private func updateDock(animated: Bool = true) {
@@ -1951,17 +1985,18 @@ extension EditWorkspaceViewController {
         filmstripExpandButton.isHidden = focused || isCompact
         let dockVisible = showsToolDock && !isChromeHidden
         let stripVisible = !focused && !isFilmstripCollapsed && !isChromeHidden
-        // iPhone: Photos ↔ tools is one glass element changing shape, not two bars swapping.
-        let swaps = dockVisible != stripVisible
-            && toolDock.isUserInteractionEnabled != dockVisible
-            && filmstrip.isUserInteractionEnabled != stripVisible
-        if isCompact, animated, swaps, view.window != nil, !UIAccessibility.isReduceMotionEnabled {
-            morphBottomBar(from: dockVisible ? filmstrip : toolDock, to: dockVisible ? toolDock : filmstrip)
-        } else {
-            finishMorph()
-            setBottomBar(toolDock, visible: dockVisible, animated: animated)
-            setBottomBar(filmstrip, visible: stripVisible, animated: animated)
+        tabPill.isExpanded = isCompact && stripVisible
+        setBottomBar(toolDock, visible: dockVisible, animated: animated)
+        // iPhone: the strip is the pill's glass growing downwards, not a second bar appearing.
+        if filmstrip.isUserInteractionEnabled != stripVisible || !animated {
+            if isCompact, animated, !isChromeHidden, view.window != nil, !UIAccessibility.isReduceMotionEnabled {
+                morphFilmstrip(open: stripVisible)
+            } else {
+                finishMorph()
+                setBottomBar(filmstrip, visible: stripVisible, animated: animated)
+            }
         }
+        updateHeader(animated: animated)
         let active = isInspectorVisible && !isCompact ? toolPanel.page : nil
         for (button, page) in [(adjustButton, EditPanelPage.light), (cropButton, .crop), (layersButton, .layers)] {
             button.configuration?.baseForegroundColor = page == active ? AppTheme.accentPrimary : AppTheme.textPrimary
@@ -1971,86 +2006,154 @@ extension EditWorkspaceViewController {
         selectionLayers.configuration?.baseForegroundColor = isInspectorVisible ? AppTheme.accentPrimary : AppTheme.textPrimary
     }
 
-    private func glassContent(of bar: UIView) -> UIView {
-        bar === toolDock ? toolDock.contentView : filmstrip.glassContent
+    /// The bar's frame ignoring any transform.
+    private func restingFrame(_ bar: UIView) -> CGRect {
+        CGRect(x: bar.center.x - bar.bounds.width / 2, y: bar.center.y - bar.bounds.height / 2,
+               width: bar.bounds.width, height: bar.bounds.height)
     }
 
-    private func glassRadius(of bar: UIView) -> CGFloat {
-        bar === toolDock ? 28 : EditFilmstripView.cornerRadius
+    /// iPhone: the strip takes the header's place. Back, Undo/Flag and More step aside while
+    /// the pill's glass becomes the strip; they return when it closes.
+    private var compactStripCoversHeader: Bool {
+        isCompact && filmstrip.isUserInteractionEnabled && !isChromeHidden
     }
 
-    /// A glass stand-in takes the source bar's place, stretches into the target bar's frame
-    /// and corner radius while the source's contents fade, then hands over to the real target,
-    /// whose contents fade in. Both bars are the same glass, so the swap at the end is invisible.
-    private func morphBottomBar(from source: UIView, to target: UIView) {
+    private func updateHeader(animated: Bool) {
+        let visible = !isChromeHidden && !compactStripCoversHeader
+        // Only on a change: other code dims or hides the header for its own reasons.
+        guard visible != headerShown else { return }
+        headerShown = visible
+        let header: [UIView] = [topBar, actionsSurface]
+        header.forEach { $0.isUserInteractionEnabled = visible }
+        topBar.accessibilityElementsHidden = !visible
+        actionsSurface.accessibilityElementsHidden = !visible
+        compactZoomChipTop.constant = compactStripCoversHeader
+            ? EditChrome.filmstripHeight - EditChrome.barHeight + AppTheme.Spacing.s
+            : AppTheme.Spacing.s
+        let changes = { header.forEach { $0.alpha = visible ? 1 : 0 } }
+        if animated, view.window != nil {
+            UIView.animate(withDuration: visible ? 0.24 : 0.14, delay: visible ? 0.12 : 0,
+                           options: [.beginFromCurrentState, .allowUserInteraction], animations: changes)
+        } else {
+            changes()
+        }
+    }
+
+    /// The strip opens like a system menu from its button: inside a glass container, a stand-in
+    /// for the pill melts away while a second piece of glass materialises out of it and springs
+    /// (with a little overshoot) into the strip's frame; the two merge as liquid while they
+    /// overlap. The strip's contents come in before the glass settles. Closing runs it back.
+    /// At rest the real strip and pill take over; they are the same glass, so the hand-off is
+    /// invisible.
+    private func morphFilmstrip(open: Bool) {
         finishMorph()
         morphGeneration += 1
         let generation = morphGeneration
         view.layoutIfNeeded()
-        func restingFrame(_ bar: UIView) -> CGRect {
-            CGRect(x: bar.center.x - bar.bounds.width / 2, y: bar.center.y - bar.bounds.height / 2,
-                   width: bar.bounds.width, height: bar.bounds.height)
-        }
-        let sourceContent = glassContent(of: source)
-        let targetContent = glassContent(of: target)
+        let pillFrame = tabPill.convert(tabPill.bounds, to: view)
+        let pillRadius = EditChrome.barHeight / 2
+        let stripFrame = restingFrame(filmstrip)
+        let stripRadius = EditFilmstripView.cornerRadius
+        let stripContent = filmstrip.glassContent
 
-        let standIn = Glass.makeSurface(cornerRadius: glassRadius(of: source))
-        standIn.isUserInteractionEnabled = false
-        standIn.frame = restingFrame(source)
-        let snapshot = sourceContent.snapshotView(afterScreenUpdates: false)
-        if let snapshot {
-            snapshot.frame = standIn.contentView.bounds
+        // A container over the header row lets the two pieces of glass merge.
+        let container = Glass.makeContainer(spacing: 24)
+        container.isUserInteractionEnabled = false
+        container.frame = view.bounds
+        view.insertSubview(container, aboveSubview: topBar)
+        morphSurface = container
+
+        func glass(frame: CGRect, radius: CGFloat, visible: Bool) -> UIVisualEffectView {
+            let piece = Glass.makeSurface(cornerRadius: radius)
+            if !visible { piece.effect = nil }
+            piece.frame = frame
+            container.contentView.addSubview(piece)
+            // Resolve the glass shape now, so its first frame isn't drawn square.
+            piece.layoutIfNeeded()
+            return piece
+        }
+        // `pill` stays the pill's shape; `strip` travels between the two shapes.
+        let pill = glass(frame: pillFrame, radius: pillRadius, visible: !open)
+        let strip = glass(frame: open ? pillFrame : stripFrame, radius: open ? pillRadius : stripRadius, visible: open)
+        if open, let snapshot = tabPill.snapshotView(afterScreenUpdates: false) {
+            // The pill's label shrinks into the glass as it pulls away.
+            snapshot.frame = strip.contentView.bounds
             snapshot.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
-            standIn.contentView.addSubview(snapshot)
+            strip.contentView.addSubview(snapshot)
+            UIView.animate(withDuration: 0.12, delay: 0, options: [.allowUserInteraction]) {
+                snapshot.alpha = 0
+                snapshot.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+            }
         }
-        view.insertSubview(standIn, aboveSubview: source)
-        // Resolve the glass shape now, so its first frame isn't drawn square.
-        standIn.layoutIfNeeded()
-        morphSurface = standIn
 
-        source.isUserInteractionEnabled = false
-        source.accessibilityElementsHidden = true
-        source.alpha = 0
-        target.isUserInteractionEnabled = true
-        target.accessibilityElementsHidden = false
-        target.transform = .identity
-        target.isHidden = false
-        target.alpha = 0
-        targetContent.alpha = 0
-        let targetFrame = restingFrame(target)
+        // The real strip shows its contents over the moving glass; its own glass stays off
+        // until the hand-off.
+        filmstrip.isUserInteractionEnabled = open
+        filmstrip.accessibilityElementsHidden = !open
+        filmstrip.isHidden = false
+        filmstrip.alpha = 1
+        filmstrip.setGlassVisible(false)
+        tabPill.alpha = 0
 
-        UIView.animate(withDuration: 0.12, delay: 0, options: [.allowUserInteraction]) {
-            snapshot?.alpha = 0
-            snapshot?.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
+        if open {
+            // Contents ride on the glass: they start squeezed into the pill and settle with it.
+            stripContent.alpha = 0
+            filmstrip.transform = Self.transform(from: stripFrame, to: pillFrame)
+            UIView.animate(withDuration: 0.26, delay: 0.14, options: [.allowUserInteraction, .curveEaseOut]) {
+                stripContent.alpha = 1
+            }
+        } else {
+            UIView.animate(withDuration: 0.12, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
+                stripContent.alpha = 0
+            }
         }
-        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.84, initialSpringVelocity: 0,
-                       options: [.allowUserInteraction, .beginFromCurrentState]) {
-            standIn.frame = targetFrame
-            Glass.setCornerRadius(self.glassRadius(of: target), of: standIn)
+
+        UIView.animate(springDuration: open ? 0.5 : 0.42, bounce: open ? 0.22 : 0.08, initialSpringVelocity: 0,
+                       delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
+            strip.frame = open ? stripFrame : pillFrame
+            Glass.setCornerRadius(open ? stripRadius : pillRadius, of: strip)
+            strip.effect = open ? UIGlassEffect(style: .regular) : nil
+            pill.effect = open ? nil : UIGlassEffect(style: .regular)
+            self.filmstrip.transform = open ? .identity : Self.transform(from: stripFrame, to: pillFrame)
         } completion: { _ in
             guard generation == self.morphGeneration else { return }
-            target.alpha = 1
-            standIn.removeFromSuperview()
-            self.morphSurface = nil
-            source.isHidden = true
-            UIView.animate(withDuration: 0.18, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
-                targetContent.alpha = 1
+            self.settleMorph()
+        }
+        if !open {
+            // A spring reports completion long after it looks settled: bring the pill's
+            // contents back as the glass arrives, not when the callback fires.
+            UIView.animate(withDuration: 0.16, delay: 0.22, options: [.allowUserInteraction]) {
+                self.tabPill.alpha = 1
+            } completion: { _ in
+                guard generation == self.morphGeneration else { return }
+                self.settleMorph()
             }
         }
     }
 
-    /// Ends a morph in progress and settles both bars on their final state.
+    /// Maps `frame` onto `target` (scale about the centre, then move).
+    private static func transform(from frame: CGRect, to target: CGRect) -> CGAffineTransform {
+        guard frame.width > 0, frame.height > 0 else { return .identity }
+        return CGAffineTransform(translationX: target.midX - frame.midX, y: target.midY - frame.midY)
+            .scaledBy(x: target.width / frame.width, y: target.height / frame.height)
+    }
+
+    /// Ends a morph in progress and settles the pill and strip on their final state.
     private func finishMorph() {
-        guard let morphSurface else { return }
+        guard morphSurface != nil else { return }
         morphGeneration += 1
-        morphSurface.removeFromSuperview()
-        self.morphSurface = nil
-        for bar in [toolDock, filmstrip] as [UIView] {
-            glassContent(of: bar).alpha = 1
-            bar.transform = .identity
-            bar.alpha = bar.isUserInteractionEnabled ? 1 : 0
-            bar.isHidden = !bar.isUserInteractionEnabled
-        }
+        settleMorph()
+    }
+
+    private func settleMorph() {
+        morphSurface?.removeFromSuperview()
+        morphSurface = nil
+        tabPill.alpha = 1
+        filmstrip.setGlassVisible(true)
+        filmstrip.glassContent.alpha = 1
+        filmstrip.transform = .identity
+        filmstrip.alpha = filmstrip.isUserInteractionEnabled ? 1 : 0
+        filmstrip.isHidden = !filmstrip.isUserInteractionEnabled
     }
 
     /// Disable outgoing controls immediately, but let the glass finish its exit.
@@ -2510,5 +2613,14 @@ extension EditWorkspaceViewController {
         state.borderRadius = detectionTool.borderRadius
         state.intensity = detectionTool.intensity
         detectionBar.apply(state, animated: animated)
+    }
+}
+
+// MARK: - UIGestureRecognizerDelegate
+
+extension EditWorkspaceViewController: UIGestureRecognizerDelegate {
+    /// Swipe up to close the strip works over its scrolling thumbnails too.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        gestureRecognizer === filmstripSwipeUp
     }
 }

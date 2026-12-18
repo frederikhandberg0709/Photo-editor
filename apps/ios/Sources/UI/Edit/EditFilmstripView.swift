@@ -1,7 +1,8 @@
 import UIKit
 
-/// Collapsible Liquid Glass filmstrip along the bottom of the Edit workspace, showing the
-/// project's photos under Review's active filter (All Photos | Selects) for one-tap jumping.
+/// Collapsible Liquid Glass filmstrip showing the project's photos under Review's active filter
+/// (All Photos | Selects) for one-tap jumping. Along the bottom on iPad; on iPhone it takes the
+/// header's place, opened from the photo pill.
 final class EditFilmstripView: UIView {
     var onSelect: ((PhotoItemDto) -> Void)?
     var onCollapse: (() -> Void)?
@@ -9,8 +10,14 @@ final class EditFilmstripView: UIView {
 
     private weak var pipeline: RenditionPipeline?
     private let surface = Glass.makeSurface(cornerRadius: AppTheme.Radius.card)
-    /// What sits on the glass (faded while the tool bar morphs into the filmstrip).
+    /// What sits on the glass (faded while the pill morphs into the filmstrip).
     var glassContent: UIView { surface.contentView }
+
+    /// Hides only the glass (contents stay) while a stand-in plays the glass in a morph.
+    func setGlassVisible(_ visible: Bool) {
+        guard !Glass.prefersOpaqueChrome else { return }
+        surface.effect = visible ? UIGlassEffect(style: .regular) : nil
+    }
     static let cornerRadius = AppTheme.Radius.card
     private let collapseButton = EditChrome.iconButton(systemImage: "chevron.down", accessibilityLabel: "Hide Filmstrip")
     private let filterButton = UIButton(type: .system)
@@ -24,6 +31,14 @@ final class EditFilmstripView: UIView {
     private var pixelSize: CGFloat = 192
 
     static let thumbnailSize: CGFloat = 52
+
+    /// iPhone: the strip sits at the top, so its collapse chevron points up.
+    var collapsesUpward = false {
+        didSet {
+            guard collapsesUpward != oldValue else { return }
+            EditChrome.setIcon(collapseButton, systemImage: collapsesUpward ? "chevron.up" : "chevron.down")
+        }
+    }
 
     init(pipeline: RenditionPipeline) {
         self.pipeline = pipeline

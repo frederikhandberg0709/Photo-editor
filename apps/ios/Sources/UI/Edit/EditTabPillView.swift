@@ -1,9 +1,10 @@
 import UIKit
 
-/// iPhone / compact-width Liquid Glass tab pill: active photo thumbnail + title + tab count.
-/// Swipe horizontally to switch to the adjacent tab; tap to open the Tab Overview.
+/// iPhone / compact-width Liquid Glass pill: active photo thumbnail + title + a chevron.
+/// Tap to open the filmstrip (which takes the header's place); swipe horizontally to step to
+/// the previous or next photo. iPhone has no visible tabs — those are an iPad affordance.
 final class EditTabPillView: UIView {
-    /// `-1` = previous tab, `+1` = next tab.
+    /// `-1` = previous photo, `+1` = next photo.
     var onSwitch: ((Int) -> Void)?
     var onTap: (() -> Void)?
 
@@ -13,12 +14,19 @@ final class EditTabPillView: UIView {
     private let thumbnail = UIImageView()
     private let titleLabel = UILabel()
     private let flagDot = EditChrome.dot(color: AppTheme.flagSelect)
-    private let countLabel = UILabel()
-    private let countBadge = UIView()
+    private let chevron = UIImageView(image: UIImage(systemName: "chevron.down"))
     private var ticket: RenditionTicket?
     private var photoId: String?
     private var tabCount = 0
     private var activeIndex = 0
+
+    /// The filmstrip is open.
+    var isExpanded = false {
+        didSet {
+            guard isExpanded != oldValue else { return }
+            accessibilityValue = isExpanded ? "Filmstrip shown" : nil
+        }
+    }
 
     init(pipeline: RenditionPipeline) {
         self.pipeline = pipeline
@@ -36,21 +44,13 @@ final class EditTabPillView: UIView {
         titleLabel.lineBreakMode = .byTruncatingMiddle
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         titleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        countBadge.setContentHuggingPriority(.required, for: .horizontal)
-        countLabel.setContentHuggingPriority(.required, for: .horizontal)
+        chevron.setContentHuggingPriority(.required, for: .horizontal)
+        chevron.setContentCompressionResistancePriority(.required, for: .horizontal)
+        chevron.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+        chevron.tintColor = AppTheme.textSecondary
+        chevron.contentMode = .center
 
-        countLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
-        countLabel.textColor = AppTheme.textPrimary
-        countLabel.textAlignment = .center
-        countLabel.translatesAutoresizingMaskIntoConstraints = false
-        countBadge.layer.cornerRadius = 6
-        countBadge.layer.cornerCurve = .continuous
-        countBadge.layer.borderWidth = 1.5
-        countBadge.layer.borderColor = AppTheme.textPrimary.cgColor
-        countBadge.addSubview(countLabel)
-        countBadge.translatesAutoresizingMaskIntoConstraints = false
-
-        [thumbnail, titleLabel, flagDot, countBadge].forEach { content.addArrangedSubview($0) }
+        [thumbnail, titleLabel, flagDot, chevron].forEach { content.addArrangedSubview($0) }
         content.axis = .horizontal
         content.alignment = .center
         content.spacing = 8
@@ -68,11 +68,7 @@ final class EditTabPillView: UIView {
             content.centerYAnchor.constraint(equalTo: surface.contentView.centerYAnchor),
             thumbnail.widthAnchor.constraint(equalToConstant: 24),
             thumbnail.heightAnchor.constraint(equalToConstant: 24),
-            countBadge.heightAnchor.constraint(equalToConstant: 22),
-            countBadge.widthAnchor.constraint(greaterThanOrEqualToConstant: 22),
-            countLabel.leadingAnchor.constraint(equalTo: countBadge.leadingAnchor, constant: 5),
-            countLabel.trailingAnchor.constraint(equalTo: countBadge.trailingAnchor, constant: -5),
-            countLabel.centerYAnchor.constraint(equalTo: countBadge.centerYAnchor),
+            chevron.widthAnchor.constraint(equalToConstant: 16),
         ])
 
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(handleTap)))
@@ -81,10 +77,7 @@ final class EditTabPillView: UIView {
 
         isAccessibilityElement = true
         accessibilityTraits = [.button, .adjustable]
-        accessibilityHint = "Opens the tab overview. Swipe up or down to switch tabs."
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: EditTabPillView, _: UITraitCollection) in
-            view.countBadge.layer.borderColor = AppTheme.textPrimary.resolvedColor(with: view.traitCollection).cgColor
-        }
+        accessibilityHint = "Shows the filmstrip. Swipe up or down to switch photos."
     }
 
     @available(*, unavailable)
@@ -95,8 +88,7 @@ final class EditTabPillView: UIView {
         activeIndex = index
         titleLabel.attributedText = active.map { EditChrome.tabTitle(($0.title as NSString).deletingPathExtension) }
         flagDot.isHidden = active?.isFlagged != true
-        countLabel.text = "\(count)"
-        accessibilityLabel = active.map { "\($0.accessibilityLabel), tab \(index + 1) of \(count)" } ?? "No tabs"
+        accessibilityLabel = active.map { "\($0.accessibilityLabel), photo \(index + 1) of \(count)" } ?? "No photo"
 
         guard let active, active.photoId != photoId || thumbnail.image == nil else { return }
         photoId = active.photoId

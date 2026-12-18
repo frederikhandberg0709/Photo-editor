@@ -122,6 +122,28 @@ final class PhotoCanvasView: UIView {
         }
     }
 
+    /// Changes `fitInsets`, optionally gliding the photo (and its zoom and pan) to the new area
+    /// instead of jumping, e.g. while chrome slides in over the canvas. Setting the target of a
+    /// glide in progress again leaves it running; any other value ends it.
+    func setFitInsets(_ insets: UIEdgeInsets, animated: Bool) {
+        if let insetAnimation {
+            if insetAnimation.to == insets { return }
+            stopInsetAnimation()
+        }
+        guard animated, insets != fitInsets, window != nil, fittedSize.width > 0, cropPresentation == nil,
+              !UIAccessibility.isReduceMotionEnabled
+        else {
+            fitInsets = insets
+            return
+        }
+        stopZoomAnimation()
+        insetAnimation = InsetAnimation(from: fitInsets, to: insets)
+        let link = CADisplayLink(target: CanvasDisplayLinkProxy(self), selector: #selector(CanvasDisplayLinkProxy.insetTick(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        insetLink = link
+    }
+
     var showsBefore = false {
         didSet {
             guard showsBefore != oldValue else { return }
@@ -166,6 +188,8 @@ final class PhotoCanvasView: UIView {
     private var isApplyingLayout = false
     private var backdrop = CIImage.empty()
     private var zoomLink: CADisplayLink?
+    private var insetLink: CADisplayLink?
+    private var insetAnimation: InsetAnimation?
     private var zoomAnimation: ZoomAnimation?
 
     override init(frame: CGRect) {
@@ -469,6 +493,48 @@ final class PhotoCanvasView: UIView {
         )
     }
 
+    private struct InsetAnimation {
+        let from: UIEdgeInsets
+        let to: UIEdgeInsets
+        var startTime: CFTimeInterval?
+        /// Matches the glass chrome's spring so photo and chrome move together.
+        static let duration: CFTimeInterval = 0.45
+    }
+
+    fileprivate func insetAnimationTick(_ link: CADisplayLink) {
+        guard var animation = insetAnimation else {
+            stopInsetAnimation()
+            return
+        }
+        let start = animation.startTime ?? link.timestamp
+        animation.startTime = start
+        insetAnimation = animation
+        let t = min(1, (link.targetTimestamp - start) / InsetAnimation.duration)
+        // Ease out (cubic): quick to respond, soft to land.
+        let p = 1 - pow(1 - t, 3)
+        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * p }
+        let from = animation.from, to = animation.to
+        fitInsets = UIEdgeInsets(top: mix(from.top, to.top), left: mix(from.left, to.left),
+                                 bottom: mix(from.bottom, to.bottom), right: mix(from.right, to.right))
+        if t >= 1 {
+            fitInsets = to
+            stopInsetAnimation()
+        }
+    }
+
+    /// Lands a glide in progress on its target at once.
+    private func finishInsetAnimation() {
+        guard let target = insetAnimation?.to else { return }
+        stopInsetAnimation()
+        fitInsets = target
+    }
+
+    private func stopInsetAnimation() {
+        insetLink?.invalidate()
+        insetLink = nil
+        insetAnimation = nil
+    }
+
     private func stopZoomAnimation() {
         zoomLink?.invalidate()
         zoomLink = nil
@@ -604,12 +670,14 @@ extension PhotoCanvasView: UIScrollViewDelegate {
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
         onZoomActivity?(true)
         selectionGesture.tool?.cancelDrawing()
+        finishInsetAnimation()
         stopZoomAnimation()
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         selectionGesture.tool?.cancelDrawing()
         // A touch interrupts the focus-zoom spring, like Photos.
+        finishInsetAnimation()
         stopZoomAnimation()
     }
 
@@ -643,5 +711,13 @@ private final class CanvasDisplayLinkProxy {
             return
         }
         canvas.zoomAnimationTick(link)
+    }
+
+    @objc func insetTick(_ link: CADisplayLink) {
+        guard let canvas else {
+            link.invalidate()
+            return
+        }
+        canvas.insetAnimationTick(link)
     }
 }

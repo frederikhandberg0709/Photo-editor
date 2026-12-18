@@ -1,0 +1,533 @@
+import UIKit
+
+/// Review: the project's culling grid.
+///
+/// - Prefetching thumbnail grid fed by `photo-core`'s prioritized decode queue (`RenditionPipeline`).
+/// - Floating Liquid Glass **All Photos | Selects** filter with live counts.
+/// - Tap opens the full-screen focus loupe (`PhotoViewerViewController`); returning restores the
+///   exact grid position and highlights the photo last inspected.
+/// - The last-viewed photo is persisted in `photo-core`, so Review and Edit share one selection
+///   and reopening the project scrolls back to it.
+final class ReviewViewController: UIViewController {
+    private enum Section { case main }
+
+    private let store: PhotoStore
+    private var project: ProjectSummaryDto
+    private var collectionView: UICollectionView!
+    private var dataSource: UICollectionViewDiffableDataSource<Section, String>!
+    private var photos: [String: PhotoItemDto] = [:]
+    private var orderedIds: [String] = []
+    private var filter: ReviewFilter = .all
+    private let filterBar = ReviewFilterBar()
+    private let statusCapsule = StatusCapsuleView()
+    private var emptyState: UIView?
+    private var emptyStateFilter: ReviewFilter?
+    private var messageResetWork: DispatchWorkItem?
+    private var lastViewedPersistWork: DispatchWorkItem?
+    private var pendingPhotoIds: [String] = []
+    private var uncommittedPendingCount = 0
+    /// Long edge (pixels) thumbnails are decoded at; bucketed so prefetch and cells share cache keys.
+    private var thumbnailPixelSize: CGFloat = 256
+
+    /// The photo last inspected (loupe or Edit); highlighted in the grid.
+    private(set) var currentPhotoId: String?
+    private weak var presentedViewer: PhotoViewerViewController?
+    private var needsReloadAfterViewer = false
+    private var isApplyingLocalChange = false
+    private var didRestoreInitialPosition = false
+
+    init(store: PhotoStore, project: ProjectSummaryDto) {
+        self.store = store
+        self.project = project
+        super.init(nibName: nil, bundle: nil)
+        title = project.name
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = AppTheme.surfaceBase
+        navigationItem.largeTitleDisplayMode = .never
+        navigationItem.rightBarButtonItem = Glass.prominentBarItem(
+            title: "Import",
+            image: UIImage(systemName: "square.and.arrow.down"),
+            primaryAction: UIAction(title: "Import", image: UIImage(systemName: "square.and.arrow.down")) { [weak self] _ in self?.presentImport() }
+        )
+        // Room for the floating filter bar; the grid scrolls underneath the glass.
+        additionalSafeAreaInsets.top = ReviewFilterBar.height + AppTheme.Spacing.s * 2
+        currentPhotoId = store.lastViewedPhotoId()
+
+        configureCollectionView()
+        configureChrome()
+
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(importJobsChanged), name: ImportCoordinator.jobsDidChange, object: nil)
+        center.addObserver(self, selector: #selector(importJobFinished(_:)), name: ImportCoordinator.jobDidFinish, object: nil)
+        center.addObserver(self, selector: #selector(storeDidChange), name: PhotoStore.projectsDidChange, object: store)
+        reload()
+        importJobsChanged()
+    }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        if !didRestoreInitialPosition {
+            didRestoreInitialPosition = true
+            collectionView.layoutIfNeeded()
+            if let id = currentPhotoId { scrollToPhoto(id, animated: false) }
+        } else if presentedViewer == nil, let id = store.lastViewedPhotoId(), id != currentPhotoId {
+            // Back from Edit: follow the photo that was being edited.
+            setCurrentPhoto(id, persist: false)
+            scrollToPhoto(id, animated: false)
+        }
+    }
+
+    // MARK: - Setup
+
+    private func configureCollectionView() {
+        collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: makeLayout())
+        collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        collectionView.backgroundColor = .clear
+        collectionView.alwaysBounceVertical = true
+        collectionView.delegate = self
+        collectionView.prefetchDataSource = self
+        collectionView.register(ReviewThumbnailCell.self, forCellWithReuseIdentifier: ReviewThumbnailCell.reuseIdentifier)
+        view.addSubview(collectionView)
+
+        dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { [weak self] collectionView, indexPath, photoId in
+            let cell = collectionView.dequeueReusableCell(withReuseIdentifier: ReviewThumbnailCell.reuseIdentifier, for: indexPath) as! ReviewThumbnailCell
+            if let self, let photo = self.photos[photoId] {
+                cell.configure(with: photo, pipeline: self.store.renditions, pixelSize: self.thumbnailPixelSize)
+                cell.isCurrent = photoId == self.currentPhotoId
+            }
+            return cell
+        }
+    }
+
+    private func makeLayout() -> UICollectionViewCompositionalLayout {
+        UICollectionViewCompositionalLayout { [weak self] _, environment in
+            let width = environment.container.effectiveContentSize.width
+            let spacing: CGFloat = 2
+            let columns = max(3, Int(width / 150))
+            let fraction = 1.0 / CGFloat(columns)
+            if let self {
+                let itemPixels = width * fraction * environment.traitCollection.displayScale
+                self.thumbnailPixelSize = Self.bucketedPixelSize(itemPixels)
+            }
+            let item = NSCollectionLayoutItem(layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(fraction), heightDimension: .fractionalWidth(fraction)))
+            let group = NSCollectionLayoutGroup.horizontal(
+                layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .fractionalWidth(fraction)),
+                repeatingSubitem: item,
+                count: columns
+            )
+            group.interItemSpacing = .fixed(spacing)
+            let section = NSCollectionLayoutSection(group: group)
+            section.interGroupSpacing = spacing
+            section.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 0, bottom: 96, trailing: 0)
+            return section
+        }
+    }
+
+    /// Rounds up to 64 px steps (max: photo-core's thumbnail tier) so cache keys stay stable.
+    static func bucketedPixelSize(_ pixels: CGFloat) -> CGFloat {
+        let bucket = (max(pixels, 64) / 64).rounded(.up) * 64
+        return min(bucket, PhotoStore.minimumThumbnailLongEdgePxCG)
+    }
+
+    private func configureChrome() {
+        filterBar.translatesAutoresizingMaskIntoConstraints = false
+        filterBar.filter = filter
+        filterBar.onChange = { [weak self] filter in self?.setFilter(filter) }
+        view.addSubview(filterBar)
+
+        statusCapsule.translatesAutoresizingMaskIntoConstraints = false
+        statusCapsule.onCancel = { [weak self] in
+            guard let self, let job = self.store.imports.activeJob(forProject: self.project.id) else { return }
+            self.store.imports.cancel(jobId: job.id)
+        }
+        view.addSubview(statusCapsule)
+
+        let safe = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            filterBar.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            filterBar.bottomAnchor.constraint(equalTo: safe.topAnchor, constant: -AppTheme.Spacing.s),
+            filterBar.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
+            filterBar.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -AppTheme.Spacing.l),
+
+            statusCapsule.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            statusCapsule.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -AppTheme.Spacing.l),
+            statusCapsule.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
+            statusCapsule.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -AppTheme.Spacing.l),
+            statusCapsule.widthAnchor.constraint(lessThanOrEqualToConstant: 460),
+        ])
+    }
+
+    // MARK: - Data
+
+    @objc private func storeDidChange() {
+        guard !isApplyingLocalChange else { return }
+        reload()
+    }
+
+    private func reload(animated: Bool = false, keepingPositionOf anchor: (id: String, offset: CGFloat)? = nil) {
+        if let updated = store.project(id: project.id) {
+            project = updated
+            title = updated.name
+        }
+        let allPending = store.imports.pendingPhotos(forProject: project.id)
+        pendingPhotoIds = allPending.map(\.id)
+        // Don't reshuffle the grid underneath the loupe; flag changes are patched in place and
+        // the list is refreshed once it closes.
+        if presentedViewer != nil {
+            needsReloadAfterViewer = true
+            uncommittedPendingCount = uncommitted(allPending, catalogIds: nil).count
+            updateCounts()
+            return
+        }
+
+        let catalog = (try? store.listPhotos(filter: filter.dto)) ?? []
+        // Photos still being copied appear immediately in All Photos; they're committed when the job finishes.
+        let pending = uncommitted(allPending, catalogIds: filter == .all ? Set(catalog.map(\.id)) : nil)
+        uncommittedPendingCount = pending.count
+        let list = catalog + (filter == .all ? pending : [])
+        let previous = photos
+        photos = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        orderedIds = list.map(\.id)
+        updateCounts()
+
+        var snapshot = NSDiffableDataSourceSnapshot<Section, String>()
+        snapshot.appendSections([.main])
+        snapshot.appendItems(orderedIds)
+        snapshot.reconfigureItems(list.filter { previous[$0.id] != nil && previous[$0.id] != $0 }.map(\.id))
+        dataSource.apply(snapshot, animatingDifferences: animated && view.window != nil)
+        updateEmptyState()
+
+        if let anchor {
+            restore(anchor: anchor)
+        }
+    }
+
+    /// Pending import photos not yet committed to the catalog (`catalogIds`: all catalog IDs if known).
+    private func uncommitted(_ pending: [PhotoItemDto], catalogIds: Set<String>?) -> [PhotoItemDto] {
+        guard !pending.isEmpty else { return [] }
+        let ids = catalogIds ?? Set(((try? store.listPhotos(filter: .all)) ?? []).map(\.id))
+        return pending.filter { !ids.contains($0.id) }
+    }
+
+    private func updateCounts() {
+        let counts = store.catalogCounts()
+        let total = (counts?.total ?? UInt32(photos.count)) + UInt32(uncommittedPendingCount)
+        filterBar.setCounts(all: total, selects: counts?.selects ?? 0)
+    }
+
+    private func updateEmptyState() {
+        let isEmpty = orderedIds.isEmpty
+        guard !isEmpty else {
+            if emptyStateFilter != filter {
+                emptyStateFilter = filter
+                let empty = filter == .all ? makeImportEmptyState() : EmptyStateView(
+                    systemImage: "flag",
+                    title: "No selects yet",
+                    message: "Flag the keepers while reviewing: tap Flag in the full-screen view, press F, or long-press a thumbnail."
+                )
+                collectionView.backgroundView = empty
+                emptyState = empty
+            }
+            return
+        }
+        if emptyState != nil {
+            collectionView.backgroundView = nil
+            emptyState = nil
+            emptyStateFilter = nil
+        }
+    }
+
+    private func makeImportEmptyState() -> UIView {
+        let button = Glass.makeButton(title: "Import Photos", systemImage: "square.and.arrow.down", prominent: true)
+        button.addAction(UIAction { [weak self] _ in self?.presentImport() }, for: .primaryActionTriggered)
+        return EmptyStateView(
+            systemImage: "sdcard",
+            title: "No photos yet",
+            message: "Connect a USB-C card reader or drive, or choose photos from Files or your Photos library. Originals are copied into the project and never modified.",
+            action: button
+        )
+    }
+
+    // MARK: - Filter
+
+    private func setFilter(_ newFilter: ReviewFilter) {
+        guard newFilter != filter else { return }
+        let anchor = positionAnchor()
+        let oldOrder = orderedIds
+        filter = newFilter
+        filterBar.filter = newFilter
+
+        // Keep the same moment in the shoot on screen: the anchor itself, or the nearest photo
+        // that survives the filter (Selects are a subset of All, in the same order).
+        var mapped: (id: String, offset: CGFloat)?
+        if let anchor {
+            let newList = (try? store.listPhotos(filter: newFilter.dto)) ?? []
+            let newIds = Set(newList.map(\.id))
+            if newFilter == .all || newIds.contains(anchor.id) {
+                mapped = anchor
+            } else if let start = oldOrder.firstIndex(of: anchor.id) {
+                let after = oldOrder[start...].first(where: newIds.contains)
+                let before = oldOrder[..<start].last(where: newIds.contains)
+                if let id = after ?? before { mapped = (id, anchor.offset) }
+            }
+        }
+        reload(animated: false, keepingPositionOf: mapped)
+        if mapped == nil {
+            collectionView.setContentOffset(CGPoint(x: 0, y: -collectionView.adjustedContentInset.top), animated: false)
+        }
+    }
+
+    /// The current photo if it's on screen, else the top-most visible photo, with its distance
+    /// from the top of the visible area.
+    private func positionAnchor() -> (id: String, offset: CGFloat)? {
+        let visibleTop = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
+        let visibleRect = CGRect(x: 0, y: visibleTop, width: collectionView.bounds.width, height: collectionView.bounds.height - collectionView.adjustedContentInset.top - collectionView.adjustedContentInset.bottom)
+        let visible = collectionView.indexPathsForVisibleItems
+            .compactMap { indexPath -> (String, CGRect)? in
+                guard let id = dataSource.itemIdentifier(for: indexPath),
+                      let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame,
+                      visibleRect.intersects(frame)
+                else { return nil }
+                return (id, frame)
+            }
+            .sorted { ($0.1.minY, $0.1.minX) < ($1.1.minY, $1.1.minX) }
+        if let currentPhotoId, let current = visible.first(where: { $0.0 == currentPhotoId }) {
+            return (currentPhotoId, current.1.minY - visibleTop)
+        }
+        guard let top = visible.first(where: { $0.1.minY >= visibleTop - 1 }) ?? visible.first else { return nil }
+        return (top.0, top.1.minY - visibleTop)
+    }
+
+    private func restore(anchor: (id: String, offset: CGFloat)) {
+        guard let indexPath = dataSource.indexPath(for: anchor.id) else { return }
+        collectionView.layoutIfNeeded()
+        guard let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame else { return }
+        let inset = collectionView.adjustedContentInset
+        let minY = -inset.top
+        let maxY = max(minY, collectionView.contentSize.height - collectionView.bounds.height + inset.bottom)
+        let y = min(max(frame.minY - anchor.offset - inset.top, minY), maxY)
+        collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: y), animated: false)
+    }
+
+    // MARK: - Current photo & position
+
+    private func setCurrentPhoto(_ photoId: String?, persist: Bool = true) {
+        guard photoId != currentPhotoId else { return }
+        currentPhotoId = photoId
+        for indexPath in collectionView.indexPathsForVisibleItems {
+            guard let cell = collectionView.cellForItem(at: indexPath) as? ReviewThumbnailCell else { continue }
+            cell.isCurrent = dataSource.itemIdentifier(for: indexPath) == photoId
+        }
+        guard persist else { return }
+        // Swiping through the loupe changes this rapidly; persist once it settles.
+        lastViewedPersistWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.store.setLastViewedPhoto(photoId) }
+        lastViewedPersistWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+    }
+
+    /// Scrolls `photoId` into view only if it isn't already fully visible.
+    private func scrollToPhoto(_ photoId: String, animated: Bool) {
+        guard let indexPath = dataSource.indexPath(for: photoId),
+              let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame
+        else { return }
+        let visibleRect = collectionView.bounds.inset(by: collectionView.adjustedContentInset)
+        if !visibleRect.contains(frame) {
+            collectionView.scrollToItem(at: indexPath, at: .centeredVertically, animated: animated)
+        }
+    }
+
+    // MARK: - Flag
+
+    private func toggleFlag(photoId: String) {
+        do {
+            isApplyingLocalChange = true
+            defer { isApplyingLocalChange = false }
+            let isFlagged = try store.toggleFlag(photoId: photoId)
+            UIImpactFeedbackGenerator(style: isFlagged ? .medium : .light).impactOccurred()
+            let anchor = filter == .selects ? nil : positionAnchor()
+            reload(animated: true, keepingPositionOf: anchor)
+        } catch {
+            presentError(error, title: "Couldn’t update flag")
+        }
+    }
+
+    // MARK: - Import
+
+    private func presentImport() {
+        let importController = ImportViewController(store: store, projectId: project.id, projectName: project.name)
+        let navigation = UINavigationController(rootViewController: importController)
+        navigation.modalPresentationStyle = .fullScreen
+        present(navigation, animated: true)
+    }
+
+    @objc private func importJobsChanged() {
+        let pendingIds = store.imports.pendingPhotos(forProject: project.id).map(\.id)
+        if pendingIds != pendingPhotoIds { reload() }
+
+        if let preparing = store.imports.preparing[project.id] {
+            messageResetWork?.cancel()
+            let fraction = Float(preparing.done) / Float(max(preparing.total, 1))
+            statusCapsule.apply(.progress("Preparing \(min(preparing.done + 1, preparing.total)) of \(preparing.total) from Photos…", fraction: fraction, cancellable: false))
+            return
+        }
+        guard let job = store.imports.activeJob(forProject: project.id) else {
+            if case .progress = statusCapsule.state { statusCapsule.apply(.hidden) }
+            return
+        }
+        messageResetWork?.cancel()
+        statusCapsule.apply(.progress(job.progressText, fraction: job.fraction, cancellable: true))
+    }
+
+    @objc private func importJobFinished(_ notification: Notification) {
+        guard let job = notification.userInfo?[ImportCoordinator.jobUserInfoKey] as? ImportCoordinator.Job,
+              job.projectId == project.id
+        else { return }
+        reload()
+        statusCapsule.apply(.message(job.resultText, isError: job.failed > 0))
+        messageResetWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.statusCapsule.apply(.hidden) }
+        messageResetWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
+    }
+
+    // MARK: - Loupe & Edit
+
+    private func presentViewer(photoId: String) {
+        let list = orderedIds.compactMap { photos[$0] }
+        guard let index = list.firstIndex(where: { $0.id == photoId }) else { return }
+        let placeholder = dataSource.indexPath(for: photoId)
+            .flatMap { collectionView.cellForItem(at: $0) as? ReviewThumbnailCell }?
+            .imageView.image
+        let viewer = PhotoViewerViewController(store: store, photos: list, startIndex: index, placeholder: placeholder)
+        viewer.delegate = self
+        presentedViewer = viewer
+        setCurrentPhoto(photoId)
+        present(viewer, animated: true)
+    }
+
+    private func openEdit(photoId: String) {
+        guard let photo = photos[photoId] ?? store.photo(id: photoId) else { return }
+        do {
+            try store.openTab(photoId: photoId)
+        } catch {
+            presentError(error, title: "Couldn’t open photo")
+            return
+        }
+        setCurrentPhoto(photoId)
+        lastViewedPersistWork?.perform()
+        let push = { [weak self] in
+            guard let self else { return }
+            self.navigationController?.pushViewController(EditWorkspaceViewController(store: self.store, photo: photo), animated: true)
+        }
+        if let viewer = presentedViewer {
+            viewer.dismiss(animated: true, completion: push)
+        } else {
+            push()
+        }
+    }
+}
+
+// MARK: - UICollectionViewDelegate
+
+extension ReviewViewController: UICollectionViewDelegate {
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        collectionView.deselectItem(at: indexPath, animated: false)
+        guard let photoId = dataSource.itemIdentifier(for: indexPath), photos[photoId]?.isMissing == false else { return }
+        presentViewer(photoId: photoId)
+    }
+
+    func collectionView(_ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
+        guard indexPaths.count == 1, let photoId = dataSource.itemIdentifier(for: indexPaths[0]), let photo = photos[photoId] else { return nil }
+        let isPending = pendingPhotoIds.contains(photoId)
+        return UIContextMenuConfiguration(identifier: photoId as NSString, previewProvider: nil) { [weak self] _ in
+            let flag = UIAction(
+                title: photo.isFlagged ? "Unflag" : "Flag as Select",
+                image: UIImage(systemName: photo.isFlagged ? "flag.slash" : "flag"),
+                attributes: isPending ? .disabled : []
+            ) { _ in self?.toggleFlag(photoId: photoId) }
+            let inspect = UIAction(title: "Check Focus", image: UIImage(systemName: "plus.magnifyingglass"), attributes: photo.isMissing ? .disabled : []) { _ in
+                self?.presentViewer(photoId: photoId)
+            }
+            let edit = UIAction(title: "Edit", image: UIImage(systemName: "slider.horizontal.3"), attributes: isPending || photo.isMissing ? .disabled : []) { _ in
+                self?.openEdit(photoId: photoId)
+            }
+            return UIMenu(title: photo.fileName, children: [flag, inspect, edit])
+        }
+    }
+}
+
+extension ReviewViewController: UICollectionViewDataSourcePrefetching {
+    func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
+        let list = indexPaths.compactMap { dataSource.itemIdentifier(for: $0).flatMap { photos[$0] } }
+        store.renditions.prefetch(list, maxPixelSize: thumbnailPixelSize)
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
+        store.renditions.cancelPrefetch(photoIds: indexPaths.compactMap { dataSource.itemIdentifier(for: $0) })
+    }
+}
+
+// MARK: - PhotoViewerDelegate
+
+extension ReviewViewController: PhotoViewerDelegate {
+    func photoViewer(_ viewer: PhotoViewerViewController, sourceImageViewFor photoId: String) -> UIImageView? {
+        guard let indexPath = dataSource.indexPath(for: photoId) else { return nil }
+        // Keep the grid in step with paging so the photo shrinks back into a visible cell.
+        let visibleRect = collectionView.bounds.inset(by: collectionView.adjustedContentInset)
+        let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame ?? .zero
+        if !visibleRect.contains(frame) {
+            collectionView.scrollToItem(at: indexPath, at: .centeredVertically, animated: false)
+            collectionView.layoutIfNeeded()
+        }
+        guard let cell = collectionView.cellForItem(at: indexPath) as? ReviewThumbnailCell, cell.imageView.image != nil else { return nil }
+        return cell.imageView
+    }
+
+    func photoViewer(_ viewer: PhotoViewerViewController, didShowPhoto photoId: String) {
+        setCurrentPhoto(photoId)
+    }
+
+    func photoViewer(_ viewer: PhotoViewerViewController, didToggleFlagFor photoId: String) {
+        do {
+            isApplyingLocalChange = true
+            defer { isApplyingLocalChange = false }
+            let isFlagged = try store.toggleFlag(photoId: photoId)
+            viewer.setFlagged(isFlagged, for: photoId)
+            // Patch the grid under the loupe; membership of Selects updates when it closes.
+            if var photo = photos[photoId] {
+                photo.isFlagged = isFlagged
+                photos[photoId] = photo
+                var snapshot = dataSource.snapshot()
+                if snapshot.indexOfItem(photoId) != nil {
+                    snapshot.reconfigureItems([photoId])
+                    dataSource.apply(snapshot, animatingDifferences: false)
+                }
+            }
+            needsReloadAfterViewer = true
+            updateCounts()
+        } catch {
+            viewer.presentError(error, title: "Couldn’t update flag")
+        }
+    }
+
+    func photoViewer(_ viewer: PhotoViewerViewController, didRequestEditFor photoId: String) {
+        openEdit(photoId: photoId)
+    }
+
+    func photoViewerDidDismiss(_ viewer: PhotoViewerViewController) {
+        guard presentedViewer === viewer || presentedViewer == nil else { return }
+        presentedViewer = nil
+        if needsReloadAfterViewer {
+            needsReloadAfterViewer = false
+            // Unflagged photos leave Selects now; keep the grid where the loupe left it.
+            reload(animated: true, keepingPositionOf: filter == .selects ? nil : positionAnchor())
+        }
+    }
+}

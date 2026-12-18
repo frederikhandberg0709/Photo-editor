@@ -26,7 +26,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 | --- | --- | --- | --- |
 | 1 | Project Scaffold & FFI Pipeline | ✅ | Universal UIKit Xcode project, automatic Rust FFI build phase, `PhotoStore`, Liquid Glass-ready shell, `PhotoEditorTests` |
 | 2 | Projects & Import (Device, SD Cards & External Drives) | ✅ | Projects grid, New/Open/Rename/Share, security-scoped bookmarks, USB-C SD card & drive import with multi-select |
-| 3 | Review, 100% Focus Check & Selects | ⬜ | High-FPS thumbnail grid, All/Selects Liquid Glass filter, full-screen 100% zoom inspection, Flag/Unflag, scroll restoration |
+| 3 | Review, 100% Focus Check & Selects | ✅ | High-FPS thumbnail grid, All/Selects Liquid Glass filter, full-screen 100% zoom inspection, Flag/Unflag, scroll restoration |
 | 4 | Edit Shell, Multi-Photo Tabs & Metal/CI Viewport | ⬜ | Multi-photo tab strip (iPad) / tab pill + overview (iPhone), filmstrip, 120 Hz Metal/Core Image non-destructive preview, Undo/Redo, Before/After |
 | 5 | Crop, Straighten & Light/Color Controls | ⬜ | Interactive crop frame & straighten dial, collapsible Liquid Glass Light & Color inspector matching Rust export math |
 | 6 | General Layer Stack, Blur Regions & Placed Images | ⬜ | Canvas draw/move/resize/rotate handles, Blur region border radius & intensity, transparent PNG logo import & opacity, Layers panel |
@@ -67,7 +67,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 - Importing a mix of RAW (DNG/CR3/NEF/ARW) and JPEG files from a USB-C SD card reader or Files folder succeeds without modifying source files, and projects persist cleanly across relaunches.
 
 **Implementation Notes**
-- **Projects:** `ProjectsViewController` + `ProjectCardCell` (cover from `get_or_generate_project_cover_thumbnail`). **Open Project** imports a `.photoproject` folder / `.photoproject.zip` from Files (`import_project_package`, conflict → copy); **Share Project** packages a `.photoproject.zip` via `export_project_package` and presents `UIActivityViewController`. `ProjectViewController` is a lightweight project home (photo grid + Import) that Milestone 3 replaces with the Review grid.
+- **Projects:** `ProjectsViewController` + `ProjectCardCell` (cover from `get_or_generate_project_cover_thumbnail`). **Open Project** imports a `.photoproject` folder / `.photoproject.zip` from Files (`import_project_package`, conflict → copy); **Share Project** packages a `.photoproject.zip` via `export_project_package` and presents `UIActivityViewController`. The project home became the Review grid (`ReviewViewController`) in Milestone 3.
 - **Storage access:** `BookmarkManager` (`Sources/Store`) persists up to 12 recent card/drive/folder bookmarks in `<data>/import-locations.json`; `SecurityScopedAccess` tokens balance start/stop and are held by the background import job until it finishes.
 - **Import:** `ImportViewController` with source strip (Photos · Card / Drive / Folder · Files · recent locations), folder sections, tap / one-finger swipe (`SwipeSelectionModel`) / two-finger multi-select, iPad preview pane and iPhone long-press peek. Folder discovery and RAW/JPEG classification come from `photo-core` (`scan_import_folder`, `classify_import_files`, `classify_photo_path`); pre-import thumbnails use ImageIO downsampling (embedded RAW previews).
 - **Background import:** `ImportCoordinator` always uses `CopyToProject` (cards get ejected; Photos exports are temporary), polls `drain_import_events`, and keeps running when the Import screen is dismissed. `photo-core` de-duplicates copy-imports by SHA-256 content hash, so re-importing a card never duplicates frames.
@@ -77,7 +77,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 
 ---
 
-### Milestone 3 — Review, 100% Focus Check & Selects
+### Milestone 3 — Review, 100% Focus Check & Selects (✅ Done)
 
 **Dependency:** Backend Milestone 1 & 3.
 
@@ -92,6 +92,15 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 **Exit Criteria**
 - Scrolling a 500-photo shoot stays smooth at display refresh rate on physical hardware without memory spikes.
 - Returning from full-screen inspection or switching between Review and Edit preserves the exact selected photo and grid position.
+
+**Implementation Notes**
+- **Review grid:** `ReviewViewController` + `ReviewThumbnailCell` (Sources/UI/Review). Thumbnails come from `RenditionPipeline` (Sources/Store): visible cells enqueue `enqueue_rendition` at `.visible`, `UICollectionViewDataSourcePrefetching` at `.prefetch`; requests for one photo share a job (priority raised via `reprioritize_decode_job`), and jobs nobody waits for are cancelled (`cancel_decode_job`). The pipeline is the **single consumer of `drain_decode_events`** (polled at ~60 Hz only while jobs are outstanding). Rendition JPEGs are decoded at a bucketed cell pixel size by `ImageLoader` so cache hits complete synchronously. Uncommitted import photos fall back to ImageIO on the managed copy.
+- **Filter bar:** `ReviewFilterBar`, a glass-hosted `UISegmentedControl` floating under the navigation bar (`additionalSafeAreaInsets` reserve its space; the grid scrolls underneath). Counts come from `catalog_counts` plus uncommitted import photos. Switching filters keeps the same moment of the shoot on screen (anchor photo, or the nearest surviving Select).
+- **Selects:** Flag/Unflag from the loupe pill, `F`, or the thumbnail context menu (`toggle_flag`). While the loupe is open the grid is patched in place; Selects membership refreshes when it closes so the dismiss animation still finds its cell.
+- **Focus loupe:** `PhotoViewerViewController` + `ZoomingPhotoCell`. Image tiers: grid thumbnail → screen-sized display image → full-resolution tiles (`TiledImageView`, a `CATiledLayer` whose detail levels reach 1:1). `LoupeImageLoader` follows the backend contract for culling: RAW shows the embedded full-size camera JPEG (`decode_photo` with `fastPreview`, so loupe colours match the thumbnails), JPEG decodes the original with ImageIO (no FFI copy). Display images are prefetched for neighbouring pages; full resolution is decoded only for the settled page (~0.3 s after paging stops) and released when it scrolls away. Double-tap / `Z` / the zoom chip toggle instantly between Fit and true 100% centred on the tap point (`LoupeZoomMath`); pinch goes to 200% of 1:1.
+- **Position & selection:** the photo last shown in the loupe is highlighted in the grid and persisted with `set_last_viewed_photo` (debounced), so returning from the loupe or Edit, or reopening the project, scrolls back to it.
+- **Edit:** the loupe's **Edit** (`E`) and the context menu call `open_tab` (open or focus) and push `EditWorkspaceViewController`, a minimal stand-in that Milestone 4's tabbed Metal/Core Image workspace replaces.
+- **Keyboard (early, ahead of Milestone 9):** loupe `←`/`→`, `F`, `E`, `Z`, `Esc`.
 
 ---
 

@@ -1,7 +1,10 @@
 import UIKit
 
-/// One full-screen page: pinch/pan zoom via `UIScrollView`, double-tap toggles between fit and a
-/// close-up centered on the tap point, image stays centered while zooming.
+/// One full-screen loupe page: pinch/pan zoom via `UIScrollView`, double-tap toggles instantly
+/// between Fit and true 100% (1:1 pixel) centred on the tap point.
+///
+/// Image tiers, sharpest last: grid thumbnail (instant) → screen-sized display image →
+/// full-resolution tiles (`TiledImageView`), decoded only for the page being inspected.
 final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
     static let reuseIdentifier = "ZoomingPhotoCell"
     /// Horizontal gap between pages (the paging collection view is widened by this amount).
@@ -10,12 +13,17 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
     let scrollView = UIScrollView()
     let imageView = UIImageView()
     var onSingleTap: (() -> Void)?
+    /// Called whenever the zoom scale changes (HUD readout).
+    var onZoomChange: (() -> Void)?
 
     private(set) var photoId: String?
     private var photo: PhotoItemDto?
-    private var thumbnailRequest: RenditionRequest?
-    private var proxyRequest: RenditionRequest?
-    private var hasHighResImage = false
+    private weak var store: PhotoStore?
+    private var thumbnailTicket: RenditionTicket?
+    private var displayOperation: Operation?
+    private var fullResolutionOperation: Operation?
+    private var tiledView: TiledImageView?
+    private var hasDisplayImage = false
     private var lastLayoutSize: CGSize = .zero
     private var gestureDependenciesInstalled = false
 
@@ -31,6 +39,7 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
 
         imageView.contentMode = .scaleAspectFit
         imageView.accessibilityIgnoresInvertColors = true
+        imageView.clipsToBounds = true
         scrollView.addSubview(imageView)
 
         let doubleTap = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
@@ -48,12 +57,13 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
 
     override func prepareForReuse() {
         super.prepareForReuse()
-        thumbnailRequest?.cancel()
-        proxyRequest?.cancel()
+        cancelLoads()
+        releaseFullResolution()
         imageView.image = nil
-        hasHighResImage = false
+        hasDisplayImage = false
         photoId = nil
         photo = nil
+        onZoomChange = nil
         scrollView.transform = .identity
         scrollView.zoomScale = 1
     }
@@ -65,29 +75,39 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
         scrollView.panGestureRecognizer.require(toFail: dismissPan)
     }
 
-    var isZoomedIn: Bool {
-        scrollView.zoomScale > scrollView.minimumZoomScale + 0.01
-    }
-
-    func configure(with photo: PhotoItemDto, placeholder: UIImage?, store: PhotoStore) {
+    func configure(with photo: PhotoItemDto, placeholder: UIImage?, store: PhotoStore, displayPixelSize: CGFloat) {
         self.photo = photo
+        self.store = store
         photoId = photo.id
         accessibilityLabel = photo.fileName
+        let id = photo.id
+
+        if let cached = store.loupeImages.cachedDisplayImage(for: photo, maxPixelSize: displayPixelSize) {
+            hasDisplayImage = true
+            setImage(cached)
+            return
+        }
         if let placeholder {
             setImage(placeholder)
         } else {
-            let id = photo.id
-            thumbnailRequest = RenditionLoader.load(photo, tier: .thumbnail, maxPixelSize: 512, store: store) { [weak self] image in
-                guard let self, self.photoId == id, !self.hasHighResImage, let image else { return }
+            thumbnailTicket = store.renditions.request(photo, priority: .immediate, maxPixelSize: PhotoStore.minimumThumbnailLongEdgePxCG) { [weak self] image in
+                guard let self, self.photoId == id, !self.hasDisplayImage, let image else { return }
                 self.setImage(image)
             }
         }
-        let id = photo.id
-        proxyRequest = RenditionLoader.load(photo, tier: .proxy, maxPixelSize: nil, store: store) { [weak self] image in
+        displayOperation = store.loupeImages.loadDisplayImage(for: photo, maxPixelSize: displayPixelSize) { [weak self] image in
             guard let self, self.photoId == id, let image else { return }
-            self.hasHighResImage = true
+            self.hasDisplayImage = true
+            self.thumbnailTicket?.cancel()
             self.setImage(image)
         }
+    }
+
+    private func cancelLoads() {
+        thumbnailTicket?.cancel()
+        thumbnailTicket = nil
+        displayOperation?.cancel()
+        displayOperation = nil
     }
 
     private func setImage(_ image: UIImage) {
@@ -97,6 +117,103 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
         if aspectChanged {
             layoutForImage()
         }
+    }
+
+    // MARK: - Full resolution (1:1 focus check)
+
+    var hasFullResolution: Bool { tiledView != nil }
+
+    /// Starts decoding the full-resolution frame for this page (idempotent).
+    func loadFullResolution() {
+        guard tiledView == nil, fullResolutionOperation == nil, let photo, !photo.isMissing, let store else { return }
+        let id = photo.id
+        fullResolutionOperation = store.loupeImages.loadFullResolution(for: photo) { [weak self] image in
+            guard let self, self.photoId == id else { return }
+            self.fullResolutionOperation = nil
+            guard let image else { return }
+            self.installFullResolution(image)
+        }
+    }
+
+    /// Frees the full-resolution bitmap (page scrolled away or memory pressure).
+    func releaseFullResolution() {
+        fullResolutionOperation?.cancel()
+        fullResolutionOperation = nil
+        tiledView?.removeFromSuperview()
+        tiledView = nil
+    }
+
+    private func installFullResolution(_ image: CGImage) {
+        tiledView?.removeFromSuperview()
+        let oneToOne = LoupeZoomMath.oneToOneScale(
+            imagePixelSize: CGSize(width: image.width, height: image.height),
+            fittedSize: imageView.bounds.size,
+            screenScale: screenScale
+        )
+        let tiled = TiledImageView(image: image, levelsOfDetailBias: LoupeZoomMath.tiledLevelsOfDetailBias(oneToOne: oneToOne))
+        tiled.frame = imageView.bounds
+        tiled.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        tiled.isHidden = !isZoomedIn
+        imageView.addSubview(tiled)
+        tiledView = tiled
+        scrollView.maximumZoomScale = max(scrollView.zoomScale, LoupeZoomMath.maximumScale(oneToOne: oneToOne))
+        onZoomChange?()
+    }
+
+    // MARK: - Zoom
+
+    var isZoomedIn: Bool {
+        scrollView.zoomScale > scrollView.minimumZoomScale + 0.01
+    }
+
+    private var screenScale: CGFloat {
+        window?.screen.scale ?? traitCollection.displayScale
+    }
+
+    /// Pixel size of the sharpest source for this page (full-res once loaded, else catalog size).
+    private var imagePixelSize: CGSize {
+        if let image = tiledView?.image {
+            return CGSize(width: image.width, height: image.height)
+        }
+        if let photo, photo.width > 0, photo.height > 0 {
+            return CGSize(width: Int(photo.width), height: Int(photo.height))
+        }
+        let size = imageView.image?.size ?? .zero
+        let scale = imageView.image?.scale ?? 1
+        return CGSize(width: size.width * scale, height: size.height * scale)
+    }
+
+    /// Zoom scale at which one photo pixel maps to one screen pixel.
+    var oneToOneScale: CGFloat {
+        LoupeZoomMath.oneToOneScale(imagePixelSize: imagePixelSize, fittedSize: imageView.bounds.size, screenScale: screenScale)
+    }
+
+    var zoomReadout: String {
+        LoupeZoomMath.readout(zoomScale: scrollView.zoomScale, oneToOne: oneToOneScale)
+    }
+
+    /// Fit ↔ 100%, instantly. `point` is in `imageView` coordinates (defaults to the centre).
+    func toggleFocusZoom(at point: CGPoint? = nil) {
+        if isZoomedIn {
+            scrollView.setZoomScale(scrollView.minimumZoomScale, animated: false)
+            return
+        }
+        loadFullResolution()
+        let bounds = imageView.bounds
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        let target = min(scrollView.maximumZoomScale, LoupeZoomMath.focusScale(oneToOne: oneToOneScale))
+        var center = point ?? CGPoint(x: bounds.midX, y: bounds.midY)
+        center.x = min(max(center.x, bounds.minX), bounds.maxX)
+        center.y = min(max(center.y, bounds.minY), bounds.maxY)
+
+        scrollView.setZoomScale(target, animated: false)
+        // Place the tapped pixel in the middle of the viewport, clamped to the content.
+        let viewport = scrollView.bounds.size
+        let inset = scrollView.contentInset
+        let content = scrollView.contentSize
+        let x = min(max(center.x * target - viewport.width / 2, -inset.left), max(-inset.left, content.width - viewport.width + inset.right))
+        let y = min(max(center.y * target - viewport.height / 2, -inset.top), max(-inset.top, content.height - viewport.height + inset.bottom))
+        scrollView.contentOffset = CGPoint(x: x, y: y)
     }
 
     override func layoutSubviews() {
@@ -122,17 +239,10 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
         let fitted = CGSize(width: (image.size.width * fitScale).rounded(), height: (image.size.height * fitScale).rounded())
         imageView.frame = CGRect(origin: .zero, size: fitted)
         scrollView.contentSize = fitted
-        scrollView.maximumZoomScale = max(4, oneToOneScale(fitted: fitted) * 2)
+        scrollView.maximumZoomScale = LoupeZoomMath.maximumScale(oneToOne: oneToOneScale)
+        tiledView?.isHidden = true
         centerContent()
-    }
-
-    /// Zoom scale at which one original photo pixel maps to one screen pixel.
-    private func oneToOneScale(fitted: CGSize) -> CGFloat {
-        guard let photo, fitted.width > 0 else { return 2 }
-        let screenScale = window?.screen.scale ?? UIScreen.main.scale
-        let originalLongEdge = CGFloat(max(photo.width, photo.height))
-        let fittedLongEdge = max(fitted.width, fitted.height) * screenScale
-        return max(1, originalLongEdge / max(fittedLongEdge, 1))
+        onZoomChange?()
     }
 
     private func centerContent() {
@@ -149,8 +259,14 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
         imageView
     }
 
+    func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        loadFullResolution()
+    }
+
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         centerContent()
+        tiledView?.isHidden = !isZoomedIn
+        onZoomChange?()
     }
 
     // MARK: - Gestures
@@ -160,13 +276,10 @@ final class ZoomingPhotoCell: UICollectionViewCell, UIScrollViewDelegate {
     }
 
     @objc private func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
-        if isZoomedIn {
-            scrollView.setZoomScale(scrollView.minimumZoomScale, animated: true)
-            return
-        }
-        let target = min(scrollView.maximumZoomScale, max(2.5, oneToOneScale(fitted: imageView.bounds.size)))
-        let point = gesture.location(in: imageView)
-        let size = CGSize(width: scrollView.bounds.width / target, height: scrollView.bounds.height / target)
-        scrollView.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height), animated: true)
+        toggleFocusZoom(at: gesture.location(in: imageView))
     }
+}
+
+extension PhotoStore {
+    static var minimumThumbnailLongEdgePxCG: CGFloat { CGFloat(minimumThumbnailLongEdgePx) }
 }

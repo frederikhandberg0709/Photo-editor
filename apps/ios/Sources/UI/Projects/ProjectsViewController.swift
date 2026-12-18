@@ -179,7 +179,7 @@ final class ProjectsViewController: UIViewController {
     private func open(projectId: String) {
         do {
             let project = try store.openProject(id: projectId)
-            navigationController?.pushViewController(ProjectViewController(store: store, project: project), animated: true)
+            navigationController?.pushViewController(ReviewViewController(store: store, project: project), animated: true)
         } catch {
             presentError(error, title: "Couldn’t open project")
         }

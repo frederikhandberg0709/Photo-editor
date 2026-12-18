@@ -33,6 +33,10 @@ final class PhotoStore {
 
     let bookmarks: BookmarkManager
     private(set) lazy var imports = ImportCoordinator(store: self)
+    /// Grid thumbnails through `photo-core`'s prioritized decode queue (Review, viewer).
+    private(set) lazy var renditions = RenditionPipeline(store: self)
+    /// Screen-sized and full-resolution (100% focus check) images for the full-screen loupe.
+    private(set) lazy var loupeImages = LoupeImageLoader(store: self)
 
     init(dataDirectory: URL) {
         self.dataDirectory = dataDirectory
@@ -201,6 +205,45 @@ final class PhotoStore {
 
     func catalogCounts() -> CatalogCountsDto? {
         try? controller?.catalogCounts()
+    }
+
+    func photo(id: String) -> PhotoItemDto? {
+        (try? controller?.getPhoto(photoId: id)) ?? nil
+    }
+
+    // MARK: - Review & Selects
+
+    /// Flags or unflags a photo as a Select. Fast manifest mutation; safe on the main actor.
+    @discardableResult
+    func toggleFlag(photoId: String) throws -> Bool {
+        let isFlagged = try requireController().toggleFlag(photoId: photoId)
+        notifyProjectsChanged()
+        return isFlagged
+    }
+
+    /// The photo last inspected in Review/Edit, so both screens restore the same position.
+    func lastViewedPhotoId() -> String? {
+        (try? controller?.lastViewedPhotoId()) ?? nil
+    }
+
+    /// Persists the last-viewed photo off the main thread (each change rewrites the manifest).
+    func setLastViewedPhoto(_ photoId: String?) {
+        guard let controller else { return }
+        ffiQueue.async {
+            try? controller.setLastViewedPhoto(photoId: photoId)
+        }
+    }
+
+    // MARK: - Tabs
+
+    /// Opens (or focuses) the Edit tab for `photoId`.
+    @discardableResult
+    func openTab(photoId: String) throws -> TabItemDto {
+        try requireController().openTab(photoId: photoId)
+    }
+
+    func listTabs() -> [TabItemDto] {
+        (try? controller?.listTabs()) ?? []
     }
 
     // MARK: - Import source discovery (read-only; caller holds security-scoped access)

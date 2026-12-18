@@ -22,7 +22,7 @@
 		B0000009000000000000010D /* StatusCapsuleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000010C /* StatusCapsuleView.swift */; };
 		B0000009000000000000010F /* ProjectCardCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000010E /* ProjectCardCell.swift */; };
 		B00000090000000000000111 /* ProjectsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000110 /* ProjectsViewController.swift */; };
-		B00000090000000000000113 /* ProjectViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000112 /* ProjectViewController.swift */; };
+		B00000090000000000000113 /* ReviewViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000112 /* ReviewViewController.swift */; };
 		B00000090000000000000115 /* ImportCandidateCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000114 /* ImportCandidateCell.swift */; };
 		B00000090000000000000117 /* ImportPreviewPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000116 /* ImportPreviewPane.swift */; };
 		B00000090000000000000119 /* ImportViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000118 /* ImportViewController.swift */; };
@@ -33,10 +33,16 @@
 		B00000090000000000000123 /* BookmarkManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000122 /* BookmarkManagerTests.swift */; };
 		B00000090000000000000125 /* SwipeSelectionModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000124 /* SwipeSelectionModelTests.swift */; };
 		B00000090000000000000127 /* PhotoLibraryStagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000126 /* PhotoLibraryStagerTests.swift */; };
-		B0000009000000000000012E /* RenditionLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000012D /* RenditionLoader.swift */; };
 		B00000090000000000000130 /* PhotoViewerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000012F /* PhotoViewerViewController.swift */; };
 		B00000090000000000000132 /* PhotoZoomTransition.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000131 /* PhotoZoomTransition.swift */; };
 		B00000090000000000000134 /* ZoomingPhotoCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000133 /* ZoomingPhotoCell.swift */; };
+		B00000090000000000000201 /* RenditionPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000200 /* RenditionPipeline.swift */; };
+		B00000090000000000000203 /* LoupeImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000202 /* LoupeImageLoader.swift */; };
+		B00000090000000000000205 /* ReviewFilterBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000204 /* ReviewFilterBar.swift */; };
+		B00000090000000000000207 /* ReviewThumbnailCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000206 /* ReviewThumbnailCell.swift */; };
+		B00000090000000000000209 /* TiledImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000208 /* TiledImageView.swift */; };
+		B0000009000000000000020B /* EditWorkspaceViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000020A /* EditWorkspaceViewController.swift */; };
+		B0000009000000000000020D /* ReviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000020C /* ReviewTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -70,7 +76,7 @@
 		B0000008000000000000010C /* StatusCapsuleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusCapsuleView.swift; sourceTree = "<group>"; };
 		B0000008000000000000010E /* ProjectCardCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectCardCell.swift; sourceTree = "<group>"; };
 		B00000080000000000000110 /* ProjectsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectsViewController.swift; sourceTree = "<group>"; };
-		B00000080000000000000112 /* ProjectViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectViewController.swift; sourceTree = "<group>"; };
+		B00000080000000000000112 /* ReviewViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewViewController.swift; sourceTree = "<group>"; };
 		B00000080000000000000114 /* ImportCandidateCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportCandidateCell.swift; sourceTree = "<group>"; };
 		B00000080000000000000116 /* ImportPreviewPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportPreviewPane.swift; sourceTree = "<group>"; };
 		B00000080000000000000118 /* ImportViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportViewController.swift; sourceTree = "<group>"; };
@@ -81,10 +87,16 @@
 		B00000080000000000000122 /* BookmarkManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookmarkManagerTests.swift; sourceTree = "<group>"; };
 		B00000080000000000000124 /* SwipeSelectionModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeSelectionModelTests.swift; sourceTree = "<group>"; };
 		B00000080000000000000126 /* PhotoLibraryStagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibraryStagerTests.swift; sourceTree = "<group>"; };
-		B0000008000000000000012D /* RenditionLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenditionLoader.swift; sourceTree = "<group>"; };
 		B0000008000000000000012F /* PhotoViewerViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoViewerViewController.swift; sourceTree = "<group>"; };
 		B00000080000000000000131 /* PhotoZoomTransition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoZoomTransition.swift; sourceTree = "<group>"; };
 		B00000080000000000000133 /* ZoomingPhotoCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoomingPhotoCell.swift; sourceTree = "<group>"; };
+		B00000080000000000000200 /* RenditionPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenditionPipeline.swift; sourceTree = "<group>"; };
+		B00000080000000000000202 /* LoupeImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoupeImageLoader.swift; sourceTree = "<group>"; };
+		B00000080000000000000204 /* ReviewFilterBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewFilterBar.swift; sourceTree = "<group>"; };
+		B00000080000000000000206 /* ReviewThumbnailCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewThumbnailCell.swift; sourceTree = "<group>"; };
+		B00000080000000000000208 /* TiledImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TiledImageView.swift; sourceTree = "<group>"; };
+		B0000008000000000000020A /* EditWorkspaceViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditWorkspaceViewController.swift; sourceTree = "<group>"; };
+		B0000008000000000000020C /* ReviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -157,8 +169,9 @@
 		B00000070000000000000006 /* Store */ = {
 			isa = PBXGroup;
 			children = (
+				B00000080000000000000202 /* LoupeImageLoader.swift */,
+				B00000080000000000000200 /* RenditionPipeline.swift */,
 				B00000080000000000000009 /* PhotoStore.swift */,
-				B0000008000000000000012D /* RenditionLoader.swift */,
 				B00000080000000000000100 /* BookmarkManager.swift */,
 				B00000080000000000000102 /* ImageLoader.swift */,
 				B00000080000000000000104 /* ImportCoordinator.swift */,
@@ -174,7 +187,8 @@
 				B00000070000000000000128 /* Theme */,
 				B00000070000000000000129 /* Components */,
 				B0000007000000000000012A /* Projects */,
-				B0000007000000000000012B /* Project */,
+				B0000007000000000000012B /* Review */,
+				B00000070000000000000210 /* Edit */,
 				B0000007000000000000012C /* Import */,
 			);
 			path = UI;
@@ -191,6 +205,7 @@
 		B00000070000000000000009 /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				B0000008000000000000020C /* ReviewTests.swift */,
 				B0000008000000000000000C /* PhotoStoreTests.swift */,
 				B0000008000000000000011C /* TestSupport.swift */,
 				B0000008000000000000011E /* ProjectsTests.swift */,
@@ -237,12 +252,14 @@
 			path = Projects;
 			sourceTree = "<group>";
 		};
-		B0000007000000000000012B /* Project */ = {
+		B0000007000000000000012B /* Review */ = {
 			isa = PBXGroup;
 			children = (
-				B00000080000000000000112 /* ProjectViewController.swift */,
+				B00000080000000000000206 /* ReviewThumbnailCell.swift */,
+				B00000080000000000000204 /* ReviewFilterBar.swift */,
+				B00000080000000000000112 /* ReviewViewController.swift */,
 			);
-			path = Project;
+			path = Review;
 			sourceTree = "<group>";
 		};
 		B0000007000000000000012C /* Import */ = {
@@ -259,11 +276,20 @@
 		B00000070000000000000135 /* Viewer */ = {
 			isa = PBXGroup;
 			children = (
+				B00000080000000000000208 /* TiledImageView.swift */,
 				B0000008000000000000012F /* PhotoViewerViewController.swift */,
 				B00000080000000000000131 /* PhotoZoomTransition.swift */,
 				B00000080000000000000133 /* ZoomingPhotoCell.swift */,
 			);
 			path = Viewer;
+			sourceTree = "<group>";
+		};
+		B00000070000000000000210 /* Edit */ = {
+			isa = PBXGroup;
+			children = (
+				B0000008000000000000020A /* EditWorkspaceViewController.swift */,
+			);
+			path = Edit;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -396,6 +422,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B0000009000000000000020B /* EditWorkspaceViewController.swift in Sources */,
+				B00000090000000000000209 /* TiledImageView.swift in Sources */,
+				B00000090000000000000207 /* ReviewThumbnailCell.swift in Sources */,
+				B00000090000000000000205 /* ReviewFilterBar.swift in Sources */,
+				B00000090000000000000203 /* LoupeImageLoader.swift in Sources */,
+				B00000090000000000000201 /* RenditionPipeline.swift in Sources */,
 				B00000090000000000000006 /* PhotoFFI.swift in Sources */,
 				B00000090000000000000002 /* AppDelegate.swift in Sources */,
 				B00000090000000000000003 /* SceneDelegate.swift in Sources */,
@@ -403,7 +435,6 @@
 				B00000090000000000000134 /* ZoomingPhotoCell.swift in Sources */,
 				B00000090000000000000132 /* PhotoZoomTransition.swift in Sources */,
 				B00000090000000000000130 /* PhotoViewerViewController.swift in Sources */,
-				B0000009000000000000012E /* RenditionLoader.swift in Sources */,
 				B00000090000000000000101 /* BookmarkManager.swift in Sources */,
 				B00000090000000000000103 /* ImageLoader.swift in Sources */,
 				B00000090000000000000105 /* ImportCoordinator.swift in Sources */,
@@ -413,7 +444,7 @@
 				B0000009000000000000010D /* StatusCapsuleView.swift in Sources */,
 				B0000009000000000000010F /* ProjectCardCell.swift in Sources */,
 				B00000090000000000000111 /* ProjectsViewController.swift in Sources */,
-				B00000090000000000000113 /* ProjectViewController.swift in Sources */,
+				B00000090000000000000113 /* ReviewViewController.swift in Sources */,
 				B00000090000000000000115 /* ImportCandidateCell.swift in Sources */,
 				B00000090000000000000117 /* ImportPreviewPane.swift in Sources */,
 				B00000090000000000000119 /* ImportViewController.swift in Sources */,
@@ -425,6 +456,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B0000009000000000000020D /* ReviewTests.swift in Sources */,
 				B00000090000000000000007 /* PhotoStoreTests.swift in Sources */,
 				B0000009000000000000011D /* TestSupport.swift in Sources */,
 				B0000009000000000000011F /* ProjectsTests.swift in Sources */,

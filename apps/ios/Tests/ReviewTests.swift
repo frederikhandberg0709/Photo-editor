@@ -1,0 +1,234 @@
+import XCTest
+@testable import PhotoEditor
+
+final class ReviewTests: XCTestCase {
+    private var root: URL!
+    private var dataDir: URL!
+
+    override func setUp() {
+        super.setUp()
+        root = TestSupport.makeTempDirectory("review")
+        dataDir = root.appendingPathComponent("data", isDirectory: true)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: root)
+        super.tearDown()
+    }
+
+    /// A store with an open project holding `count` imported JPEGs (catalog order = file order).
+    private func makeShoot(count: Int, size: CGSize = CGSize(width: 96, height: 64)) throws -> (PhotoStore, [PhotoItemDto]) {
+        let store = PhotoStore(dataDirectory: dataDir)
+        let project = try store.createProject(name: "Review")
+        _ = try store.openProject(id: project.id)
+        let card = root.appendingPathComponent("card", isDirectory: true)
+        let files = try (1...count).map {
+            try TestSupport.writeJPEG(to: card.appendingPathComponent(String(format: "IMG_%04d.JPG", $0)), seed: $0, size: size)
+        }
+        let report = try store.requireController().importPhotos(paths: files.map(\.path), mode: .copyToProject)
+        XCTAssertEqual(report.imported.count, count)
+        return (store, try store.listPhotos())
+    }
+
+    // MARK: - Selects
+
+    func testFlaggingUpdatesSelectsFilterAndLiveCounts() throws {
+        let (store, photos) = try makeShoot(count: 5)
+        XCTAssertEqual(store.catalogCounts()?.selects, 0)
+        XCTAssertTrue(try store.listPhotos(filter: .selects).isEmpty)
+
+        let changed = expectation(forNotification: PhotoStore.projectsDidChange, object: store)
+        changed.expectedFulfillmentCount = 3
+        XCTAssertTrue(try store.toggleFlag(photoId: photos[3].id))
+        XCTAssertTrue(try store.toggleFlag(photoId: photos[1].id))
+        XCTAssertEqual(store.catalogCounts()?.selects, 2)
+        // Selects keep the shoot's order (a subset of All Photos).
+        XCTAssertEqual(try store.listPhotos(filter: .selects).map(\.id), [photos[1].id, photos[3].id])
+        XCTAssertEqual(store.project(id: try XCTUnwrap(store.activeProject()).id)?.selectCount, 2)
+
+        XCTAssertFalse(try store.toggleFlag(photoId: photos[3].id))
+        wait(for: [changed], timeout: 2)
+        XCTAssertEqual(try store.listPhotos(filter: .selects).map(\.id), [photos[1].id])
+        XCTAssertEqual(store.catalogCounts()?.total, 5)
+        XCTAssertEqual(store.photo(id: photos[1].id)?.isFlagged, true)
+    }
+
+    func testLastViewedPhotoPersistsAcrossRelaunch() throws {
+        var expected = ""
+        var projectId = ""
+        do {
+            let (store, photos) = try makeShoot(count: 3)
+            projectId = try XCTUnwrap(store.activeProject()).id
+            expected = photos[2].id
+            store.setLastViewedPhoto(expected)
+            store.ffiQueue.sync {}
+            XCTAssertEqual(store.lastViewedPhotoId(), expected)
+            store.flushPersistence()
+        }
+        let relaunched = PhotoStore(dataDirectory: dataDir)
+        _ = try relaunched.openProject(id: projectId)
+        XCTAssertEqual(relaunched.lastViewedPhotoId(), expected)
+    }
+
+    func testEditOpensOrFocusesOneTabPerPhoto() throws {
+        let (store, photos) = try makeShoot(count: 2)
+        let first = try store.openTab(photoId: photos[0].id)
+        _ = try store.openTab(photoId: photos[1].id)
+        let again = try store.openTab(photoId: photos[0].id)
+        XCTAssertEqual(again.id, first.id, "Edit focuses the existing tab")
+        XCTAssertEqual(store.listTabs().map(\.photoId), [photos[0].id, photos[1].id])
+    }
+
+    func testFilterSegmentTitlesUseLiveCounts() {
+        XCTAssertEqual(ReviewFilter.all.segmentTitle(count: 1204), "All Photos  \(UInt32(1204).formatted())")
+        XCTAssertEqual(ReviewFilter.selects.segmentTitle(count: 0), "Selects  0")
+        XCTAssertEqual(ReviewFilter.selects.dto, .selects)
+    }
+
+    // MARK: - Thumbnail pipeline (photo-core priority queue)
+
+    func testPipelineDeliversThumbnailsThroughDecodeQueueAndCachesThem() throws {
+        let (store, photos) = try makeShoot(count: 4)
+        let pipeline = store.renditions
+
+        var tickets: [RenditionTicket] = []
+        let loaded = expectation(description: "thumbnails")
+        loaded.expectedFulfillmentCount = photos.count
+        for photo in photos {
+            tickets.append(pipeline.request(photo, maxPixelSize: 128) { image in
+                XCTAssertNotNil(image)
+                if let image { XCTAssertLessThanOrEqual(max(image.size.width, image.size.height) * image.scale, 128) }
+                loaded.fulfill()
+            })
+        }
+        wait(for: [loaded], timeout: 20)
+
+        // The renditions are now in photo-core's cache…
+        let controller = try store.requireController()
+        for photo in photos {
+            XCTAssertNotNil(try controller.lookupCachedRendition(photoId: photo.id, tier: .thumbnail)?.diskPath)
+        }
+        // …and a repeat request completes synchronously from memory (no flash on reconfigure).
+        var synchronous: UIImage?
+        _ = pipeline.request(photos[0], maxPixelSize: 128) { synchronous = $0 }
+        XCTAssertNotNil(synchronous)
+        withExtendedLifetime(tickets) {}
+    }
+
+    func testCancelledRequestNeverCompletes() throws {
+        let (store, photos) = try makeShoot(count: 1)
+        let ticket = store.renditions.request(photos[0], maxPixelSize: 96) { _ in
+            XCTFail("Cancelled tickets must not complete")
+        }
+        ticket.cancel()
+        XCTAssertTrue(ticket.isCancelled)
+        // Give the queue time to resolve; nothing should be delivered.
+        let settle = expectation(description: "settle")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { settle.fulfill() }
+        wait(for: [settle], timeout: 3)
+    }
+
+    func testPrefetchGeneratesRenditionsAhead() throws {
+        let (store, photos) = try makeShoot(count: 6)
+        store.renditions.prefetch(photos, maxPixelSize: 128)
+        let controller = try store.requireController()
+        let ready = expectation(description: "prefetched")
+        func poll() {
+            let cached = photos.filter { (try? controller.lookupCachedRendition(photoId: $0.id, tier: .thumbnail)) != nil }
+            if cached.count == photos.count { ready.fulfill() } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: poll) }
+        }
+        poll()
+        wait(for: [ready], timeout: 20)
+    }
+
+    func testPendingImportPhotoFallsBackToSourceFile() throws {
+        let store = PhotoStore(dataDirectory: dataDir)
+        _ = try store.openProject(id: try store.createProject(name: "Pending").id)
+        let url = try TestSupport.writeJPEG(to: root.appendingPathComponent("loose/IMG_0001.JPG"), seed: 3)
+        // Not in the catalog, like a photo whose import job hasn't committed yet.
+        let pending = PhotoItemDto(
+            id: "pending-1", fileName: "IMG_0001.JPG", sourcePath: url.path, isManagedCopy: true, format: .jpeg,
+            width: 96, height: 64, exifOrientation: 1, fileSizeBytes: 0, contentHash: "", capturedUnixSecs: nil,
+            importedUnixSecs: 0, isFlagged: false, isMissing: false, hasEdits: false,
+            metadata: IptcMetadataDto(caption: "", byline: "", credit: "", headline: "", city: "", country: "", keywords: [])
+        )
+        let loaded = expectation(description: "fallback")
+        let ticket = store.renditions.request(pending, maxPixelSize: 64) { image in
+            XCTAssertNotNil(image)
+            loaded.fulfill()
+        }
+        wait(for: [loaded], timeout: 10)
+        withExtendedLifetime(ticket) {}
+    }
+
+    // MARK: - Loupe images
+
+    func testFullResolutionDecodeKeepsEveryCapturedPixel() throws {
+        let (store, photos) = try makeShoot(count: 1, size: CGSize(width: 1200, height: 800))
+        let photo = photos[0]
+        let loaded = expectation(description: "full")
+        store.loupeImages.loadFullResolution(for: photo) { image in
+            XCTAssertEqual(image?.width, 1200)
+            XCTAssertEqual(image?.height, 800)
+            loaded.fulfill()
+        }
+        wait(for: [loaded], timeout: 10)
+
+        let display = expectation(description: "display")
+        store.loupeImages.loadDisplayImage(for: photo, maxPixelSize: 600) { image in
+            XCTAssertEqual(image.map { max($0.size.width, $0.size.height) * $0.scale }, 600)
+            display.fulfill()
+        }
+        wait(for: [display], timeout: 10)
+        XCTAssertNotNil(store.loupeImages.cachedDisplayImage(for: photo, maxPixelSize: 600))
+    }
+
+    func testPhotoCorePixelBufferWrapsAsCGImage() throws {
+        let pixels = Data([255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255])
+        let rgb = DecodedImageDto(
+            width: 2, height: 2, pixelFormat: .rgb8, pixels: pixels, originalWidth: 2, originalHeight: 2,
+            exifOrientation: 1, iccProfile: nil, usedEmbeddedPreview: true
+        )
+        let image = try XCTUnwrap(LoupeImageLoader.makeCGImage(rgb))
+        XCTAssertEqual(image.width, 2)
+        XCTAssertEqual(image.bitsPerPixel, 24)
+
+        let truncated = DecodedImageDto(
+            width: 4, height: 4, pixelFormat: .rgba8, pixels: pixels, originalWidth: 4, originalHeight: 4,
+            exifOrientation: 1, iccProfile: nil, usedEmbeddedPreview: false
+        )
+        XCTAssertNil(LoupeImageLoader.makeCGImage(truncated), "Short buffers are rejected, never read out of bounds")
+    }
+
+    // MARK: - 100% focus zoom math
+
+    func testOneToOneScaleMapsImagePixelsToScreenPixels() {
+        // 6000×4000 frame fitted to 393×262 pt on a 3× screen: 1:1 needs 6000 / (393 × 3) ≈ 5.09×.
+        let scale = LoupeZoomMath.oneToOneScale(imagePixelSize: CGSize(width: 6000, height: 4000), fittedSize: CGSize(width: 393, height: 262), screenScale: 3)
+        XCTAssertEqual(scale, 6000 / (393 * 3), accuracy: 0.0001)
+        // Orientation-agnostic: same answer with the catalog's pre-rotation size.
+        let rotated = LoupeZoomMath.oneToOneScale(imagePixelSize: CGSize(width: 4000, height: 6000), fittedSize: CGSize(width: 393, height: 262), screenScale: 3)
+        XCTAssertEqual(rotated, scale, accuracy: 0.0001)
+        XCTAssertEqual(LoupeZoomMath.readout(zoomScale: scale, oneToOne: scale), "100%")
+        XCTAssertEqual(LoupeZoomMath.readout(zoomScale: 1, oneToOne: scale), "Fit")
+        XCTAssertEqual(LoupeZoomMath.readout(zoomScale: scale / 2, oneToOne: scale), "50%")
+        XCTAssertGreaterThanOrEqual(LoupeZoomMath.maximumScale(oneToOne: scale), scale * 2)
+    }
+
+    func testFocusScaleAndTiledDetailLevels() {
+        XCTAssertEqual(LoupeZoomMath.focusScale(oneToOne: 5), 5)
+        XCTAssertEqual(LoupeZoomMath.focusScale(oneToOne: 0.6), 2, "Small images still zoom in")
+        // 2^3 = 8 ≥ 5.09: three magnified levels give full detail at 1:1.
+        XCTAssertEqual(LoupeZoomMath.tiledLevelsOfDetailBias(oneToOne: 5.09), 3)
+        XCTAssertEqual(LoupeZoomMath.tiledLevelsOfDetailBias(oneToOne: 0.5), 0)
+
+        let rect = LoupeZoomMath.zoomRect(centeredOn: CGPoint(x: 100, y: 50), scale: 4, viewportSize: CGSize(width: 400, height: 800))
+        XCTAssertEqual(rect, CGRect(x: 50, y: -50, width: 100, height: 200))
+    }
+
+    func testThumbnailPixelSizesAreBucketed() {
+        XCTAssertEqual(ReviewViewController.bucketedPixelSize(390), 448)
+        XCTAssertEqual(ReviewViewController.bucketedPixelSize(10), 64)
+        XCTAssertEqual(ReviewViewController.bucketedPixelSize(2000), PhotoStore.minimumThumbnailLongEdgePxCG)
+    }
+}

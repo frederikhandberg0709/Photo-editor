@@ -126,11 +126,15 @@ final class ReviewThumbnailCell: UICollectionViewCell {
         loadedEditGeneration = generation
         loadedPixelSize = pixelSize
         ticket?.cancel()
+        // Cached thumbnails arrive synchronously: show them as is. Fading them in from transparent
+        // flashes dark tiles when a pinch swaps in a new grid.
+        var isLoading = true
+        defer { isLoading = false }
         ticket = pipeline.requestEdited(photo, priority: .visible, maxPixelSize: pixelSize) { [weak self] image in
             guard let self, self.photoId == photoId, let image else { return }
             let isFirst = self.imageView.image == nil
             self.imageView.image = image
-            if isFirst, self.window != nil {
+            if isFirst, !isLoading, self.window != nil {
                 self.imageView.alpha = 0
                 UIView.animate(withDuration: 0.15) { self.imageView.alpha = 1 }
             }

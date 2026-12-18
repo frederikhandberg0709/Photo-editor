@@ -31,19 +31,44 @@ final class ReviewViewController: UIViewController {
     private var uncommittedPendingCount = 0
     /// Long edge (pixels) thumbnails are decoded at; bucketed so prefetch and cells share cache keys.
     private var thumbnailPixelSize: CGFloat = 256
-    /// Index into `ReviewGridZoom.columnLevels` (pinch to change, remembered across launches).
-    private var gridZoomLevel = ReviewGridZoom.savedLevel
-    /// Column counts the layout last offered for the current width, sparsest first.
-    private var gridColumnLevels: [Int] = []
+    private let gridLayout = ReviewGridLayout()
     private var gridPinch: GridPinch?
+    private var gridSettleLink: CADisplayLink?
+    private var isGridPinching = false
+    private var needsReloadAfterGridPinch = false
+    /// The grid as it was before the pinch stepped its column count, fading out over the new one.
+    private var gridFade: GridFade?
 
-    /// A pinch in progress: the photo under the fingers and where within it they landed.
+    /// A pinch in progress or settling, laid out like Photos: tiles sized for the continuous
+    /// `columns` in rows of `shownColumns` (a partial column overflows the right edge); stepping
+    /// `shownColumns` re-wraps the rows under a cross-fade.
     private struct GridPinch {
-        let anchorId: String
+        let anchorIndex: Int
+        /// Where within the anchor photo the fingers landed, in tile sizes.
         let anchorUnit: CGPoint
         let startColumns: Int
+        /// Continuous column count the fingers ask for.
+        var columns: CGFloat
+        var shownColumns: Int
+        /// The fingers, in the collection view's frame coordinates. The anchor photo's row stays
+        /// there unless that would pull the grid's top or bottom away from the screen's edges.
         var location: CGPoint
-        var scale: CGFloat = 1
+        var settle: Settle?
+
+        struct Settle {
+            let fromColumns: CGFloat
+            let toLevel: Int
+            let toColumns: Int
+            let start: CFTimeInterval
+            static let duration: CFTimeInterval = 0.3
+        }
+    }
+
+    private struct GridFade {
+        let view: UIView
+        /// The continuous column count and anchor screen y when the snapshot was taken.
+        let columns: CGFloat
+        let anchorY: CGFloat
     }
 
     /// The photo last inspected (loupe or Edit); the grid scrolls back to it.
@@ -125,8 +150,14 @@ final class ReviewViewController: UIViewController {
     // MARK: - Setup
 
     private func configureCollectionView() {
-        collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: makeLayout())
-        collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        gridLayout.level = ReviewGridZoom.savedLevel
+        gridLayout.onMetricsChange = { [weak self] _, side in
+            guard let self, !self.isGridPinching else { return }
+            self.thumbnailPixelSize = Self.bucketedPixelSize(side * self.view.traitCollection.displayScale)
+        }
+        collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: gridLayout)
+        // Sized in `viewDidLayoutSubviews` through bounds and centre: autoresizing goes through
+        // `frame`, which is meaningless while a pinch scales the grid.
         collectionView.backgroundColor = .clear
         collectionView.alwaysBounceVertical = true
         collectionView.delegate = self
@@ -141,33 +172,6 @@ final class ReviewViewController: UIViewController {
                 cell.isSelectionMode = self.isSelecting
             }
             return cell
-        }
-    }
-
-    private func makeLayout() -> UICollectionViewCompositionalLayout {
-        UICollectionViewCompositionalLayout { [weak self] _, environment in
-            let width = environment.container.effectiveContentSize.width
-            let spacing: CGFloat = 2
-            let levels = ReviewGridZoom.columnLevels(forWidth: width)
-            let level = ReviewGridZoom.clamp(self?.gridZoomLevel ?? ReviewGridZoom.defaultLevel, levels: levels)
-            let columns = levels[level]
-            let fraction = 1.0 / CGFloat(columns)
-            if let self {
-                self.gridColumnLevels = levels
-                let itemPixels = width * fraction * environment.traitCollection.displayScale
-                self.thumbnailPixelSize = Self.bucketedPixelSize(itemPixels)
-            }
-            let item = NSCollectionLayoutItem(layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(fraction), heightDimension: .fractionalWidth(fraction)))
-            let group = NSCollectionLayoutGroup.horizontal(
-                layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .fractionalWidth(fraction)),
-                repeatingSubitem: item,
-                count: columns
-            )
-            group.interItemSpacing = .fixed(spacing)
-            let section = NSCollectionLayoutSection(group: group)
-            section.interGroupSpacing = spacing
-            section.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 0, bottom: 96, trailing: 0)
-            return section
         }
     }
 
@@ -236,6 +240,11 @@ final class ReviewViewController: UIViewController {
     }
 
     private func reload(animated: Bool = false, keepingPositionOf anchor: (id: String, offset: CGFloat)? = nil) {
+        // Never change the grid's items under a pinch; catch up when it ends.
+        if gridPinch != nil {
+            needsReloadAfterGridPinch = true
+            return
+        }
         if let updated = store.project(id: project.id) {
             project = updated
             if !isSelecting { title = updated.name }
@@ -334,6 +343,18 @@ final class ReviewViewController: UIViewController {
         )
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let size = view.bounds.size
+        if collectionView.bounds.size != size { collectionView.bounds.size = size }
+        collectionView.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        prewarmGridLevels()
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         // Hand the full-width back swipe back to whatever is pushed next (or the Projects list).
@@ -369,8 +390,10 @@ final class ReviewViewController: UIViewController {
 
     // MARK: - Pinch to zoom the grid
 
-    /// Pinch out for bigger thumbnails, in for more, like Photos: the grid follows the fingers,
-    /// then settles on the nearest column count with the photo under the fingers kept in place.
+    /// Pinch out for bigger thumbnails, in for more, the way Photos does it: the grid is laid out
+    /// live for the fingers' fractional column count (left aligned, the next column sliding in from
+    /// the right edge), the row under the fingers stays put, each extra or dropped column re-wraps
+    /// the rows under a short cross-fade, and on release it eases onto the nearest column count.
     private func configureGridPinch() {
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handleGridPinch(_:)))
         collectionView.addGestureRecognizer(pinch)
@@ -386,111 +409,248 @@ final class ReviewViewController: UIViewController {
         }
     }
 
+    private func pinchLocation(_ pinch: UIPinchGestureRecognizer) -> CGPoint {
+        let point = pinch.location(in: view)
+        return CGPoint(x: point.x - collectionView.frame.minX, y: point.y - collectionView.frame.minY)
+    }
+
     private func beginGridPinch(_ pinch: UIPinchGestureRecognizer) {
-        guard gridPinch == nil, !isSelecting, presentedViewer == nil, !gridColumnLevels.isEmpty else { return }
+        finishGridSettle()
+        // A fade still running from the last pinch would no longer line up with the new one.
+        gridFade?.view.removeFromSuperview()
+        gridFade = nil
+        guard gridPinch == nil, !isSelecting, presentedViewer == nil else { return }
         let point = pinch.location(in: collectionView)
         let indexPath = collectionView.indexPathForItem(at: point) ?? collectionView.indexPathsForVisibleItems.min { a, b in
-            let ca = collectionView.layoutAttributesForItem(at: a)?.center ?? .zero
-            let cb = collectionView.layoutAttributesForItem(at: b)?.center ?? .zero
-            return hypot(ca.x - point.x, ca.y - point.y) < hypot(cb.x - point.x, cb.y - point.y)
+            let ca = gridLayout.frame(at: a.item), cb = gridLayout.frame(at: b.item)
+            return hypot(ca.midX - point.x, ca.midY - point.y) < hypot(cb.midX - point.x, cb.midY - point.y)
         }
-        guard let indexPath,
-              let id = dataSource.itemIdentifier(for: indexPath),
-              let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame,
-              frame.width > 0
-        else { return }
-        let level = ReviewGridZoom.clamp(gridZoomLevel, levels: gridColumnLevels)
-        gridPinch = GridPinch(
-            anchorId: id,
-            anchorUnit: CGPoint(x: (point.x - frame.minX) / frame.width, y: (point.y - frame.minY) / frame.height),
-            startColumns: gridColumnLevels[level],
-            location: pinch.location(in: view)
-        )
-        // Two fingers would also scroll; hold the grid still while it zooms.
+        guard let indexPath else { return }
+        let frame = gridLayout.frame(at: indexPath.item)
+        let columns = gridLayout.columns
+        // Two fingers would also scroll; the pinch drives the offset instead.
         collectionView.isScrollEnabled = false
+        // Keep asking for thumbnails at today's size while zooming: tiles that appear mid-pinch
+        // then hit the cache instead of flashing empty. Settling asks for the final size.
+        isGridPinching = true
+        gridPinch = GridPinch(
+            anchorIndex: indexPath.item,
+            // Not clamped to the tile: fingers on empty space below the last row keep their
+            // distance from it instead of pulling it under them.
+            anchorUnit: CGPoint(x: (point.x - frame.minX) / frame.width, y: (point.y - frame.minY) / frame.height),
+            startColumns: columns,
+            columns: CGFloat(columns),
+            shownColumns: columns,
+            location: pinchLocation(pinch)
+        )
+        prefetchGridLevels()
+        applyGridPinch()
     }
 
     private func updateGridPinch(_ pinch: UIPinchGestureRecognizer) {
-        guard var state = gridPinch, let sparsest = gridColumnLevels.first, let densest = gridColumnLevels.last else { return }
-        // Follow the fingers between the sparsest and densest grids, with a rubber band past them.
-        let maxScale = CGFloat(state.startColumns) / CGFloat(sparsest)
-        let minScale = CGFloat(state.startColumns) / CGFloat(densest)
-        state.scale = ReviewGridZoom.rubberBand(pinch.scale, min: minScale, max: maxScale)
-        if pinch.numberOfTouches >= 2 { state.location = pinch.location(in: view) }
+        guard var state = gridPinch, state.settle == nil,
+              let sparsest = gridLayout.levels.first, let densest = gridLayout.levels.last
+        else { return }
+        if pinch.numberOfTouches >= 2 { state.location = pinchLocation(pinch) }
+        state.columns = ReviewGridZoom.rubberBand(
+            CGFloat(state.startColumns) / max(pinch.scale, 0.01),
+            min: CGFloat(sparsest),
+            max: CGFloat(densest)
+        )
+        let shown = ReviewGridZoom.zoomColumnCount(forColumns: state.columns, current: state.shownColumns, margin: 0.06)
         gridPinch = state
-        collectionView.transform = gridPinchTransform(scale: state.scale, anchor: state)
+        if shown != state.shownColumns { stepGridColumns(to: shown) }
+        applyGridPinch()
     }
 
     private func endGridPinch(velocity: CGFloat, cancelled: Bool = false) {
-        guard let state = gridPinch else { return }
-        gridPinch = nil
-        let levels = gridColumnLevels
-        let current = ReviewGridZoom.clamp(gridZoomLevel, levels: levels)
-        var target = cancelled ? current : ReviewGridZoom.nearestLevel(
-            toColumns: CGFloat(state.startColumns) / state.scale,
-            levels: levels
-        )
+        guard var state = gridPinch, state.settle == nil else { return }
+        let levels = gridLayout.levels
+        let start = levels.firstIndex(of: state.startColumns) ?? ReviewGridZoom.clamp(gridLayout.level, levels: levels)
+        var target = cancelled ? start : ReviewGridZoom.nearestLevel(toColumns: state.columns, levels: levels)
         // A quick flick goes one step even if the fingers barely moved.
-        if !cancelled, target == current, abs(velocity) > 0.8 {
-            target = ReviewGridZoom.clamp(current + (velocity > 0 ? -1 : 1), levels: levels)
+        if !cancelled, target == start, abs(velocity) > 0.8 {
+            target = ReviewGridZoom.clamp(start + (velocity > 0 ? -1 : 1), levels: levels)
         }
-
-        let changed = target != current
-        if changed {
-            gridZoomLevel = target
-            ReviewGridZoom.savedLevel = target
-            UISelectionFeedbackGenerator().selectionChanged()
-        }
-        UIView.animate(withDuration: 0.45, delay: 0, usingSpringWithDamping: 0.88, initialSpringVelocity: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
-            if changed {
-                self.collectionView.collectionViewLayout.invalidateLayout()
-                self.collectionView.layoutIfNeeded()
-                self.keepGridAnchor(state)
-            }
-            self.collectionView.transform = .identity
-        } completion: { _ in
-            self.collectionView.isScrollEnabled = true
-            guard changed else { return }
-            // Bigger tiles need sharper thumbnails; reconfigure asks for the new size.
-            var snapshot = self.dataSource.snapshot()
-            let visible = self.collectionView.indexPathsForVisibleItems.compactMap { self.dataSource.itemIdentifier(for: $0) }
-            snapshot.reconfigureItems(visible)
-            self.dataSource.apply(snapshot, animatingDifferences: false)
-        }
-    }
-
-    /// Where the pinch's anchor point sits in the collection view's bounds (content) coordinates.
-    private func gridAnchorPoint(_ state: GridPinch) -> CGPoint? {
-        guard let indexPath = dataSource.indexPath(for: state.anchorId),
-              let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame
-        else { return nil }
-        return CGPoint(x: frame.minX + state.anchorUnit.x * frame.width, y: frame.minY + state.anchorUnit.y * frame.height)
-    }
-
-    /// Scales the grid by `scale` so the anchor point stays under the fingers.
-    private func gridPinchTransform(scale: CGFloat, anchor state: GridPinch) -> CGAffineTransform {
-        guard let point = gridAnchorPoint(state) else { return CGAffineTransform(scaleX: scale, y: scale) }
-        let bounds = collectionView.bounds
-        // The anchor relative to the view's centre, which is what `transform` scales about.
-        let q = CGPoint(x: point.x - bounds.midX, y: point.y - bounds.midY)
-        let center = collectionView.center
-        return CGAffineTransform(
-            a: scale, b: 0, c: 0, d: scale,
-            tx: state.location.x - center.x - scale * q.x,
-            ty: state.location.y - center.y - scale * q.y
+        if target != start { UISelectionFeedbackGenerator().selectionChanged() }
+        state.settle = GridPinch.Settle(
+            fromColumns: state.columns,
+            toLevel: target,
+            toColumns: levels[target],
+            start: CACurrentMediaTime()
         )
+        gridPinch = state
+        let link = CADisplayLink(target: self, selector: #selector(stepGridSettle(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        gridSettleLink = link
     }
 
-    /// After the column count changes, scrolls so the anchor photo is back under the fingers.
-    private func keepGridAnchor(_ state: GridPinch) {
-        guard let point = gridAnchorPoint(state) else { return }
-        let bounds = collectionView.bounds
+    @objc private func stepGridSettle(_ link: CADisplayLink) {
+        guard var state = gridPinch, let settle = state.settle else { return finishGridSettle() }
+        let progress = min(1, (CACurrentMediaTime() - settle.start) / GridPinch.Settle.duration)
+        guard progress < 1 else { return finishGridSettle() }
+        let eased = 1 - pow(1 - progress, 3)
+        // Ease on a log scale so the thumbnails change size evenly.
+        state.columns = exp(log(settle.fromColumns) + (log(CGFloat(settle.toColumns)) - log(settle.fromColumns)) * eased)
+        let shown = ReviewGridZoom.zoomColumnCount(forColumns: state.columns, current: state.shownColumns)
+        gridPinch = state
+        if shown != state.shownColumns { stepGridColumns(to: shown) }
+        applyGridPinch()
+    }
+
+    /// Ends the pinch's settle (now, if a new pinch interrupts it) on the chosen level.
+    private func finishGridSettle() {
+        gridSettleLink?.invalidate()
+        gridSettleLink = nil
+        guard var state = gridPinch, let settle = state.settle else { return }
+        state.columns = CGFloat(settle.toColumns)
+        gridPinch = state
+        if state.shownColumns != settle.toColumns { stepGridColumns(to: settle.toColumns) }
+        applyGridPinch()
+        // The zoom now matches the level exactly; hand over to the resting layout.
+        Self.withoutAnimation {
+            gridLayout.level = settle.toLevel
+            gridLayout.zoom = nil
+            collectionView.layoutIfNeeded()
+        }
+        gridPinch = nil
+        isGridPinching = false
+        collectionView.isScrollEnabled = true
+        if settle.toColumns != state.startColumns { ReviewGridZoom.savedLevel = settle.toLevel }
+        if needsReloadAfterGridPinch {
+            needsReloadAfterGridPinch = false
+            reload()
+        }
+        // Ask for thumbnails at the final size (only bigger tiles actually reload).
+        Self.withoutAnimation {
+            gridLayout.invalidateLayout()
+            collectionView.layoutIfNeeded()
+        }
+        var snapshot = dataSource.snapshot()
+        let visible = collectionView.indexPathsForVisibleItems.compactMap { dataSource.itemIdentifier(for: $0) }
+        snapshot.reconfigureItems(visible)
+        dataSource.apply(snapshot, animatingDifferences: false)
+        prewarmGridLevels()
+    }
+
+    /// Warms thumbnails (at the size cells ask for during a pinch) for what every column count
+    /// would show around the anchor, so tiles appearing mid-pinch aren't empty.
+    private func prefetchGridLevels(around anchorIndex: Int? = nil) {
+        guard let anchorIndex = anchorIndex ?? gridPinch?.anchorIndex,
+              let densest = gridLayout.levels.last
+        else { return }
+        let ids = orderedIds
+        guard !ids.isEmpty else { return }
+        var wanted = Set<String>()
+        for columns in 1...densest {
+            let pitch = gridLayout.side(columns: columns) + ReviewGridLayout.spacing
+            let rows = Int(collectionView.bounds.height / pitch) + 2
+            let anchorRow = anchorIndex / columns
+            let first = max(0, (anchorRow - rows) * columns)
+            let last = min(ids.count, (anchorRow + rows + 1) * (columns + 1))
+            if first < last { wanted.formUnion(ids[first..<last]) }
+        }
+        store.renditions.prefetch(wanted.compactMap { photos[$0] }, maxPixelSize: thumbnailPixelSize)
+    }
+
+    /// While the grid rests, warms what a pinch from here would show, so the first pinch after
+    /// scrolling doesn't uncover tiles that are still decoding.
+    private func prewarmGridLevels() {
+        guard gridPinch == nil, view.window != nil else { return }
+        let center = CGPoint(x: collectionView.bounds.midX, y: collectionView.bounds.midY)
+        let index = collectionView.indexPathForItem(at: center)?.item ?? collectionView.indexPathsForVisibleItems.map(\.item).min()
+        guard let index else { return }
+        prefetchGridLevels(around: index)
+    }
+
+    /// Re-wraps the rows for `columns`, cross-fading from a still of the grid as it was.
+    private func stepGridColumns(to columns: Int) {
+        guard var state = gridPinch, state.shownColumns != columns else { return }
+        gridFade?.view.removeFromSuperview()
+        gridFade = nil
+        if let snapshot = gridSnapshot() {
+            snapshot.isUserInteractionEnabled = false
+            snapshot.bounds = CGRect(origin: .zero, size: collectionView.bounds.size)
+            snapshot.center = collectionView.center
+            view.insertSubview(snapshot, aboveSubview: collectionView)
+            gridFade = GridFade(view: snapshot, columns: state.columns, anchorY: gridAnchorScreenY(state))
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                snapshot.alpha = 0
+            } completion: { [weak self, weak snapshot] _ in
+                snapshot?.removeFromSuperview()
+                if self?.gridFade?.view === snapshot { self?.gridFade = nil }
+            }
+        }
+        state.shownColumns = columns
+        gridPinch = state
+    }
+
+    /// Where the anchor photo's pinned point shows (collection view frame coordinates): the
+    /// fingers, held back so the grid's top stays at the top of the screen and its bottom at the
+    /// bottom (the top wins when the grid is short), like Photos.
+    private func gridAnchorScreenY(_ state: GridPinch) -> CGFloat {
+        let geometry = ReviewGridLayout.Zoom(columns: state.shownColumns, fit: state.columns)
+        let anchorY = gridAnchorContentY(state, geometry)
         let inset = collectionView.adjustedContentInset
-        let center = collectionView.center
-        let desiredY = point.y - (state.location.y - center.y) - bounds.height / 2
-        let minY = -inset.top
-        let maxY = max(minY, collectionView.contentSize.height + inset.bottom - bounds.height)
-        collectionView.contentOffset = CGPoint(x: collectionView.contentOffset.x, y: min(max(desiredY, minY), maxY))
+        let top = inset.top
+        let bottom = collectionView.bounds.height - inset.bottom
+        let y = max(state.location.y, bottom - (gridLayout.contentHeight(geometry) - anchorY))
+        return min(y, top + anchorY)
+    }
+
+    private func gridAnchorContentY(_ state: GridPinch, _ geometry: ReviewGridLayout.Zoom) -> CGFloat {
+        let index = min(state.anchorIndex, max(gridLayout.itemCount - 1, 0))
+        let frame = gridLayout.frame(at: index, geometry)
+        return frame.minY + state.anchorUnit.y * frame.height
+    }
+
+    /// A still image of the grid as laid out now.
+    private func gridSnapshot() -> UIView? {
+        let size = collectionView.bounds.size
+        guard size.width > 0, size.height > 0 else { return nil }
+        let format = UIGraphicsImageRendererFormat.preferred()
+        format.scale = min(2, view.traitCollection.displayScale)
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            collectionView.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: false)
+        }
+        return UIImageView(image: image)
+    }
+
+    /// Lays the grid out for the pinch and scrolls so the anchor photo's row sits at the fingers.
+    /// A fading-out still of the previous column count follows along: it's scaled from the left
+    /// edge by how much the tiles have grown since, keeping its anchor row level with the new one.
+    private func applyGridPinch() {
+        guard let state = gridPinch else { return }
+        let geometry = ReviewGridLayout.Zoom(columns: state.shownColumns, fit: state.columns)
+        let anchorY = gridAnchorContentY(state, geometry)
+        let screenY = gridAnchorScreenY(state)
+        Self.withoutAnimation {
+            gridLayout.zoom = geometry
+            collectionView.contentOffset = CGPoint(x: collectionView.contentOffset.x, y: anchorY - screenY)
+            collectionView.layoutIfNeeded()
+        }
+        if let fade = gridFade {
+            let scale = fade.columns / state.columns
+            // displayed(p) = (scale * p.x, screenY + scale * (p.y - fade.anchorY)), as a transform about the centre.
+            let center = CGPoint(x: collectionView.bounds.width / 2, y: collectionView.bounds.height / 2)
+            fade.view.transform = CGAffineTransform(
+                a: scale, b: 0, c: 0, d: scale,
+                tx: (scale - 1) * center.x,
+                ty: screenY - scale * fade.anchorY + (scale - 1) * center.y
+            )
+        }
+    }
+
+    /// Runs `body` with UIKit and Core Animation implicit animations off, so a column change or
+    /// scroll mid-pinch can't turn into cells flying to their new places.
+    private static func withoutAnimation(_ body: () -> Void) {
+        UIView.performWithoutAnimation {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            body()
+            CATransaction.commit()
+        }
     }
 
     @objc private func handleFilterSwipe(_ swipe: UISwipeGestureRecognizer) {
@@ -920,6 +1080,14 @@ final class ReviewViewController: UIViewController {
 // MARK: - UICollectionViewDelegate
 
 extension ReviewViewController: UICollectionViewDelegate {
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        prewarmGridLevels()
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { prewarmGridLevels() }
+    }
+
     func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
         guard isSelecting else { return true }
         guard let photoId = dataSource.itemIdentifier(for: indexPath) else { return false }
@@ -1066,48 +1234,5 @@ extension ReviewViewController: PhotoViewerDelegate {
             // Unflagged photos leave Selects now; keep the grid where the loupe left it.
             reload(animated: true, keepingPositionOf: filter == .selects ? nil : positionAnchor())
         }
-    }
-}
-
-/// Review grid zoom levels: a few column counts per width, from big thumbnails to a dense
-/// overview, like Photos. The chosen level is an index so it carries across widths (rotation,
-/// iPad multitasking).
-enum ReviewGridZoom {
-    static let defaultLevel = 1
-    private static let defaultsKey = "ReviewGrid.zoomLevel"
-
-    /// Column counts for `width`, sparsest first; `defaultLevel` matches the original grid.
-    static func columnLevels(forWidth width: CGFloat) -> [Int] {
-        let raw: [Int]
-        if width < 500 {
-            raw = [2, 3, 5, 7]
-        } else {
-            raw = [220, 150, 95, 65].map { max(2, Int(width / $0)) }
-        }
-        var levels: [Int] = []
-        for columns in raw where columns > (levels.last ?? 0) { levels.append(columns) }
-        return levels
-    }
-
-    static func clamp(_ level: Int, levels: [Int]) -> Int {
-        min(max(level, 0), max(levels.count - 1, 0))
-    }
-
-    /// The level whose column count is nearest `columns` (compared by tile size, so on a log scale).
-    static func nearestLevel(toColumns columns: CGFloat, levels: [Int]) -> Int {
-        let target = log(max(columns, 0.1))
-        return levels.indices.min { abs(log(CGFloat(levels[$0])) - target) < abs(log(CGFloat(levels[$1])) - target) } ?? 0
-    }
-
-    /// `scale` inside `min...max`, resisting progressively beyond either end.
-    static func rubberBand(_ scale: CGFloat, min lower: CGFloat, max upper: CGFloat) -> CGFloat {
-        if scale > upper { return upper * pow(scale / upper, 0.25) }
-        if scale < lower { return lower * pow(scale / lower, 0.25) }
-        return scale
-    }
-
-    static var savedLevel: Int {
-        get { UserDefaults.standard.object(forKey: defaultsKey) as? Int ?? defaultLevel }
-        set { UserDefaults.standard.set(newValue, forKey: defaultsKey) }
     }
 }

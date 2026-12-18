@@ -41,6 +41,7 @@
 		B00000090000000000000201 /* RenditionPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000200 /* RenditionPipeline.swift */; };
 		B00000090000000000000203 /* LoupeImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000202 /* LoupeImageLoader.swift */; };
 		B00000090000000000000205 /* ReviewFilterBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000204 /* ReviewFilterBar.swift */; };
+		B00000090000000000000901 /* ReviewGridLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000900 /* ReviewGridLayout.swift */; };
 		B00000090000000000000207 /* ReviewThumbnailCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000206 /* ReviewThumbnailCell.swift */; };
 		B00000090000000000000209 /* TiledImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000208 /* TiledImageView.swift */; };
 		B0000009000000000000020B /* EditWorkspaceViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000020A /* EditWorkspaceViewController.swift */; };
@@ -135,6 +136,7 @@
 		B00000080000000000000200 /* RenditionPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenditionPipeline.swift; sourceTree = "<group>"; };
 		B00000080000000000000202 /* LoupeImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoupeImageLoader.swift; sourceTree = "<group>"; };
 		B00000080000000000000204 /* ReviewFilterBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewFilterBar.swift; sourceTree = "<group>"; };
+		B00000080000000000000900 /* ReviewGridLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewGridLayout.swift; sourceTree = "<group>"; };
 		B00000080000000000000206 /* ReviewThumbnailCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewThumbnailCell.swift; sourceTree = "<group>"; };
 		B00000080000000000000208 /* TiledImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TiledImageView.swift; sourceTree = "<group>"; };
 		B0000008000000000000020A /* EditWorkspaceViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditWorkspaceViewController.swift; sourceTree = "<group>"; };
@@ -349,6 +351,7 @@
 			children = (
 				B00000080000000000000206 /* ReviewThumbnailCell.swift */,
 				B00000080000000000000204 /* ReviewFilterBar.swift */,
+				B00000080000000000000900 /* ReviewGridLayout.swift */,
 				B00000080000000000000112 /* ReviewViewController.swift */,
 			);
 			path = Review;
@@ -640,6 +643,7 @@
 				B00000090000000000000209 /* TiledImageView.swift in Sources */,
 				B00000090000000000000207 /* ReviewThumbnailCell.swift in Sources */,
 				B00000090000000000000205 /* ReviewFilterBar.swift in Sources */,
+				B00000090000000000000901 /* ReviewGridLayout.swift in Sources */,
 				B00000090000000000000203 /* LoupeImageLoader.swift in Sources */,
 				B00000090000000000000201 /* RenditionPipeline.swift in Sources */,
 				B00000090000000000000006 /* PhotoFFI.swift in Sources */,

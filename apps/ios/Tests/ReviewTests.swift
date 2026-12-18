@@ -419,25 +419,95 @@ final class ReviewTests: XCTestCase {
 
     func testGridZoomLevelsAndSnapping() {
         let phone = ReviewGridZoom.columnLevels(forWidth: 402)
-        XCTAssertEqual(phone, [2, 3, 5, 7])
+        XCTAssertEqual(phone, [1, 2, 3, 5, 7])
         XCTAssertEqual(phone[ReviewGridZoom.defaultLevel], 3, "default matches the original phone grid")
         let pad = ReviewGridZoom.columnLevels(forWidth: 1024)
         XCTAssertEqual(pad[ReviewGridZoom.defaultLevel], 6, "default matches the original iPad grid")
         XCTAssertEqual(pad, pad.sorted())
         XCTAssertEqual(Set(pad).count, pad.count)
 
-        // Pinching 3 columns out to 2x → 1.5 columns: snaps to the sparsest level.
-        XCTAssertEqual(ReviewGridZoom.nearestLevel(toColumns: 1.5, levels: phone), 0)
+        // Pinching far out reaches the 1-column grid.
+        XCTAssertEqual(phone[ReviewGridZoom.nearestLevel(toColumns: 0.8, levels: phone)], 1)
+        XCTAssertEqual(phone[ReviewGridZoom.nearestLevel(toColumns: 1.6, levels: phone)], 2)
         // A small pinch stays put; halfway (on a log scale) between 3 and 5 moves on.
-        XCTAssertEqual(ReviewGridZoom.nearestLevel(toColumns: 3.4, levels: phone), 1)
-        XCTAssertEqual(ReviewGridZoom.nearestLevel(toColumns: 4.2, levels: phone), 2)
-        XCTAssertEqual(ReviewGridZoom.nearestLevel(toColumns: 40, levels: phone), 3)
-        XCTAssertEqual(ReviewGridZoom.clamp(9, levels: phone), 3)
+        XCTAssertEqual(phone[ReviewGridZoom.nearestLevel(toColumns: 3.4, levels: phone)], 3)
+        XCTAssertEqual(phone[ReviewGridZoom.nearestLevel(toColumns: 4.2, levels: phone)], 5)
+        XCTAssertEqual(phone[ReviewGridZoom.nearestLevel(toColumns: 40, levels: phone)], 7)
+        XCTAssertEqual(ReviewGridZoom.clamp(9, levels: phone), 4)
         XCTAssertEqual(ReviewGridZoom.clamp(-1, levels: phone), 0)
 
         XCTAssertEqual(ReviewGridZoom.rubberBand(1.2, min: 0.5, max: 1.5), 1.2)
         XCTAssertLessThan(ReviewGridZoom.rubberBand(3, min: 0.5, max: 1.5), 2)
         XCTAssertGreaterThan(ReviewGridZoom.rubberBand(0.1, min: 0.5, max: 1.5), 0.3)
+    }
+
+    func testGridLayoutFramesAndContentHeight() {
+        final class Items: NSObject, UICollectionViewDataSource {
+            func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { 20 }
+            func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+                collectionView.dequeueReusableCell(withReuseIdentifier: "cell", for: indexPath)
+            }
+        }
+        let layout = ReviewGridLayout()
+        layout.level = 2
+        let collectionView = UICollectionView(frame: CGRect(x: 0, y: 0, width: 402, height: 800), collectionViewLayout: layout)
+        collectionView.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "cell")
+        let items = Items()
+        collectionView.dataSource = items
+        collectionView.layoutIfNeeded()
+        XCTAssertEqual(layout.columns, 3)
+        let side = (402 - 2 * ReviewGridLayout.spacing) / 3
+        XCTAssertEqual(layout.frame(at: 7), CGRect(x: side + 2, y: 2 * (side + 2), width: side, height: side))
+        XCTAssertEqual(layout.collectionViewContentSize.height, 7 * (side + 2) - 2 + ReviewGridLayout.bottomInset, accuracy: 0.01)
+        layout.level = 3
+        collectionView.layoutIfNeeded()
+        XCTAssertEqual(layout.columns, 5)
+        XCTAssertEqual(collectionView.layoutAttributesForItem(at: IndexPath(item: 7, section: 0))?.frame, layout.frame(at: 7, columns: 5))
+    }
+
+    func testPinchLaysOutEnoughColumnsForItsTileSize() {
+        func count(_ columns: CGFloat, current: Int = 3, margin: CGFloat = 0) -> Int {
+            ReviewGridZoom.zoomColumnCount(forColumns: columns, current: current, margin: margin)
+        }
+        // Tiles `width / 2.5` wide need 3 columns; the third runs off the right edge.
+        XCTAssertEqual(count(2.5), 3)
+        XCTAssertEqual(count(3), 3)
+        XCTAssertEqual(count(3.2), 4)
+        XCTAssertEqual(count(0.7), 1)
+        // Near a boundary it holds the current count until the pinch is clearly past it.
+        XCTAssertEqual(count(3.03, current: 3, margin: 0.06), 3)
+        XCTAssertEqual(count(3.1, current: 3, margin: 0.06), 4)
+        XCTAssertEqual(count(2.97, current: 4, margin: 0.06), 4)
+        XCTAssertEqual(count(2.9, current: 4, margin: 0.06), 3)
+        // Big jumps skip straight there.
+        XCTAssertEqual(count(6.5, current: 3, margin: 0.06), 7)
+    }
+
+    func testPinchLayoutOverflowsThePartialColumnOnTheRight() {
+        final class Items: NSObject, UICollectionViewDataSource {
+            func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { 20 }
+            func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+                collectionView.dequeueReusableCell(withReuseIdentifier: "cell", for: indexPath)
+            }
+        }
+        let layout = ReviewGridLayout()
+        layout.level = 2
+        let collectionView = UICollectionView(frame: CGRect(x: 0, y: 0, width: 402, height: 800), collectionViewLayout: layout)
+        collectionView.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "cell")
+        let items = Items()
+        collectionView.dataSource = items
+        collectionView.layoutIfNeeded()
+        layout.zoom = ReviewGridLayout.Zoom(columns: 3, fit: 2.5)
+        collectionView.layoutIfNeeded()
+        let side = (402 - 1.5 * ReviewGridLayout.spacing) / 2.5
+        // Item 2 is the third in the first row: left aligned, partly past the right edge.
+        let third = layout.frame(at: 2)
+        XCTAssertEqual(third.minX, 2 * (side + 2), accuracy: 0.01)
+        XCTAssertGreaterThan(third.maxX, 402)
+        XCTAssertEqual(layout.frame(at: 3).minY, side + 2, accuracy: 0.01)
+        // At the level itself the zoom is exactly the resting grid.
+        layout.zoom = ReviewGridLayout.Zoom(columns: 3, fit: 3)
+        XCTAssertEqual(layout.frame(at: 7), layout.frame(at: 7, columns: 3))
     }
 
     func testThumbnailPixelSizesAreBucketed() {

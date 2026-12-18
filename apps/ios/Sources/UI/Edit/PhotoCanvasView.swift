@@ -302,6 +302,9 @@ final class PhotoCanvasView: UIView {
         )
     }
 
+    /// The photo is at Fit (not zoomed in), so a vertical swipe has nothing to pan.
+    var isAtFitZoom: Bool { scrollView.zoomScale <= scrollView.minimumZoomScale + 0.01 }
+
     var isShowingBefore: Bool { cropPresentation == nil && (showsBefore || isPressingBefore) }
 
     // MARK: - Zoom readout

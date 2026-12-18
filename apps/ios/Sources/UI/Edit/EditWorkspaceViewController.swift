@@ -96,6 +96,7 @@ final class EditWorkspaceViewController: UIViewController {
     private var morphGeneration = 0
     private var headerShown = true
     private var glidesFitInsets = false
+    private var isTogglingChrome = false
     let blurButton = EditChrome.toolButton("Blur", symbol: "drop.halffull")
     private let adjustButton = EditChrome.toolButton("Adjust", symbol: "slider.horizontal.3")
     private let cropButton = EditChrome.toolButton("Crop", symbol: "crop")
@@ -128,6 +129,9 @@ final class EditWorkspaceViewController: UIViewController {
     private weak var infoSheet: EditInfoViewController?
     private(set) lazy var filmstrip = EditFilmstripView(pipeline: store.renditions)
     private let filmstripSwipeUp = UISwipeGestureRecognizer()
+    /// iPhone: swipe down on the photo (at Fit) to open the strip, up to close it.
+    private let canvasSwipeDown = UISwipeGestureRecognizer()
+    private let canvasSwipeUp = UISwipeGestureRecognizer()
     private let filmstripExpandButton = Glass.makeButton(title: nil, systemImage: "chevron.up")
     private let zoomChip = Glass.makeSurface(style: .clear, cornerRadius: 17, interactive: true)
     private let zoomLabel = UILabel()
@@ -382,6 +386,12 @@ final class EditWorkspaceViewController: UIViewController {
         filmstripSwipeUp.delegate = self
         filmstripSwipeUp.addTarget(self, action: #selector(handleFilmstripSwipeUp))
         filmstrip.addGestureRecognizer(filmstripSwipeUp)
+        for (swipe, direction) in [(canvasSwipeDown, UISwipeGestureRecognizer.Direction.down), (canvasSwipeUp, .up)] {
+            swipe.direction = direction
+            swipe.delegate = self
+            swipe.addTarget(self, action: #selector(handleCanvasSwipe(_:)))
+            canvas.addGestureRecognizer(swipe)
+        }
         filmstrip.onCollapse = { [weak self] in self?.setFilmstripCollapsed(true) }
         filmstrip.onFilterChange = { [weak self] filter in self?.setFilter(filter, broadcast: true) }
         filmstripExpandButton.accessibilityLabel = "Show Filmstrip"
@@ -1085,7 +1095,9 @@ final class EditWorkspaceViewController: UIViewController {
     private func setChromeHidden(_ hidden: Bool) {
         guard hidden != isChromeHidden else { return }
         isChromeHidden = hidden
-        let views: [UIView] = [topBar, actionsSurface, zoomChip, cropOverlay, layerOverlay, detectionOverlay]
+        // The header (top bar + actions) is `updateHeader`'s: on iPhone the open strip keeps it
+        // hidden even when the rest of the chrome comes back.
+        let views: [UIView] = [zoomChip, cropOverlay, layerOverlay, detectionOverlay]
         views.forEach { $0.isUserInteractionEnabled = !hidden }
         zoomChip.isUserInteractionEnabled = !hidden && !isCompact
         detectionOverlay.isUserInteractionEnabled = false
@@ -1096,7 +1108,10 @@ final class EditWorkspaceViewController: UIViewController {
             self.setNeedsStatusBarAppearanceUpdate()
             self.setNeedsUpdateOfHomeIndicatorAutoHidden()
         }
+        // The strip fades with the rest of the chrome; it only grows from the pill when opened.
+        isTogglingChrome = true
         applyFilmstripState(animated: true)
+        isTogglingChrome = false
         applyInspectorState(animated: true)
         updateBeforeState()
     }
@@ -1109,6 +1124,15 @@ final class EditWorkspaceViewController: UIViewController {
 
     @objc private func handleFilmstripSwipeUp() {
         closeCompactFilmstrip()
+    }
+
+    @objc private func handleCanvasSwipe(_ swipe: UISwipeGestureRecognizer) {
+        if swipe.direction == .down {
+            guard isFilmstripCollapsed else { return }
+            setFilmstripCollapsed(false)
+        } else {
+            closeCompactFilmstrip()
+        }
     }
 
     private func setFilmstripCollapsed(_ collapsed: Bool) {
@@ -1989,7 +2013,7 @@ extension EditWorkspaceViewController {
         setBottomBar(toolDock, visible: dockVisible, animated: animated)
         // iPhone: the strip is the pill's glass growing downwards, not a second bar appearing.
         if filmstrip.isUserInteractionEnabled != stripVisible || !animated {
-            if isCompact, animated, !isChromeHidden, view.window != nil, !UIAccessibility.isReduceMotionEnabled {
+            if isCompact, animated, !isTogglingChrome, view.window != nil, !UIAccessibility.isReduceMotionEnabled {
                 morphFilmstrip(open: stripVisible)
             } else {
                 finishMorph()
@@ -2032,7 +2056,7 @@ extension EditWorkspaceViewController {
             : AppTheme.Spacing.s
         let changes = { header.forEach { $0.alpha = visible ? 1 : 0 } }
         if animated, view.window != nil {
-            UIView.animate(withDuration: visible ? 0.24 : 0.14, delay: visible ? 0.12 : 0,
+            UIView.animate(withDuration: visible ? 0.22 : 0.14, delay: visible ? 0.04 : 0,
                            options: [.beginFromCurrentState, .allowUserInteraction], animations: changes)
         } else {
             changes()
@@ -2075,14 +2099,25 @@ extension EditWorkspaceViewController {
         // `pill` stays the pill's shape; `strip` travels between the two shapes.
         let pill = glass(frame: pillFrame, radius: pillRadius, visible: !open)
         let strip = glass(frame: open ? pillFrame : stripFrame, radius: open ? pillRadius : stripRadius, visible: open)
-        if open, let snapshot = tabPill.snapshotView(afterScreenUpdates: false) {
-            // The pill's label shrinks into the glass as it pulls away.
-            snapshot.frame = strip.contentView.bounds
+        // The pill's label rides on the moving glass: it shrinks away as the strip pulls out of
+        // it, and comes back as the strip shrinks into it, so the glass is never empty.
+        if let snapshot = tabPill.snapshotView(afterScreenUpdates: false) {
+            snapshot.bounds = CGRect(origin: .zero, size: pillFrame.size)
+            snapshot.center = CGPoint(x: strip.contentView.bounds.midX, y: strip.contentView.bounds.midY)
             snapshot.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
             strip.contentView.addSubview(snapshot)
-            UIView.animate(withDuration: 0.12, delay: 0, options: [.allowUserInteraction]) {
+            if open {
+                UIView.animate(withDuration: 0.12, delay: 0, options: [.allowUserInteraction]) {
+                    snapshot.alpha = 0
+                    snapshot.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+                }
+            } else {
                 snapshot.alpha = 0
                 snapshot.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
+                UIView.animate(withDuration: 0.2, delay: 0.06, options: [.allowUserInteraction, .curveEaseOut]) {
+                    snapshot.alpha = 1
+                    snapshot.transform = .identity
+                }
             }
         }
 
@@ -2122,8 +2157,10 @@ extension EditWorkspaceViewController {
         if !open {
             // A spring reports completion long after it looks settled: bring the pill's
             // contents back as the glass arrives, not when the callback fires.
-            UIView.animate(withDuration: 0.16, delay: 0.22, options: [.allowUserInteraction]) {
+            UIView.animate(withDuration: 0.1, delay: 0.26, options: [.allowUserInteraction]) {
                 self.tabPill.alpha = 1
+                // Cross-fade, so two layers of glass never stack up brighter.
+                container.alpha = 0
             } completion: { _ in
                 guard generation == self.morphGeneration else { return }
                 self.settleMorph()
@@ -2161,7 +2198,9 @@ extension EditWorkspaceViewController {
         guard bar.isUserInteractionEnabled != visible || !animated else { return }
         bar.isUserInteractionEnabled = visible
         bar.accessibilityElementsHidden = !visible
-        let resting = CGAffineTransform(translationX: 0, y: 12).scaledBy(x: 0.96, y: 0.96)
+        // Bars rise from below; the iPhone strip (at the top) drops from above.
+        let offset: CGFloat = bar === filmstrip && isCompact ? -12 : 12
+        let resting = CGAffineTransform(translationX: 0, y: offset).scaledBy(x: 0.96, y: 0.96)
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
         if visible && bar.isHidden {
             bar.transform = reduceMotion ? .identity : resting
@@ -2619,8 +2658,15 @@ extension EditWorkspaceViewController {
 // MARK: - UIGestureRecognizerDelegate
 
 extension EditWorkspaceViewController: UIGestureRecognizerDelegate {
-    /// Swipe up to close the strip works over its scrolling thumbnails too.
+    /// The strip's swipes work alongside its scrolling thumbnails and the photo's own gestures.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-        gestureRecognizer === filmstripSwipeUp
+        [filmstripSwipeUp, canvasSwipeDown, canvasSwipeUp].contains(gestureRecognizer)
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard gestureRecognizer === canvasSwipeDown || gestureRecognizer === canvasSwipeUp else { return true }
+        // Only while browsing the photo at Fit: zoomed in, a swipe pans; tools own their touches.
+        return isCompact && !isChromeHidden && canvas.isAtFitZoom && toolSheet == nil
+            && cropTool == nil && detectionTool == nil && !isSelectingBlur && !canvas.isShowingBefore
     }
 }

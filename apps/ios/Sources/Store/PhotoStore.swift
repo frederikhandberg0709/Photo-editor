@@ -37,6 +37,8 @@ final class PhotoStore {
     private(set) lazy var renditions = RenditionPipeline(store: self)
     /// Screen-sized and full-resolution (100% focus check) images for the full-screen loupe.
     private(set) lazy var loupeImages = LoupeImageLoader(store: self)
+    /// Editing proxies and full-resolution sources for the Edit canvas.
+    private(set) lazy var editImages = EditImageLoader(store: self)
 
     init(dataDirectory: URL) {
         self.dataDirectory = dataDirectory

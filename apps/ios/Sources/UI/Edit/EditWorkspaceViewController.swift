@@ -1,78 +1,973 @@
+import CoreImage
 import UIKit
 
-/// Entry point of the Edit workspace for a photo whose tab `photo-core` has opened or focused.
+/// The Edit workspace: multi-photo tabs over a 120 Hz Metal / Core Image canvas.
 ///
-/// Milestone 3 only needs Review's **Edit** action to land here with the right tab active and
-/// the shared last-viewed photo updated; the multi-tab strip, Metal/Core Image canvas and tools
-/// replace this view in Milestone 4.
+/// - **Tabs** (`photo-core` owns order, active tab and per-tab view state): a floating Liquid
+///   Glass tab strip on iPad / regular width (drag to reorder, close, **+**, Tab Overview), a
+///   compact tab pill on iPhone (swipe to switch, tap for the Tab Overview card grid).
+///   Switching restores each tab's zoom/pan (and keeps its tool & selected layer) instantly:
+///   editing proxies of every open tab stay decoded in memory and the canvas only swaps its
+///   lazy Core Image graph.
+/// - **Canvas** (`PhotoCanvasView`): GPU preview of the proxy with the live non-destructive edit
+///   graph, pinch/pan, double-tap 100%, press-and-hold Before. Zooming past the proxy's pixel
+///   density swaps in the full-resolution original.
+/// - **Chrome**: Undo, Redo, Flag, Before/After, Inspector toggle and Export (top bar on iPad;
+///   on iPhone the tools move to a bottom capsule within thumb reach), plus a collapsible
+///   filmstrip synced with Review's filter. A single tap on the photo hides all chrome.
+///
+/// Keyboard: ⌘Z / ⇧⌘Z undo/redo, ⌘W close tab, ⌘1…9 tabs, ⌃⇥ / ⌃⇧⇥ next/previous tab,
+/// ←/→ previous/next photo, F flag, Z 100%, \ Before/After, ⌘I inspector, Esc back.
 final class EditWorkspaceViewController: UIViewController {
-    private let store: PhotoStore
-    private let photo: PhotoItemDto
-    private let imageView = UIImageView()
-    private var loadOperation: Operation?
+    private enum SourceTier: Int, Comparable {
+        case thumbnail, proxy, full
+        static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+    }
 
-    init(store: PhotoStore, photo: PhotoItemDto) {
+    private struct ActiveSource {
+        let photoId: String
+        let image: CGImage
+        let tier: SourceTier
+    }
+
+    private enum DefaultsKey {
+        static let filmstripCollapsed = "edit.filmstripCollapsed"
+        static let inspectorVisible = "edit.inspectorVisible"
+    }
+
+    private let store: PhotoStore
+    private var filter: ReviewFilter
+
+    // Tabs & catalog
+    private var tabItems: [String: TabItemDto] = [:]
+    private var tabs: [EditTabModel] = []
+    private(set) var activeTabId: String?
+    private var catalog: [String: PhotoItemDto] = [:]
+    private var filmstripPhotos: [PhotoItemDto] = []
+    /// In-memory viewports so switching never round-trips through persistence.
+    private var viewports: [String: CanvasViewport] = [:]
+
+    // Active photo
+    private(set) var activePhotoId: String?
+    private var graph: PhotoEditGraphDto?
+    private var history: HistoryStateDto?
+    private var source: ActiveSource?
+    private var thumbnailTicket: RenditionTicket?
+    private var fullResolutionOperation: Operation?
+    private var fullResolutionRequestedFor: String?
+    private var lastViewedPersistWork: DispatchWorkItem?
+    private var isApplyingLocalChange = false
+
+    // Views
+    let canvas = PhotoCanvasView()
+    private let topBar = UIView()
+    private let backButton = Glass.makeButton(title: nil, systemImage: "chevron.left")
+    private lazy var tabStrip = EditTabStripView(pipeline: store.renditions)
+    private lazy var tabPill = EditTabPillView(pipeline: store.renditions)
+    private let actionsSurface = Glass.makeSurface(cornerRadius: EditChrome.barHeight / 2)
+    private let undoButton = EditChrome.iconButton(systemImage: "arrow.uturn.backward", accessibilityLabel: "Undo")
+    private let redoButton = EditChrome.iconButton(systemImage: "arrow.uturn.forward", accessibilityLabel: "Redo")
+    private let flagButton = EditChrome.iconButton(systemImage: "flag", accessibilityLabel: "Flag")
+    private let beforeButton = EditChrome.iconButton(systemImage: "square.split.2x1", accessibilityLabel: "Before and After")
+    private let inspectorButton = EditChrome.iconButton(systemImage: "sidebar.right", accessibilityLabel: "Inspector")
+    private let exportButton = Glass.makeButton(title: "Export", systemImage: "square.and.arrow.up", prominent: true)
+    private lazy var filmstrip = EditFilmstripView(pipeline: store.renditions)
+    private let filmstripExpandButton = Glass.makeButton(title: nil, systemImage: "chevron.up")
+    private let zoomChip = Glass.makeSurface(style: .clear, cornerRadius: 17, interactive: true)
+    private let zoomLabel = UILabel()
+    private let beforeBadge = Glass.makeSurface(style: .clear, cornerRadius: 15)
+    private let inspector = EditInspectorView()
+    private let statusCapsule = StatusCapsuleView()
+    private let bottomGuide = UILayoutGuide()
+
+    private var regularConstraints: [NSLayoutConstraint] = []
+    private var compactConstraints: [NSLayoutConstraint] = []
+    private var bottomToFilmstrip: NSLayoutConstraint!
+    private var bottomToExpandButton: NSLayoutConstraint!
+    private var isChromeHidden = false
+    private var messageResetWork: DispatchWorkItem?
+
+    private var isFilmstripCollapsed: Bool {
+        get { UserDefaults.standard.bool(forKey: DefaultsKey.filmstripCollapsed) }
+        set { UserDefaults.standard.set(newValue, forKey: DefaultsKey.filmstripCollapsed) }
+    }
+
+    private var isInspectorVisible: Bool {
+        get { UserDefaults.standard.bool(forKey: DefaultsKey.inspectorVisible) }
+        set { UserDefaults.standard.set(newValue, forKey: DefaultsKey.inspectorVisible) }
+    }
+
+    private var isCompact: Bool { traitCollection.horizontalSizeClass == .compact }
+
+    init(store: PhotoStore, filter: ReviewFilter = .all) {
         self.store = store
-        self.photo = photo
+        self.filter = filter
         super.init(nibName: nil, bundle: nil)
-        title = photo.fileName
+        title = "Edit"
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    deinit {
+        thumbnailTicket?.cancel()
+        fullResolutionOperation?.cancel()
+    }
+
+    // MARK: - Lifecycle
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = AppTheme.canvasBackdrop
         navigationItem.largeTitleDisplayMode = .never
 
-        imageView.contentMode = .scaleAspectFit
-        imageView.accessibilityIgnoresInvertColors = true
-        imageView.isAccessibilityElement = true
-        imageView.accessibilityLabel = photo.fileName
-        imageView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(imageView)
+        configureCanvas()
+        configureChrome()
+        applySizeClassLayout()
+        applyFilmstripState(animated: false)
+        applyInspectorState(animated: false)
+        registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (controller: EditWorkspaceViewController, _: UITraitCollection) in
+            controller.applySizeClassLayout()
+        }
 
-        let chip = Glass.makeSurface(style: .clear, cornerRadius: 18)
-        let label = UILabel()
-        label.text = "Editing tools arrive with the Edit workspace (Milestone 4)"
-        label.font = AppTheme.Font.readoutMedium
-        label.textColor = AppTheme.textSecondary
-        label.numberOfLines = 0
-        label.textAlignment = .center
-        label.translatesAutoresizingMaskIntoConstraints = false
-        chip.contentView.addSubview(label)
-        chip.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(chip)
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(storeDidChange), name: PhotoStore.projectsDidChange, object: store)
+        center.addObserver(self, selector: #selector(editsDidChange(_:)), name: PhotoStore.editsDidChange, object: store)
+        center.addObserver(self, selector: #selector(reviewFilterDidChange(_:)), name: ReviewFilter.didChangeNotification, object: nil)
 
-        let safe = view.safeAreaLayoutGuide
-        NSLayoutConstraint.activate([
-            imageView.topAnchor.constraint(equalTo: safe.topAnchor, constant: AppTheme.Spacing.l),
-            imageView.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
-            imageView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -AppTheme.Spacing.l),
-            imageView.bottomAnchor.constraint(equalTo: chip.topAnchor, constant: -AppTheme.Spacing.l),
-            chip.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            chip.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -AppTheme.Spacing.l),
-            chip.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
-            chip.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -AppTheme.Spacing.l),
-            label.topAnchor.constraint(equalTo: chip.contentView.topAnchor, constant: AppTheme.Spacing.s + 2),
-            label.bottomAnchor.constraint(equalTo: chip.contentView.bottomAnchor, constant: -AppTheme.Spacing.s - 2),
-            label.leadingAnchor.constraint(equalTo: chip.contentView.leadingAnchor, constant: AppTheme.Spacing.l),
-            label.trailingAnchor.constraint(equalTo: chip.contentView.trailingAnchor, constant: -AppTheme.Spacing.l),
-        ])
+        reloadCatalog()
+        reloadTabs(preferredActive: store.activeTabId())
+        store.editImages.prefetchProxies(for: tabs.compactMap(\.photo))
     }
 
-    override func viewIsAppearing(_ animated: Bool) {
-        super.viewIsAppearing(animated)
-        guard imageView.image == nil, loadOperation == nil else { return }
-        let screen = view.window?.screen.bounds.size ?? view.bounds.size
-        let size = (max(screen.width, screen.height) * traitCollection.displayScale / 128).rounded(.up) * 128
-        loadOperation = store.loupeImages.loadDisplayImage(for: photo, maxPixelSize: size) { [weak self] image in
-            self?.imageView.image = image
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        navigationController?.setNavigationBarHidden(true, animated: animated)
+        setInteractivePopEnabled(false)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        becomeFirstResponder()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if let activeTabId { saveViewport(for: activeTabId) }
+        lastViewedPersistWork?.perform()
+        navigationController?.setNavigationBarHidden(false, animated: animated)
+        setInteractivePopEnabled(true)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        updateFitInsets(layoutFirst: false)
+    }
+
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        // Keep full resolution only while it is actually being inspected.
+        if source?.tier == .full, canvas.viewport.isFit {
+            releaseFullResolution()
         }
     }
 
-    deinit {
-        loadOperation?.cancel()
+    override var prefersStatusBarHidden: Bool { isChromeHidden }
+    override var prefersHomeIndicatorAutoHidden: Bool { isChromeHidden }
+    override var canBecomeFirstResponder: Bool { true }
+
+    private func setInteractivePopEnabled(_ enabled: Bool) {
+        // Edge/content swipes would fight with panning the photo.
+        navigationController?.interactivePopGestureRecognizer?.isEnabled = enabled
+        navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = enabled
+    }
+
+    // MARK: - Setup
+
+    private func configureCanvas() {
+        canvas.frame = view.bounds
+        canvas.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        canvas.onViewportChange = { [weak self] in self?.updateZoomChip() }
+        canvas.onSingleTap = { [weak self] in self?.setChromeHidden(!(self?.isChromeHidden ?? false)) }
+        canvas.onBeforePress = { [weak self] _ in self?.updateBeforeState() }
+        canvas.onNeedsSharperSource = { [weak self] in self?.loadFullResolutionIfNeeded() }
+        view.addSubview(canvas)
+    }
+
+    private func configureChrome() {
+        topBar.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(topBar)
+
+        backButton.accessibilityLabel = "Back to Review"
+        backButton.addAction(UIAction { [weak self] _ in self?.goBack() }, for: .primaryActionTriggered)
+
+        tabStrip.onSelect = { [weak self] id in self?.activate(tabId: id) }
+        tabStrip.onClose = { [weak self] id in self?.closeTab(id) }
+        tabStrip.onMove = { [weak self] id, index in self?.moveTab(id, to: index) }
+        tabStrip.onAdd = { [weak self] in self?.presentAddTab() }
+        tabStrip.onOverview = { [weak self] in self?.presentOverview() }
+        tabStrip.menuProvider = { [weak self] id in self?.tabMenu(for: id) }
+        tabPill.onSwitch = { [weak self] direction in self?.switchTab(by: direction) }
+        tabPill.onTap = { [weak self] in self?.presentOverview() }
+
+        undoButton.addAction(UIAction { [weak self] _ in self?.undo() }, for: .primaryActionTriggered)
+        redoButton.addAction(UIAction { [weak self] _ in self?.redo() }, for: .primaryActionTriggered)
+        flagButton.addAction(UIAction { [weak self] _ in self?.toggleFlag() }, for: .primaryActionTriggered)
+        beforeButton.addAction(UIAction { [weak self] _ in self?.toggleBefore() }, for: .primaryActionTriggered)
+        inspectorButton.addAction(UIAction { [weak self] _ in self?.toggleInspector() }, for: .primaryActionTriggered)
+        let actions = UIStackView(arrangedSubviews: [undoButton, redoButton, flagButton, beforeButton, inspectorButton])
+        actions.axis = .horizontal
+        actions.spacing = 0
+        actions.translatesAutoresizingMaskIntoConstraints = false
+        actionsSurface.contentView.addSubview(actions)
+
+        exportButton.accessibilityLabel = "Export"
+        exportButton.showsMenuAsPrimaryAction = true
+        exportButton.menu = makeExportMenu()
+
+        filmstrip.onSelect = { [weak self] photo in self?.openPhoto(photo) }
+        filmstrip.onCollapse = { [weak self] in self?.setFilmstripCollapsed(true) }
+        filmstrip.onFilterChange = { [weak self] filter in self?.setFilter(filter, broadcast: true) }
+        filmstripExpandButton.accessibilityLabel = "Show Filmstrip"
+        filmstripExpandButton.addAction(UIAction { [weak self] _ in self?.setFilmstripCollapsed(false) }, for: .primaryActionTriggered)
+
+        zoomLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        zoomLabel.textColor = AppTheme.textPrimary
+        zoomLabel.textAlignment = .center
+        zoomLabel.translatesAutoresizingMaskIntoConstraints = false
+        zoomChip.contentView.addSubview(zoomLabel)
+        zoomChip.isAccessibilityElement = true
+        zoomChip.accessibilityTraits = .button
+        zoomChip.accessibilityHint = "Toggles between fit to screen and 100 percent"
+        zoomChip.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(toggleFocusZoom)))
+
+        let beforeLabel = UILabel()
+        beforeLabel.attributedText = AppTheme.microText("Before", color: AppTheme.textPrimary)
+        beforeLabel.translatesAutoresizingMaskIntoConstraints = false
+        beforeBadge.contentView.addSubview(beforeLabel)
+        beforeBadge.isHidden = true
+        beforeBadge.isUserInteractionEnabled = false
+
+        statusCapsule.translatesAutoresizingMaskIntoConstraints = false
+
+        view.addLayoutGuide(bottomGuide)
+        [backButton, tabStrip, tabPill, exportButton].forEach {
+            $0.translatesAutoresizingMaskIntoConstraints = false
+            topBar.addSubview($0)
+        }
+        [actionsSurface, inspector, filmstrip, filmstripExpandButton, zoomChip, beforeBadge, statusCapsule].forEach {
+            $0.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview($0)
+        }
+
+        let safe = view.safeAreaLayoutGuide
+        bottomToFilmstrip = bottomGuide.bottomAnchor.constraint(equalTo: filmstrip.topAnchor, constant: -AppTheme.Spacing.s)
+        bottomToExpandButton = bottomGuide.bottomAnchor.constraint(equalTo: filmstripExpandButton.topAnchor, constant: -AppTheme.Spacing.s)
+        let filmstripWidth = filmstrip.widthAnchor.constraint(equalToConstant: 900)
+        filmstripWidth.priority = .defaultHigh
+
+        NSLayoutConstraint.activate([
+            topBar.topAnchor.constraint(equalTo: safe.topAnchor, constant: AppTheme.Spacing.s),
+            topBar.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
+            topBar.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -AppTheme.Spacing.l),
+            topBar.heightAnchor.constraint(equalToConstant: EditChrome.barHeight),
+
+            backButton.leadingAnchor.constraint(equalTo: topBar.leadingAnchor),
+            backButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            backButton.widthAnchor.constraint(equalToConstant: EditChrome.barHeight),
+            backButton.heightAnchor.constraint(equalToConstant: EditChrome.barHeight),
+            exportButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor),
+            exportButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            exportButton.heightAnchor.constraint(equalToConstant: EditChrome.barHeight),
+            tabStrip.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            tabPill.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+
+            actions.topAnchor.constraint(equalTo: actionsSurface.contentView.topAnchor),
+            actions.bottomAnchor.constraint(equalTo: actionsSurface.contentView.bottomAnchor),
+            actions.leadingAnchor.constraint(equalTo: actionsSurface.contentView.leadingAnchor, constant: 4),
+            actions.trailingAnchor.constraint(equalTo: actionsSurface.contentView.trailingAnchor, constant: -4),
+            actionsSurface.heightAnchor.constraint(equalToConstant: EditChrome.barHeight),
+
+            filmstrip.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            filmstrip.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
+            filmstrip.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -AppTheme.Spacing.l),
+            filmstripWidth,
+            filmstrip.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -AppTheme.Spacing.s),
+            filmstripExpandButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            filmstripExpandButton.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -AppTheme.Spacing.s),
+            filmstripExpandButton.widthAnchor.constraint(equalToConstant: AppTheme.minimumTouchTarget),
+            filmstripExpandButton.heightAnchor.constraint(equalToConstant: AppTheme.minimumTouchTarget),
+
+            bottomGuide.topAnchor.constraint(equalTo: topBar.bottomAnchor),
+
+            zoomLabel.leadingAnchor.constraint(equalTo: zoomChip.contentView.leadingAnchor, constant: 12),
+            zoomLabel.trailingAnchor.constraint(equalTo: zoomChip.contentView.trailingAnchor, constant: -12),
+            zoomLabel.centerYAnchor.constraint(equalTo: zoomChip.contentView.centerYAnchor),
+            zoomChip.heightAnchor.constraint(equalToConstant: 34),
+            zoomChip.widthAnchor.constraint(greaterThanOrEqualToConstant: 56),
+            zoomChip.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
+
+            beforeLabel.leadingAnchor.constraint(equalTo: beforeBadge.contentView.leadingAnchor, constant: 12),
+            beforeLabel.trailingAnchor.constraint(equalTo: beforeBadge.contentView.trailingAnchor, constant: -12),
+            beforeLabel.centerYAnchor.constraint(equalTo: beforeBadge.contentView.centerYAnchor),
+            beforeBadge.heightAnchor.constraint(equalToConstant: 30),
+            beforeBadge.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            beforeBadge.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: AppTheme.Spacing.m),
+
+            statusCapsule.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            statusCapsule.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
+            statusCapsule.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: AppTheme.Spacing.l),
+            statusCapsule.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -AppTheme.Spacing.l),
+            statusCapsule.widthAnchor.constraint(lessThanOrEqualToConstant: 460),
+        ])
+
+        regularConstraints = [
+            tabStrip.leadingAnchor.constraint(equalTo: backButton.trailingAnchor, constant: AppTheme.Spacing.m),
+            tabStrip.trailingAnchor.constraint(equalTo: actionsSurface.leadingAnchor, constant: -AppTheme.Spacing.m),
+            actionsSurface.trailingAnchor.constraint(equalTo: exportButton.leadingAnchor, constant: -AppTheme.Spacing.s),
+            actionsSurface.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            inspector.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: AppTheme.Spacing.m),
+            inspector.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -AppTheme.Spacing.m),
+            inspector.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
+            inspector.widthAnchor.constraint(equalToConstant: 300),
+            zoomChip.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
+        ]
+        let pillWidth = tabPill.widthAnchor.constraint(equalToConstant: 240)
+        pillWidth.priority = .defaultHigh
+        compactConstraints = [
+            tabPill.centerXAnchor.constraint(equalTo: topBar.centerXAnchor),
+            tabPill.leadingAnchor.constraint(greaterThanOrEqualTo: backButton.trailingAnchor, constant: AppTheme.Spacing.s),
+            tabPill.trailingAnchor.constraint(lessThanOrEqualTo: exportButton.leadingAnchor, constant: -AppTheme.Spacing.s),
+            pillWidth,
+            actionsSurface.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            actionsSurface.bottomAnchor.constraint(equalTo: bottomGuide.bottomAnchor),
+            inspector.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: AppTheme.Spacing.m),
+            inspector.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -AppTheme.Spacing.m),
+            inspector.bottomAnchor.constraint(equalTo: actionsSurface.topAnchor, constant: -AppTheme.Spacing.s),
+            inspector.heightAnchor.constraint(lessThanOrEqualTo: view.heightAnchor, multiplier: 0.42),
+            inspector.heightAnchor.constraint(equalToConstant: 320).withPriority(.defaultHigh),
+            inspector.topAnchor.constraint(greaterThanOrEqualTo: topBar.bottomAnchor, constant: AppTheme.Spacing.m),
+            zoomChip.bottomAnchor.constraint(equalTo: actionsSurface.topAnchor, constant: -AppTheme.Spacing.s),
+        ]
+    }
+
+    private func applySizeClassLayout() {
+        let compact = isCompact
+        NSLayoutConstraint.deactivate(compact ? regularConstraints : compactConstraints)
+        NSLayoutConstraint.activate(compact ? compactConstraints : regularConstraints)
+        tabStrip.isHidden = compact
+        tabPill.isHidden = !compact
+        // Icon-only Export on iPhone so the tab pill keeps its room.
+        var config = exportButton.configuration
+        config?.title = compact ? nil : "Export"
+        config?.imagePadding = compact ? 0 : 6
+        config?.contentInsets = NSDirectionalEdgeInsets(top: 11, leading: compact ? 13 : 18, bottom: 11, trailing: compact ? 13 : 18)
+        exportButton.configuration = config
+        view.setNeedsLayout()
+        updateFitInsets()
+    }
+
+    /// Fit keeps the photo clear of the chrome; zoomed in, it scrolls underneath the glass.
+    private func updateFitInsets(layoutFirst: Bool = true) {
+        guard view.bounds.height > 0 else { return }
+        if layoutFirst { view.layoutIfNeeded() }
+        let top = topBar.frame.maxY + AppTheme.Spacing.s
+        let bottomChromeTop = isCompact ? actionsSurface.frame.minY : (isFilmstripCollapsed ? filmstripExpandButton.frame.minY : filmstrip.frame.minY)
+        let bottom = max(view.safeAreaInsets.bottom, view.bounds.height - bottomChromeTop + AppTheme.Spacing.s)
+        var right = AppTheme.Spacing.s + view.safeAreaInsets.right
+        if !isCompact, isInspectorVisible {
+            right = view.bounds.width - inspector.frame.minX + AppTheme.Spacing.s
+        }
+        canvas.fitInsets = UIEdgeInsets(top: top, left: AppTheme.Spacing.s + view.safeAreaInsets.left, bottom: bottom, right: right)
+    }
+
+    // MARK: - Data
+
+    @objc private func storeDidChange() {
+        reloadCatalog()
+        reloadTabs(preferredActive: nil)
+    }
+
+    @objc private func editsDidChange(_ notification: Notification) {
+        guard !isApplyingLocalChange,
+              let photoId = notification.userInfo?[PhotoStore.photoIdUserInfoKey] as? String,
+              photoId == activePhotoId
+        else { return }
+        graph = try? store.editGraph(photoId: photoId)
+        refreshCanvasContent()
+        updateChrome()
+    }
+
+    @objc private func reviewFilterDidChange(_ notification: Notification) {
+        guard notification.object as AnyObject? !== self,
+              let filter = notification.userInfo?[ReviewFilter.userInfoKey] as? ReviewFilter
+        else { return }
+        setFilter(filter, broadcast: false)
+    }
+
+    private func reloadCatalog() {
+        let all = (try? store.listPhotos(filter: .all)) ?? []
+        catalog = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        filmstripPhotos = filter == .all ? all : ((try? store.listPhotos(filter: filter.dto)) ?? [])
+        updateFilmstrip()
+    }
+
+    private func setFilter(_ newFilter: ReviewFilter, broadcast: Bool) {
+        guard newFilter != filter else { return }
+        filter = newFilter
+        reloadCatalog()
+        if broadcast {
+            NotificationCenter.default.post(name: ReviewFilter.didChangeNotification, object: self, userInfo: [ReviewFilter.userInfoKey: newFilter])
+        }
+    }
+
+    /// Re-reads tabs from `photo-core`, keeping the canvas untouched unless the active tab left.
+    private func reloadTabs(preferredActive: String?) {
+        let items = store.listTabs()
+        tabItems = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        tabs = items.map { EditTabModel(tab: $0, photo: catalog[$0.photoId] ?? store.photo(id: $0.photoId)) }
+        viewports = viewports.filter { tabItems[$0.key] != nil }
+        store.editImages.cancelProxyLoads(except: Set(items.map(\.photoId)))
+
+        guard !tabs.isEmpty else {
+            activeTabId = nil
+            activePhotoId = nil
+            if let presented = presentedViewController {
+                presented.dismiss(animated: true) { [weak self] in self?.goBack() }
+            } else {
+                goBack()
+            }
+            return
+        }
+        let target = preferredActive.flatMap { tabItems[$0] != nil ? $0 : nil }
+            ?? activeTabId.flatMap { tabItems[$0] != nil ? $0 : nil }
+            ?? store.activeTabId().flatMap { tabItems[$0] != nil ? $0 : nil }
+            ?? tabs[0].id
+        if target != activeTabId || tabItems[target]?.photoId != activePhotoId {
+            activate(tabId: target, persistPrevious: tabItems[activeTabId ?? ""] != nil)
+        } else {
+            updateChrome()
+        }
+    }
+
+    // MARK: - Tabs
+
+    /// Switches the canvas to `tabId`, restoring its viewport.
+    func activate(tabId: String, persistPrevious: Bool = true) {
+        guard let tab = tabItems[tabId] else { return }
+        if persistPrevious, let previous = activeTabId, previous != tabId {
+            saveViewport(for: previous)
+        }
+        if store.activeTabId() != tabId {
+            _ = try? store.activateTab(id: tabId)
+        }
+        activeTabId = tabId
+
+        if tab.photoId != activePhotoId {
+            showPhoto(photoId: tab.photoId, viewport: viewports[tabId] ?? CanvasViewport(tab.viewState))
+        }
+        persistLastViewed(tab.photoId)
+        updateChrome()
+        UIAccessibility.post(notification: .announcement, argument: tab.title)
+    }
+
+    private func showPhoto(photoId: String, viewport: CanvasViewport) {
+        thumbnailTicket?.cancel()
+        thumbnailTicket = nil
+        releaseFullResolution()
+        activePhotoId = photoId
+        canvas.showsBefore = false
+        graph = try? store.editGraph(photoId: photoId)
+        history = store.historyState(photoId: photoId)
+
+        guard let photo = catalog[photoId] ?? store.photo(id: photoId) else {
+            source = nil
+            canvas.setContent(nil, viewport: viewport)
+            return
+        }
+        if let proxy = store.editImages.cachedProxy(photoId: photoId) {
+            source = ActiveSource(photoId: photoId, image: proxy, tier: .proxy)
+        } else {
+            source = nil
+        }
+        canvas.setContent(source.flatMap { makeContent($0, photo: photo) }, viewport: viewport)
+
+        guard source == nil else { return }
+        // Thumbnail first (usually already in memory), then the editing proxy.
+        thumbnailTicket = store.renditions.request(photo, priority: .immediate, maxPixelSize: PhotoStore.minimumThumbnailLongEdgePxCG) { [weak self] image in
+            guard let self, self.activePhotoId == photoId, self.source == nil, let cgImage = image?.cgImage else { return }
+            self.setSource(ActiveSource(photoId: photoId, image: cgImage, tier: .thumbnail))
+        }
+        store.editImages.loadProxy(for: photo) { [weak self] image in
+            guard let self, self.activePhotoId == photoId, let image else { return }
+            if let current = self.source, current.tier >= .proxy { return }
+            self.thumbnailTicket?.cancel()
+            self.setSource(ActiveSource(photoId: photoId, image: image, tier: .proxy))
+        }
+    }
+
+    private func setSource(_ newSource: ActiveSource) {
+        source = newSource
+        refreshCanvasContent()
+    }
+
+    private func refreshCanvasContent() {
+        guard let source, source.photoId == activePhotoId, let photo = catalog[source.photoId] ?? store.photo(id: source.photoId),
+              let content = makeContent(source, photo: photo)
+        else { return }
+        canvas.updateContent(content)
+    }
+
+    private func makeContent(_ source: ActiveSource, photo: PhotoItemDto) -> CanvasContent? {
+        guard let graph else { return nil }
+        let image = CIImage(cgImage: source.image)
+        let editImages = store.editImages
+        let after = EditPreviewRenderer.render(source: image, graph: graph, mode: .after) { path in
+            editImages.placedAsset(path: path)
+        }
+        let before = EditPreviewRenderer.render(source: image, graph: graph, mode: .before)
+        let sourceLongEdge = CGFloat(max(source.image.width, source.image.height))
+        let fullLongEdge = CGFloat(max(photo.width, photo.height))
+        let ratio = fullLongEdge > 0 ? max(1, fullLongEdge / max(sourceLongEdge, 1)) : 1
+        return CanvasContent(
+            after: after.image,
+            before: before.image,
+            pixelSize: after.size,
+            fullResolutionPixelSize: CGSize(width: (after.size.width * ratio).rounded(), height: (after.size.height * ratio).rounded()),
+            isFullResolution: source.tier == .full || ratio <= 1.01
+        )
+    }
+
+    private func saveViewport(for tabId: String) {
+        guard tabId == activeTabId, let item = tabItems[tabId] else { return }
+        let viewport = canvas.viewport
+        viewports[tabId] = viewport
+        let state = viewport.applied(to: item.viewState)
+        guard state != item.viewState, let updated = try? store.updateTabViewState(id: tabId, viewState: state) else { return }
+        tabItems[tabId] = updated
+    }
+
+    private func switchTab(by delta: Int) {
+        guard let activeTabId, let index = tabs.firstIndex(where: { $0.id == activeTabId }) else { return }
+        let target = index + delta
+        guard tabs.indices.contains(target) else { return }
+        activate(tabId: tabs[target].id)
+    }
+
+    func closeTab(_ id: String) {
+        do {
+            if id == activeTabId { viewports[id] = nil }
+            try store.closeTab(id: id)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            reloadTabs(preferredActive: nil)
+        } catch {
+            presentError(error, title: "Couldn’t close tab")
+        }
+    }
+
+    private func closeOtherTabs(keeping id: String) {
+        do {
+            try store.closeOtherTabs(keeping: id)
+            reloadTabs(preferredActive: id)
+        } catch {
+            presentError(error, title: "Couldn’t close tabs")
+        }
+    }
+
+    private func moveTab(_ id: String, to index: Int) {
+        do {
+            try store.reorderTab(id: id, to: index)
+            let items = store.listTabs()
+            tabItems = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            tabs = items.map { EditTabModel(tab: $0, photo: catalog[$0.photoId]) }
+            updateTabChrome()
+        } catch {
+            presentError(error, title: "Couldn’t move tab")
+            reloadTabs(preferredActive: nil)
+        }
+    }
+
+    /// Opens (or focuses) the Edit tab for `photo`.
+    func openPhoto(_ photo: PhotoItemDto) {
+        if let existing = tabs.first(where: { $0.photoId == photo.id }) {
+            activate(tabId: existing.id)
+            return
+        }
+        do {
+            let tab = try store.openTab(photoId: photo.id)
+            if let activeTabId { saveViewport(for: activeTabId) }
+            reloadTabs(preferredActive: tab.id)
+            store.editImages.prefetchProxies(for: [photo])
+        } catch {
+            presentError(error, title: "Couldn’t open photo")
+        }
+    }
+
+    private func tabMenu(for id: String) -> UIMenu {
+        UIMenu(children: [
+            UIAction(title: "Close Tab", image: UIImage(systemName: "xmark")) { [weak self] _ in self?.closeTab(id) },
+            UIAction(title: "Close Other Tabs", image: UIImage(systemName: "xmark.square"), attributes: tabs.count > 1 ? [] : .disabled) { [weak self] _ in
+                self?.closeOtherTabs(keeping: id)
+            },
+        ])
+    }
+
+    private func presentOverview() {
+        if let activeTabId { saveViewport(for: activeTabId) }
+        let overview = TabOverviewViewController(store: store, tabs: tabs, activeId: activeTabId)
+        overview.delegate = self
+        let navigation = UINavigationController(rootViewController: overview)
+        navigation.modalPresentationStyle = .fullScreen
+        navigation.modalTransitionStyle = .crossDissolve
+        present(navigation, animated: true)
+    }
+
+    /// Picks another project photo to open in a tab. From the Tab Overview, the overview closes
+    /// once a photo is picked so the new tab is shown straight away.
+    private func presentAddTab(from overview: UIViewController? = nil) {
+        let picker = AddTabPickerViewController(store: store, photos: filmstripPhotos, openPhotoIds: Set(tabs.map(\.photoId)), filter: filter)
+        picker.onPick = { [weak self, weak overview] photo in
+            if let overview {
+                overview.dismiss(animated: true) { self?.openPhoto(photo) }
+            } else {
+                self?.openPhoto(photo)
+            }
+        }
+        let presenter: UIViewController? = overview?.navigationController ?? overview
+        let navigation = UINavigationController(rootViewController: picker)
+        if isCompact {
+            navigation.sheetPresentationController?.detents = [.medium(), .large()]
+            navigation.sheetPresentationController?.prefersGrabberVisible = true
+        } else {
+            navigation.modalPresentationStyle = .popover
+            navigation.preferredContentSize = CGSize(width: 420, height: 520)
+            if let presenterView = presenter?.view {
+                navigation.popoverPresentationController?.sourceView = presenterView
+                navigation.popoverPresentationController?.sourceRect = CGRect(x: presenterView.bounds.midX, y: presenterView.bounds.maxY - 100, width: 1, height: 1)
+            } else {
+                navigation.popoverPresentationController?.sourceView = tabStrip
+            }
+        }
+        (presenter ?? self).present(navigation, animated: true)
+    }
+
+    // MARK: - Chrome state
+
+    private func updateChrome() {
+        updateTabChrome()
+        updateActionButtons()
+        updateFilmstrip()
+        updateZoomChip()
+        updateBeforeState()
+        if isInspectorVisible { updateInspector() }
+    }
+
+    private func updateTabChrome() {
+        let index = tabs.firstIndex(where: { $0.id == activeTabId }) ?? 0
+        tabStrip.apply(tabs: tabs, activeId: activeTabId)
+        tabPill.configure(active: tabs.indices.contains(index) ? tabs[index] : nil, index: index, count: tabs.count)
+    }
+
+    private func updateActionButtons() {
+        if let activePhotoId { history = store.historyState(photoId: activePhotoId) }
+        undoButton.isEnabled = history?.canUndo == true
+        redoButton.isEnabled = history?.canRedo == true
+        undoButton.accessibilityValue = history?.nextUndoLabel
+        redoButton.accessibilityValue = history?.nextRedoLabel
+        let isFlagged = activePhoto?.isFlagged == true
+        EditChrome.setIcon(flagButton, systemImage: isFlagged ? "flag.fill" : "flag", color: isFlagged ? AppTheme.flagSelect : AppTheme.textPrimary)
+        flagButton.accessibilityLabel = isFlagged ? "Unflag" : "Flag"
+        EditChrome.setIcon(inspectorButton, systemImage: isCompact ? "info.circle" : "sidebar.right", color: isInspectorVisible ? AppTheme.accentPrimary : AppTheme.textPrimary)
+        inspectorButton.accessibilityTraits = isInspectorVisible ? [.button, .selected] : .button
+    }
+
+    private var activePhoto: PhotoItemDto? {
+        activePhotoId.flatMap { catalog[$0] ?? store.photo(id: $0) }
+    }
+
+    private func updateFilmstrip() {
+        let counts = store.catalogCounts()
+        filmstrip.apply(
+            photos: filmstripPhotos,
+            filter: filter,
+            counts: (counts?.total ?? UInt32(catalog.count), counts?.selects ?? 0),
+            currentPhotoId: activePhotoId,
+            openPhotoIds: Set(tabs.map(\.photoId))
+        )
+    }
+
+    private func updateZoomChip() {
+        let readout = canvas.zoomReadout
+        if zoomLabel.text != readout {
+            zoomLabel.text = readout
+            zoomChip.accessibilityLabel = "Zoom \(readout)"
+        }
+    }
+
+    private func updateBeforeState() {
+        let showing = canvas.isShowingBefore
+        beforeBadge.isHidden = !showing || isChromeHidden
+        EditChrome.setIcon(beforeButton, systemImage: canvas.showsBefore ? "square.split.2x1.fill" : "square.split.2x1", color: canvas.showsBefore ? AppTheme.accentPrimary : AppTheme.textPrimary)
+        beforeButton.accessibilityValue = canvas.showsBefore ? "Showing Before" : "Showing After"
+    }
+
+    private func updateInspector() {
+        inspector.configure(photo: activePhoto, graph: graph, history: history)
+    }
+
+    private func setChromeHidden(_ hidden: Bool) {
+        guard hidden != isChromeHidden else { return }
+        isChromeHidden = hidden
+        let views: [UIView] = [topBar, actionsSurface, zoomChip]
+        views.forEach { $0.isUserInteractionEnabled = !hidden }
+        UIView.animate(withDuration: 0.2) {
+            views.forEach { $0.alpha = hidden ? 0 : 1 }
+            self.setNeedsStatusBarAppearanceUpdate()
+            self.setNeedsUpdateOfHomeIndicatorAutoHidden()
+        }
+        applyFilmstripState(animated: true)
+        applyInspectorState(animated: true)
+        updateBeforeState()
+    }
+
+    private func setFilmstripCollapsed(_ collapsed: Bool) {
+        isFilmstripCollapsed = collapsed
+        applyFilmstripState(animated: true)
+    }
+
+    private func applyFilmstripState(animated: Bool) {
+        let collapsed = isFilmstripCollapsed
+        bottomToFilmstrip.isActive = !collapsed
+        bottomToExpandButton.isActive = collapsed
+        let changes = {
+            self.filmstrip.alpha = collapsed || self.isChromeHidden ? 0 : 1
+            self.filmstripExpandButton.alpha = !collapsed || self.isChromeHidden ? 0 : 1
+            self.view.layoutIfNeeded()
+        }
+        filmstrip.isUserInteractionEnabled = !collapsed && !isChromeHidden
+        filmstripExpandButton.isUserInteractionEnabled = collapsed && !isChromeHidden
+        if animated {
+            UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, animations: changes)
+        } else {
+            changes()
+        }
+        if !collapsed { filmstrip.scrollToCurrent(animated: false) }
+        updateFitInsets()
+    }
+
+    private func toggleInspector() {
+        isInspectorVisible.toggle()
+        applyInspectorState(animated: true)
+    }
+
+    private func applyInspectorState(animated: Bool) {
+        let visible = isInspectorVisible
+        if visible { updateInspector() }
+        inspector.isUserInteractionEnabled = visible && !isChromeHidden
+        let changes = {
+            self.inspector.alpha = visible && !self.isChromeHidden ? 1 : 0
+            self.inspector.transform = visible ? .identity : CGAffineTransform(translationX: self.isCompact ? 0 : 24, y: self.isCompact ? 24 : 0)
+        }
+        if animated, !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: 0.22, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, animations: changes)
+        } else {
+            changes()
+        }
+        updateActionButtons()
+        updateFitInsets()
+    }
+
+    // MARK: - Actions
+
+    private func goBack() {
+        guard navigationController?.topViewController === self else { return }
+        navigationController?.popViewController(animated: true)
+    }
+
+    func undo() {
+        guard let photoId = activePhotoId else { return }
+        applyHistoryStep { try self.store.undo(photoId: photoId) }
+    }
+
+    func redo() {
+        guard let photoId = activePhotoId else { return }
+        applyHistoryStep { try self.store.redo(photoId: photoId) }
+    }
+
+    private func applyHistoryStep(_ step: () throws -> PhotoEditGraphDto?) {
+        do {
+            isApplyingLocalChange = true
+            defer { isApplyingLocalChange = false }
+            guard let updated = try step() else { return }
+            graph = updated
+            refreshCanvasContent()
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            reloadCatalog()
+            reloadTabs(preferredActive: nil)
+            updateChrome()
+        } catch {
+            presentError(error, title: "Couldn’t update edits")
+        }
+    }
+
+    func toggleFlag() {
+        guard let photoId = activePhotoId else { return }
+        do {
+            let isFlagged = try store.toggleFlag(photoId: photoId)
+            UIImpactFeedbackGenerator(style: isFlagged ? .medium : .light).impactOccurred()
+            UIAccessibility.post(notification: .announcement, argument: isFlagged ? "Flagged" : "Unflagged")
+        } catch {
+            presentError(error, title: "Couldn’t update flag")
+        }
+    }
+
+    func toggleBefore() {
+        canvas.showsBefore.toggle()
+        UISelectionFeedbackGenerator().selectionChanged()
+        updateBeforeState()
+    }
+
+    @objc func toggleFocusZoom() {
+        canvas.toggleFocusZoom()
+    }
+
+    private func persistLastViewed(_ photoId: String) {
+        lastViewedPersistWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.store.setLastViewedPhoto(photoId) }
+        lastViewedPersistWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+    }
+
+    // MARK: - Full resolution
+
+    private func loadFullResolutionIfNeeded() {
+        guard let source, source.tier == .proxy, fullResolutionRequestedFor != source.photoId,
+              let photo = catalog[source.photoId] ?? store.photo(id: source.photoId), !photo.isMissing
+        else { return }
+        let photoId = photo.id
+        fullResolutionRequestedFor = photoId
+        fullResolutionOperation = store.editImages.loadFullResolution(for: photo) { [weak self] image in
+            guard let self, self.activePhotoId == photoId else { return }
+            self.fullResolutionOperation = nil
+            guard let image else { return }
+            self.setSource(ActiveSource(photoId: photoId, image: image, tier: .full))
+        }
+    }
+
+    private func releaseFullResolution() {
+        fullResolutionOperation?.cancel()
+        fullResolutionOperation = nil
+        fullResolutionRequestedFor = nil
+        guard let source, source.tier == .full else { return }
+        if let proxy = store.editImages.cachedProxy(photoId: source.photoId) {
+            setSource(ActiveSource(photoId: source.photoId, image: proxy, tier: .proxy))
+        }
+    }
+
+    // MARK: - Export (quick share; Milestone 8 adds the full Export screen)
+
+    private func makeExportMenu() -> UIMenu {
+        UIMenu(title: "Export Photo", children: [UIDeferredMenuElement.uncached { [weak self] completion in
+            guard let self else {
+                completion([])
+                return
+            }
+            let presets = self.store.effectiveExportPresets()
+            if presets.isEmpty {
+                completion([UIAction(title: "No export presets", attributes: .disabled) { _ in }])
+                return
+            }
+            completion(presets.map { preset in
+                let size = preset.maxLongEdgePx == 0 ? "Full size" : "\(preset.maxLongEdgePx) px"
+                return UIAction(title: preset.name, subtitle: "\(size) · \(preset.jpegQuality)%", image: UIImage(systemName: "photo")) { [weak self] _ in
+                    self?.export(presetId: preset.id)
+                }
+            })
+        }])
+    }
+
+    private func export(presetId: String) {
+        guard let photoId = activePhotoId else { return }
+        messageResetWork?.cancel()
+        statusCapsule.apply(.activity("Exporting \(activePhoto?.fileName ?? "photo")…"))
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let url = try await self.store.exportForSharing(photoId: photoId, presetId: presetId)
+                self.statusCapsule.apply(.hidden)
+                let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                share.popoverPresentationController?.sourceView = self.exportButton
+                self.present(share, animated: true)
+            } catch {
+                self.statusCapsule.apply(.message("Export failed: \(error.localizedDescription)", isError: true))
+                let work = DispatchWorkItem { [weak self] in self?.statusCapsule.apply(.hidden) }
+                self.messageResetWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
+            }
+        }
+    }
+
+    // MARK: - Keyboard
+
+    override var keyCommands: [UIKeyCommand]? {
+        var commands: [UIKeyCommand] = [
+            UIKeyCommand(title: "Undo", action: #selector(keyUndo), input: "z", modifierFlags: .command),
+            UIKeyCommand(title: "Redo", action: #selector(keyRedo), input: "z", modifierFlags: [.command, .shift]),
+            UIKeyCommand(title: "Close Tab", action: #selector(keyCloseTab), input: "w", modifierFlags: .command),
+            UIKeyCommand(title: "Next Tab", action: #selector(keyNextTab), input: "\t", modifierFlags: .control),
+            UIKeyCommand(title: "Previous Tab", action: #selector(keyPreviousTab), input: "\t", modifierFlags: [.control, .shift]),
+            UIKeyCommand(title: "Toggle Inspector", action: #selector(keyInspector), input: "i", modifierFlags: .command),
+            UIKeyCommand(title: "Flag", action: #selector(keyFlag), input: "f"),
+            UIKeyCommand(title: "Zoom 100%", action: #selector(toggleFocusZoom), input: "z"),
+            UIKeyCommand(title: "Before / After", action: #selector(keyBefore), input: "\\"),
+            UIKeyCommand(title: "Previous Photo", action: #selector(keyPreviousPhoto), input: UIKeyCommand.inputLeftArrow),
+            UIKeyCommand(title: "Next Photo", action: #selector(keyNextPhoto), input: UIKeyCommand.inputRightArrow),
+            UIKeyCommand(title: "Back", action: #selector(keyBack), input: UIKeyCommand.inputEscape),
+        ]
+        for number in 1...9 {
+            commands.append(UIKeyCommand(title: "Tab \(number)", action: #selector(keySelectTab(_:)), input: "\(number)", modifierFlags: .command))
+        }
+        commands.forEach { $0.wantsPriorityOverSystemBehavior = true }
+        return commands
+    }
+
+    @objc private func keyUndo() { undo() }
+    @objc private func keyRedo() { redo() }
+    @objc private func keyCloseTab() { if let activeTabId { closeTab(activeTabId) } }
+    @objc private func keyNextTab() { switchTab(by: 1) }
+    @objc private func keyPreviousTab() { switchTab(by: -1) }
+    @objc private func keyInspector() { toggleInspector() }
+    @objc private func keyFlag() { toggleFlag() }
+    @objc private func keyBefore() { toggleBefore() }
+    @objc private func keyBack() { goBack() }
+    @objc private func keyPreviousPhoto() { filmstrip.neighbour(-1).map(openPhoto) }
+    @objc private func keyNextPhoto() { filmstrip.neighbour(1).map(openPhoto) }
+
+    @objc private func keySelectTab(_ command: UIKeyCommand) {
+        guard let input = command.input, let number = Int(input) else { return }
+        // ⌘9 is always the last tab, like Safari.
+        let index = number == 9 ? tabs.count - 1 : number - 1
+        guard tabs.indices.contains(index) else { return }
+        activate(tabId: tabs[index].id)
+    }
+}
+
+// MARK: - TabOverviewDelegate
+
+extension EditWorkspaceViewController: TabOverviewDelegate {
+    func tabOverview(_ overview: TabOverviewViewController, didSelect tabId: String) {
+        activate(tabId: tabId)
+    }
+
+    func tabOverview(_ overview: TabOverviewViewController, didClose tabId: String) {
+        closeTab(tabId)
+    }
+
+    func tabOverviewDidRequestCloseOthers(_ overview: TabOverviewViewController, keeping tabId: String) {
+        closeOtherTabs(keeping: tabId)
+    }
+
+    func tabOverviewDidRequestAdd(_ overview: TabOverviewViewController) {
+        presentAddTab(from: overview)
     }
 }

@@ -43,6 +43,21 @@
 		B00000090000000000000209 /* TiledImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000208 /* TiledImageView.swift */; };
 		B0000009000000000000020B /* EditWorkspaceViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000020A /* EditWorkspaceViewController.swift */; };
 		B0000009000000000000020D /* ReviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000020C /* ReviewTests.swift */; };
+		B00000090000000000000301 /* RenderContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000301 /* RenderContext.swift */; };
+		B00000090000000000000302 /* PreviewKernels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000302 /* PreviewKernels.swift */; };
+		B00000090000000000000303 /* EditPreviewRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000303 /* EditPreviewRenderer.swift */; };
+		B00000090000000000000304 /* EditImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000304 /* EditImageLoader.swift */; };
+		B00000090000000000000305 /* PhotoStore+Edit.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000305 /* PhotoStore+Edit.swift */; };
+		B00000090000000000000306 /* CanvasViewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000306 /* CanvasViewport.swift */; };
+		B00000090000000000000307 /* PhotoCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000307 /* PhotoCanvasView.swift */; };
+		B00000090000000000000308 /* EditTabModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000308 /* EditTabModel.swift */; };
+		B00000090000000000000309 /* EditTabStripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000080000000000000309 /* EditTabStripView.swift */; };
+		B0000009000000000000030A /* EditTabPillView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000030A /* EditTabPillView.swift */; };
+		B0000009000000000000030B /* EditFilmstripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000030B /* EditFilmstripView.swift */; };
+		B0000009000000000000030C /* TabOverviewViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000030C /* TabOverviewViewController.swift */; };
+		B0000009000000000000030D /* AddTabPickerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000030D /* AddTabPickerViewController.swift */; };
+		B0000009000000000000030E /* EditInspectorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000030E /* EditInspectorView.swift */; };
+		B0000009000000000000030F /* EditWorkspaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000008000000000000030F /* EditWorkspaceTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -97,6 +112,21 @@
 		B00000080000000000000208 /* TiledImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TiledImageView.swift; sourceTree = "<group>"; };
 		B0000008000000000000020A /* EditWorkspaceViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditWorkspaceViewController.swift; sourceTree = "<group>"; };
 		B0000008000000000000020C /* ReviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewTests.swift; sourceTree = "<group>"; };
+		B00000080000000000000301 /* RenderContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderContext.swift; sourceTree = "<group>"; };
+		B00000080000000000000302 /* PreviewKernels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewKernels.swift; sourceTree = "<group>"; };
+		B00000080000000000000303 /* EditPreviewRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditPreviewRenderer.swift; sourceTree = "<group>"; };
+		B00000080000000000000304 /* EditImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditImageLoader.swift; sourceTree = "<group>"; };
+		B00000080000000000000305 /* PhotoStore+Edit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PhotoStore+Edit.swift"; sourceTree = "<group>"; };
+		B00000080000000000000306 /* CanvasViewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasViewport.swift; sourceTree = "<group>"; };
+		B00000080000000000000307 /* PhotoCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoCanvasView.swift; sourceTree = "<group>"; };
+		B00000080000000000000308 /* EditTabModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditTabModel.swift; sourceTree = "<group>"; };
+		B00000080000000000000309 /* EditTabStripView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditTabStripView.swift; sourceTree = "<group>"; };
+		B0000008000000000000030A /* EditTabPillView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditTabPillView.swift; sourceTree = "<group>"; };
+		B0000008000000000000030B /* EditFilmstripView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditFilmstripView.swift; sourceTree = "<group>"; };
+		B0000008000000000000030C /* TabOverviewViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabOverviewViewController.swift; sourceTree = "<group>"; };
+		B0000008000000000000030D /* AddTabPickerViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddTabPickerViewController.swift; sourceTree = "<group>"; };
+		B0000008000000000000030E /* EditInspectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditInspectorView.swift; sourceTree = "<group>"; };
+		B0000008000000000000030F /* EditWorkspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditWorkspaceTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -151,6 +181,7 @@
 			children = (
 				B00000070000000000000005 /* App */,
 				B00000070000000000000006 /* Store */,
+				B00000070000000000000300 /* Render */,
 				B00000070000000000000007 /* UI */,
 				B00000070000000000000008 /* Generated */,
 			);
@@ -169,6 +200,8 @@
 		B00000070000000000000006 /* Store */ = {
 			isa = PBXGroup;
 			children = (
+				B00000080000000000000304 /* EditImageLoader.swift */,
+				B00000080000000000000305 /* PhotoStore+Edit.swift */,
 				B00000080000000000000202 /* LoupeImageLoader.swift */,
 				B00000080000000000000200 /* RenditionPipeline.swift */,
 				B00000080000000000000009 /* PhotoStore.swift */,
@@ -205,6 +238,7 @@
 		B00000070000000000000009 /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				B0000008000000000000030F /* EditWorkspaceTests.swift */,
 				B0000008000000000000020C /* ReviewTests.swift */,
 				B0000008000000000000000C /* PhotoStoreTests.swift */,
 				B0000008000000000000011C /* TestSupport.swift */,
@@ -287,9 +321,28 @@
 		B00000070000000000000210 /* Edit */ = {
 			isa = PBXGroup;
 			children = (
+				B00000080000000000000306 /* CanvasViewport.swift */,
+				B00000080000000000000307 /* PhotoCanvasView.swift */,
+				B00000080000000000000308 /* EditTabModel.swift */,
+				B00000080000000000000309 /* EditTabStripView.swift */,
+				B0000008000000000000030A /* EditTabPillView.swift */,
+				B0000008000000000000030B /* EditFilmstripView.swift */,
+				B0000008000000000000030C /* TabOverviewViewController.swift */,
+				B0000008000000000000030D /* AddTabPickerViewController.swift */,
+				B0000008000000000000030E /* EditInspectorView.swift */,
 				B0000008000000000000020A /* EditWorkspaceViewController.swift */,
 			);
 			path = Edit;
+			sourceTree = "<group>";
+		};
+		B00000070000000000000300 /* Render */ = {
+			isa = PBXGroup;
+			children = (
+				B00000080000000000000301 /* RenderContext.swift */,
+				B00000080000000000000302 /* PreviewKernels.swift */,
+				B00000080000000000000303 /* EditPreviewRenderer.swift */,
+			);
+			path = Render;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -422,6 +475,20 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B00000090000000000000301 /* RenderContext.swift in Sources */,
+				B00000090000000000000302 /* PreviewKernels.swift in Sources */,
+				B00000090000000000000303 /* EditPreviewRenderer.swift in Sources */,
+				B00000090000000000000304 /* EditImageLoader.swift in Sources */,
+				B00000090000000000000305 /* PhotoStore+Edit.swift in Sources */,
+				B00000090000000000000306 /* CanvasViewport.swift in Sources */,
+				B00000090000000000000307 /* PhotoCanvasView.swift in Sources */,
+				B00000090000000000000308 /* EditTabModel.swift in Sources */,
+				B00000090000000000000309 /* EditTabStripView.swift in Sources */,
+				B0000009000000000000030A /* EditTabPillView.swift in Sources */,
+				B0000009000000000000030B /* EditFilmstripView.swift in Sources */,
+				B0000009000000000000030C /* TabOverviewViewController.swift in Sources */,
+				B0000009000000000000030D /* AddTabPickerViewController.swift in Sources */,
+				B0000009000000000000030E /* EditInspectorView.swift in Sources */,
 				B0000009000000000000020B /* EditWorkspaceViewController.swift in Sources */,
 				B00000090000000000000209 /* TiledImageView.swift in Sources */,
 				B00000090000000000000207 /* ReviewThumbnailCell.swift in Sources */,
@@ -456,6 +523,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B0000009000000000000030F /* EditWorkspaceTests.swift in Sources */,
 				B0000009000000000000020D /* ReviewTests.swift in Sources */,
 				B00000090000000000000007 /* PhotoStoreTests.swift in Sources */,
 				B0000009000000000000011D /* TestSupport.swift in Sources */,
@@ -495,7 +563,7 @@
 				"FFI_SLICE_DIR[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/Frameworks/PhotoFFI.xcframework/ios-arm64-simulator";
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_OPTIMIZATION_LEVEL = 0;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
@@ -523,7 +591,7 @@
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				"FFI_SLICE_DIR[sdk=iphoneos*]" = "$(PROJECT_DIR)/Frameworks/PhotoFFI.xcframework/ios-arm64";
 				"FFI_SLICE_DIR[sdk=iphonesimulator*]" = "$(PROJECT_DIR)/Frameworks/PhotoFFI.xcframework/ios-arm64-simulator";
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

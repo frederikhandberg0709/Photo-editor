@@ -11,10 +11,10 @@ Read [about.md](about.md), [DESIGN.md](DESIGN.md) (Liquid Glass UI & ENG layout)
 - **UIKit only (no SwiftUI).** UIKit gives deterministic 120 Hz ProMotion scroll/zoom/gesture handling, direct `CALayer` / `MTKView` / `UIScrollView` control, and zero layout thrashing while editing high-resolution RAW/JPEG photos.
 - **No business logic in Swift.** Project state, edit parameters, layer ordering, undo/redo stacks, tab state, IPTC serialization, project packaging, and final JPEG export live in `photo-core`. Swift owns gestures, Metal/Core Image real-time viewport rendering, security-scoped file access, Liquid Glass presentation, and native Apple Neural Engine inference.
 - **Native Apple Neural Engine (ANE) for AI Detection.** Face and license-plate detection run 100% on-device using Apple's **Vision** framework (`VNDetectFaceRectanglesRequest`) and a Core ML license-plate model configured with `.all` compute units (prioritizing the Neural Engine), feeding normalized bounding boxes into `photo-core`.
-- **Liquid Glass UI.** Floating chrome, tab bars, tool capsules, and collapsible inspectors follow [DESIGN.md](DESIGN.md) using UIKit Liquid Glass (`UIGlassEffect` / `UIGlassContainerEffect` on iOS 26+, with crisp `UIBlurEffect` material fallback on earlier OS versions) over a strictly neutral, color-accurate canvas.
+- **Liquid Glass UI.** Floating chrome, tab bars, tool capsules, and collapsible inspectors follow [DESIGN.md](DESIGN.md) using UIKit Liquid Glass (`UIGlassEffect` / `UIGlassContainerEffect`, with opaque high-contrast surfaces when Reduce Transparency is on) over a strictly neutral, color-accurate canvas.
 - **Universal from day one.** Every screen works on both iPad (regular, Split View, Slide Over, Stage Manager) and iPhone (compact) from one shared codebase.
 - **Zero spend.** Default builds work with Xcode's free Personal Team via gitignored `apps/ios/Config/Local.xcconfig`.
-- **Minimum OS:** iOS / iPadOS 17.0 (with runtime `#available(iOS 26.0, *)` Liquid Glass adoption), matching `IPHONEOS_DEPLOYMENT_TARGET` in `scripts/build-ffi-apple.sh`.
+- **Minimum OS:** iOS / iPadOS 27.0 (Liquid Glass is always available; no `#available` fallbacks), matching `IPHONEOS_DEPLOYMENT_TARGET` in `scripts/build-ffi-apple.sh`.
 
 ---
 
@@ -27,7 +27,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 | 1 | Project Scaffold & FFI Pipeline | ✅ | Universal UIKit Xcode project, automatic Rust FFI build phase, `PhotoStore`, Liquid Glass-ready shell, `PhotoEditorTests` |
 | 2 | Projects & Import (Device, SD Cards & External Drives) | ✅ | Projects grid, New/Open/Rename/Share, security-scoped bookmarks, USB-C SD card & drive import with multi-select |
 | 3 | Review, 100% Focus Check & Selects | ✅ | High-FPS thumbnail grid, All/Selects Liquid Glass filter, full-screen 100% zoom inspection, Flag/Unflag, scroll restoration |
-| 4 | Edit Shell, Multi-Photo Tabs & Metal/CI Viewport | ⬜ | Multi-photo tab strip (iPad) / tab pill + overview (iPhone), filmstrip, 120 Hz Metal/Core Image non-destructive preview, Undo/Redo, Before/After |
+| 4 | Edit Shell, Multi-Photo Tabs & Metal/CI Viewport | ✅ | Multi-photo tab strip (iPad) / tab pill + overview (iPhone), filmstrip, 120 Hz Metal/Core Image non-destructive preview, Undo/Redo, Before/After |
 | 5 | Crop, Straighten & Light/Color Controls | ⬜ | Interactive crop frame & straighten dial, collapsible Liquid Glass Light & Color inspector matching Rust export math |
 | 6 | General Layer Stack, Blur Regions & Placed Images | ⬜ | Canvas draw/move/resize/rotate handles, Blur region border radius & intensity, transparent PNG logo import & opacity, Layers panel |
 | 7 | Apple Neural Engine AI Detection (Faces & License Plates) | ⬜ | On-device Vision + Core ML ANE detector, canvas bounding indicators, multi-select detections, batch blur with radius & intensity |
@@ -99,12 +99,12 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 - **Selects:** Flag/Unflag from the loupe pill, `F`, or the thumbnail context menu (`toggle_flag`). While the loupe is open the grid is patched in place; Selects membership refreshes when it closes so the dismiss animation still finds its cell.
 - **Focus loupe:** `PhotoViewerViewController` + `ZoomingPhotoCell`. Image tiers: grid thumbnail → screen-sized display image → full-resolution tiles (`TiledImageView`, a `CATiledLayer` whose detail levels reach 1:1). `LoupeImageLoader` follows the backend contract for culling: RAW shows the embedded full-size camera JPEG (`decode_photo` with `fastPreview`, so loupe colours match the thumbnails), JPEG decodes the original with ImageIO (no FFI copy). Display images are prefetched for neighbouring pages; full resolution is decoded only for the settled page (~0.3 s after paging stops) and released when it scrolls away. Double-tap / `Z` / the zoom chip animate between Fit and true 100% with a Photos-style critically damped spring (CADisplayLink at up to 120 Hz; the tapped pixel glides to the screen centre, any touch interrupts), honouring Reduce Motion (`LoupeZoomMath`); pinch goes to 200% of 1:1.
 - **Position:** the photo last shown in the loupe is persisted with `set_last_viewed_photo` (debounced), so returning from the loupe or Edit, or reopening the project, scrolls back to it.
-- **Edit:** the loupe's **Edit** (`E`) and the context menu call `open_tab` (open or focus) and push `EditWorkspaceViewController`, a minimal stand-in that Milestone 4's tabbed Metal/Core Image workspace replaces.
+- **Edit:** the loupe's **Edit** (`E`) and the context menu call `open_tab` (open or focus) and push the Milestone 4 `EditWorkspaceViewController`.
 - **Keyboard (early, ahead of Milestone 9):** loupe `←`/`→`, `F`, `E`, `Z`, `Esc`.
 
 ---
 
-### Milestone 4 — Edit Workspace, Multi-Photo Tabs & Metal/Core Image Viewport
+### Milestone 4 — Edit Workspace, Multi-Photo Tabs & Metal/Core Image Viewport (✅ Done)
 
 **Dependency:** Backend Milestone 1, 2 & 4.
 
@@ -122,6 +122,18 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 **Exit Criteria**
 - Opening 8+ photos in tabs and switching rapidly between them causes zero UI hitching and preserves per-tab zoom and edits.
 - GPU preview stays locked at 60–120 fps during pinch/zoom and rapid Before/After toggling.
+
+**Implementation Notes**
+- **Workspace:** `EditWorkspaceViewController` (Sources/UI/Edit) hides the navigation bar and draws its own Liquid Glass chrome; edge/content pop swipes are disabled while editing so they never fight canvas panning (back button / `Esc`). Review pushes it with its active filter.
+- **Tabs:** order, active tab and `TabViewState` live in `photo-core` (`open_tab`, `activate_tab`, `reorder_tab`, `close_tab`, `update_tab_view_state`). iPad/regular width: `EditTabStripView` (thumbnail, filename with faded extension, flagged dot, edited dot, close, long-press drag to reorder, context menu Close / Close Other Tabs) plus **+** (`AddTabPickerViewController`) and **Tab Overview**. iPhone/compact: `EditTabPillView` (swipe to switch adjacent tabs, VoiceOver adjustable, tap for overview). `TabOverviewViewController` is a Safari-style card grid; cards of edited photos are rendered with their edits.
+- **Per-tab state:** zoom (`1` = Fit) and pan (normalized offset of the visible centre, `0` = centred) round-trip through `TabViewState` (`CanvasViewport`); tool and selected layer are preserved untouched. Viewports are cached in memory and persisted when switching away or leaving.
+- **Instant switching:** `EditImageLoader` keeps the decoded 2048 px editing proxy (`photo-core` `Proxy` tier, demosaiced `FullQuality`) of every open tab in memory and prefetches them when the workspace opens; a tab switch only rebuilds a lazy Core Image graph (measured well under one frame in `EditWorkspaceTests`). Uncached tabs show the grid thumbnail first, then the proxy.
+- **Canvas:** `PhotoCanvasView` is an on-demand `MTKView` (sRGB layer, `CADisableMinimumFrameDurationOnPhone` for 120 Hz on iPhone) drawn by one shared Metal-backed `CIContext` (`RenderContext`, non-linear sRGB working space, half-float intermediates), under a transparent `UIScrollView` that provides native pinch/pan/deceleration; each frame only re-maps the graph into the drawable. Double-tap / `Z` / the zoom chip spring between Fit and true 100% (full-resolution pixels); zooming past the proxy's density swaps in the full-resolution original (ImageIO for JPEG, `decode_photo` `FullQuality` for RAW), released on tab switch. Nearest-neighbour sampling beyond 2:1.
+- **Preview math:** `EditPreviewRenderer` follows `crates/photo-core/RENDER_MATH.md` — geometry via `photo-core`'s `compute_safe_crop_transform` (same integral output size), Light & Color and the blur-region SDF mask as Metal Core Image kernels compiled at runtime (`CIKernel.kernels(withMetalString:)`, no offline Metal toolchain needed), Gaussian blur regions and Source-Over placed images. GPUs without dynamic-library support (e.g. the Simulator) fall back to an exact-math 3D LUT and `CIRoundedRectangleGenerator`. Parity tests against `render_photo_with_graph`: Light & Color ≥ 48 dB (56.6 dB on the LUT path; the kernel is bit-exact against the CPU reference), crop + blur region ≥ 42 dB.
+- **Before / After:** press-and-hold on the canvas, the toolbar toggle or `\`. Before keeps the current crop & straighten so pixels line up, and drops tone and overlays; switching is a pure redraw.
+- **Chrome:** Undo / Redo (`undo`/`redo`, `⌘Z`/`⇧⌘Z`), Flag (`F`), Before/After, Inspector (`⌘I`; read-only file info, Light & Color / crop values, layer stack and history — the container Milestone 5's tools plug into) and Export. On iPhone the tools sit in a bottom glass capsule within thumb reach; the top bar keeps back, tab pill and Export. A single tap on the photo hides all chrome. Export is a quick share for now: pick a newsroom preset, `photo-core` renders the JPEG, then the share sheet (Milestone 8 adds the Export screen).
+- **Filmstrip:** `EditFilmstripView`, a collapsible glass rail (state remembered) showing Review's filter with a filter menu; changing it in either place updates both (`ReviewFilter.didChangeNotification`). Tap or `←`/`→` opens or focuses the photo's tab; open tabs are marked.
+- **Keyboard (early, ahead of Milestone 9):** `⌘W`, `⌘1…9`, `⌃⇥`/`⌃⇧⇥`, `⌘Z`/`⇧⌘Z`, `F`, `Z`, `\`, `⌘I`, `←`/`→`, `Esc`.
 
 ---
 

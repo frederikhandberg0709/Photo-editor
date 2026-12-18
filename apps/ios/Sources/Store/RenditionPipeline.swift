@@ -109,6 +109,40 @@ final class RenditionPipeline {
         return ticket
     }
 
+    /// Resolves `photo`'s rendition file (oriented JPEG in `photo-core`'s disk cache) without
+    /// decoding it, for callers that decode at their own size (the Edit proxy). `isFallback` is
+    /// `true` when the source file is returned instead (photo not committed yet, or the core
+    /// decoder rejected it). Completes on the main queue unless the ticket is cancelled first.
+    @discardableResult
+    func requestFile(
+        _ photo: PhotoItemDto,
+        tier: ImageTierDto,
+        priority: DecodePriorityDto = .visible,
+        completion: @escaping (_ url: URL?, _ isFallback: Bool) -> Void
+    ) -> RenditionTicket {
+        dispatchPrecondition(condition: .onQueue(.main))
+        let ticket = RenditionTicket(id: nextTicketId, pipeline: self)
+        nextTicketId += 1
+        let key = Key(photoId: photo.id, tier: tier)
+        if let url = resolvedURLs[key], FileManager.default.fileExists(atPath: url.path) {
+            completion(url, false)
+            return ticket
+        }
+        let resolver: Resolver = { [weak self] url, isFallback in
+            DispatchQueue.main.async {
+                guard let self, !ticket.isCancelled else { return }
+                if let url, !isFallback { self.resolvedURLs[key] = url }
+                completion(url, isFallback)
+            }
+        }
+        let ticketId = ticket.id
+        let fallbackURL = URL(fileURLWithPath: photo.sourcePath)
+        queue.async { [weak self] in
+            self?.resolve(key: key, priority: priority, fallbackURL: fallbackURL, ticketId: ticketId, resolver: resolver)
+        }
+        return ticket
+    }
+
     /// Enqueues low-latency `.prefetch` decodes for cells about to scroll on screen.
     func prefetch(_ photos: [PhotoItemDto], tier: ImageTierDto = .thumbnail, maxPixelSize: CGFloat) {
         let items = photos.filter { !$0.isMissing }.map { (Key(photoId: $0.id, tier: tier), URL(fileURLWithPath: $0.sourcePath)) }

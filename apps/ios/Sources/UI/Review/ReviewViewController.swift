@@ -66,6 +66,7 @@ final class ReviewViewController: UIViewController {
         center.addObserver(self, selector: #selector(importJobsChanged), name: ImportCoordinator.jobsDidChange, object: nil)
         center.addObserver(self, selector: #selector(importJobFinished(_:)), name: ImportCoordinator.jobDidFinish, object: nil)
         center.addObserver(self, selector: #selector(storeDidChange), name: PhotoStore.projectsDidChange, object: store)
+        center.addObserver(self, selector: #selector(filterDidChangeElsewhere(_:)), name: ReviewFilter.didChangeNotification, object: nil)
         reload()
         importJobsChanged()
     }
@@ -137,7 +138,11 @@ final class ReviewViewController: UIViewController {
     private func configureChrome() {
         filterBar.translatesAutoresizingMaskIntoConstraints = false
         filterBar.filter = filter
-        filterBar.onChange = { [weak self] filter in self?.setFilter(filter) }
+        filterBar.onChange = { [weak self] filter in
+            guard let self else { return }
+            self.setFilter(filter)
+            NotificationCenter.default.post(name: ReviewFilter.didChangeNotification, object: self, userInfo: [ReviewFilter.userInfoKey: filter])
+        }
         view.addSubview(filterBar)
 
         statusCapsule.translatesAutoresizingMaskIntoConstraints = false
@@ -254,6 +259,14 @@ final class ReviewViewController: UIViewController {
     }
 
     // MARK: - Filter
+
+    /// The Edit filmstrip changed the shared filter; follow it.
+    @objc private func filterDidChangeElsewhere(_ notification: Notification) {
+        guard notification.object as AnyObject? !== self,
+              let newFilter = notification.userInfo?[ReviewFilter.userInfoKey] as? ReviewFilter
+        else { return }
+        setFilter(newFilter)
+    }
 
     private func setFilter(_ newFilter: ReviewFilter) {
         guard newFilter != filter else { return }
@@ -442,7 +455,7 @@ final class ReviewViewController: UIViewController {
     }
 
     private func openEdit(photoId: String) {
-        guard let photo = photos[photoId] ?? store.photo(id: photoId) else { return }
+        guard photos[photoId] ?? store.photo(id: photoId) != nil else { return }
         do {
             try store.openTab(photoId: photoId)
         } catch {
@@ -453,7 +466,7 @@ final class ReviewViewController: UIViewController {
         lastViewedPersistWork?.perform()
         let push = { [weak self] in
             guard let self else { return }
-            self.navigationController?.pushViewController(EditWorkspaceViewController(store: self.store, photo: photo), animated: true)
+            self.navigationController?.pushViewController(EditWorkspaceViewController(store: self.store, filter: self.filter), animated: true)
         }
         if let viewer = presentedViewer {
             viewer.dismiss(animated: true, completion: push)

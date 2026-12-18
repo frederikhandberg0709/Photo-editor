@@ -38,7 +38,7 @@ for arg in "$@"; do
     esac
 done
 
-export IPHONEOS_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-17.0}"
+export IPHONEOS_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-27.0}"
 
 OUT_SWIFT_DIR="$REPO_ROOT/apps/ios/Sources/Generated"
 OUT_FRAMEWORK_DIR="$REPO_ROOT/apps/ios/Frameworks"

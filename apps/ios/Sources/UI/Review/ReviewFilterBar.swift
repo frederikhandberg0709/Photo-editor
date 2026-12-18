@@ -52,11 +52,6 @@ final class ReviewFilterBar: UIView {
         )
         control.setTitleTextAttributes([.font: font, .foregroundColor: AppTheme.textSecondary], for: .normal)
         control.setTitleTextAttributes([.font: font, .foregroundColor: AppTheme.textPrimary], for: .selected)
-        if #unavailable(iOS 26.0) {
-            // Let the glass/material show through instead of the default opaque track.
-            control.backgroundColor = .clear
-            control.selectedSegmentTintColor = AppTheme.borderHover
-        }
         control.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             UISelectionFeedbackGenerator().selectionChanged()
@@ -91,4 +86,11 @@ final class ReviewFilterBar: UIView {
             control.setTitle(filter.segmentTitle(count: count), forSegmentAt: filter.rawValue)
         }
     }
+}
+
+extension ReviewFilter {
+    /// Posted when Review's filter changes in Review or from the Edit filmstrip, so both stay in
+    /// sync. `userInfo[userInfoKey]` is the new `ReviewFilter`; `object` is the sender.
+    static let didChangeNotification = Notification.Name("ReviewFilter.didChange")
+    static let userInfoKey = "filter"
 }

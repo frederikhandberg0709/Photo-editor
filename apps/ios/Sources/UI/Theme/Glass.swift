@@ -2,9 +2,9 @@ import UIKit
 
 /// Liquid Glass chrome factory (docs/DESIGN.md §2).
 ///
-/// iOS 26+: `UIGlassEffect` / `UIGlassContainerEffect` / `UIButton.Configuration.glass()`.
-/// iOS 17–25: crisp `UIBlurEffect` materials with a 0.5 pt hairline.
-/// Reduce Transparency: opaque high-contrast neutral surfaces with a 1 pt border.
+/// `UIGlassEffect` / `UIGlassContainerEffect` / `UIButton.Configuration.glass()` (the app's
+/// minimum is iOS / iPadOS 27). Reduce Transparency: opaque high-contrast neutral surfaces with
+/// a 1 pt border.
 enum Glass {
     enum Style {
         /// Toolbars, action capsules, floating panels.
@@ -23,15 +23,10 @@ enum Glass {
             view.backgroundColor = AppTheme.surfaceSolidChrome
             view.layer.borderWidth = 1
             view.layer.borderColor = AppTheme.borderHover.cgColor
-        } else if #available(iOS 26.0, *) {
+        } else {
             let effect = UIGlassEffect(style: style == .clear ? .clear : .regular)
             effect.isInteractive = interactive
             view = UIVisualEffectView(effect: effect)
-        } else {
-            let blur: UIBlurEffect.Style = style == .clear ? .systemUltraThinMaterial : .systemChromeMaterial
-            view = UIVisualEffectView(effect: UIBlurEffect(style: blur))
-            view.layer.borderWidth = 0.5
-            view.layer.borderColor = AppTheme.borderHairline.cgColor
         }
         view.layer.cornerRadius = cornerRadius
         view.layer.cornerCurve = .continuous
@@ -39,10 +34,10 @@ enum Glass {
         return view
     }
 
-    /// Groups neighbouring glass surfaces so they share refraction and morph together on iOS 26.
-    /// Falls back to a transparent plain container.
+    /// Groups neighbouring glass surfaces so they share refraction and morph together.
+    /// Reduce Transparency uses a transparent plain container.
     static func makeContainer(spacing: CGFloat = AppTheme.Spacing.s) -> UIVisualEffectView {
-        if #available(iOS 26.0, *), !prefersOpaqueChrome {
+        if !prefersOpaqueChrome {
             let effect = UIGlassContainerEffect()
             effect.spacing = spacing
             return UIVisualEffectView(effect: effect)
@@ -59,16 +54,8 @@ enum Glass {
             config.background.backgroundColor = prominent ? AppTheme.accentPrimary : AppTheme.surfaceSolidChrome
             config.background.strokeColor = AppTheme.borderHover
             config.background.strokeWidth = 1
-        } else if #available(iOS 26.0, *) {
-            config = prominent ? .prominentGlass() : .glass()
-        } else if prominent {
-            config = .filled()
-            config.baseBackgroundColor = AppTheme.accentPrimary
         } else {
-            config = .plain()
-            config.background.visualEffect = UIBlurEffect(style: .systemChromeMaterial)
-            config.background.strokeColor = AppTheme.borderHairline
-            config.background.strokeWidth = 0.5
+            config = prominent ? .prominentGlass() : .glass()
         }
         config.cornerStyle = .capsule
         config.title = title
@@ -86,8 +73,8 @@ enum Glass {
         }
 
         let button = UIButton(configuration: config)
-        if #unavailable(iOS 26.0) {
-            // Tactile press scale for the material fallback (glass has its own press response).
+        if prefersOpaqueChrome {
+            // Tactile press scale for opaque chrome (glass has its own press response).
             button.configurationUpdateHandler = { button in
                 let scale: CGFloat = button.isHighlighted ? 0.94 : 1
                 UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
@@ -99,15 +86,11 @@ enum Glass {
         return button
     }
 
-    /// Navigation bar item styled as the screen's prominent action on iOS 26.
+    /// Navigation bar item styled as the screen's prominent action.
     static func prominentBarItem(title: String, image: UIImage? = nil, primaryAction: UIAction? = nil, menu: UIMenu? = nil) -> UIBarButtonItem {
         let item = UIBarButtonItem(title: title, image: image, primaryAction: primaryAction, menu: menu)
-        if #available(iOS 26.0, *) {
-            item.style = .prominent
-            item.tintColor = AppTheme.accentPrimary
-        } else {
-            item.style = .done
-        }
+        item.style = .prominent
+        item.tintColor = AppTheme.accentPrimary
         return item
     }
 }

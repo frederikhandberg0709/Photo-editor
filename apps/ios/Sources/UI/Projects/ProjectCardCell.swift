@@ -26,7 +26,7 @@ final class ProjectCardCell: UICollectionViewCell {
         contentView.backgroundColor = AppTheme.surfaceElevated
         contentView.layer.cornerRadius = AppTheme.Radius.card
         contentView.layer.cornerCurve = .continuous
-        contentView.layer.borderWidth = 1 / max(UIScreen.main.scale, 1)
+        contentView.layer.borderWidth = 1 / max(traitCollection.displayScale, 1)
         contentView.layer.borderColor = AppTheme.borderHairline.cgColor
         contentView.clipsToBounds = true
 
@@ -154,7 +154,7 @@ final class ProjectCardCell: UICollectionViewCell {
     private func loadCover(projectId: String, store: PhotoStore) {
         coverRequests.forEach { $0.cancel() }
         coverRequests.removeAll()
-        let pixelWidth = max(bounds.width, 320) * (window?.screen.scale ?? UIScreen.main.scale)
+        let pixelWidth = max(bounds.width, 320) * (window?.screen.scale ?? max(traitCollection.displayScale, 1))
         var showedHighRes = false
         // Fast small thumbnail first (only when nothing is shown yet), then the sharp proxy tier
         // sized for the full-width card.

@@ -17,7 +17,7 @@ Read these before writing code:
 - **No business logic in frontends.** Edit math, layer ordering, undo/redo history, tab state, project packaging, IPTC serialization, and export presets live in `photo-core`. Frontends translate user input into FFI/bridge calls and render the returned state.
 - **Original photos are sacred.** Never modify or overwrite imported source RAW/JPEG files. All edits are non-destructive sidecar/project state.
 - **UIKit only on iOS/iPadOS.** Do not introduce SwiftUI views or `UIHostingController`.
-- **Clean, minimalistic, photo-first UI.** Follow [DESIGN.md](DESIGN.md). On iOS/iPadOS (and future AppKit macOS), use native Liquid Glass materials (`UIGlassEffect` / `UIGlassContainerEffect` on iOS 26+ with clean translucent blurry fallback on older OS versions) for floating chrome, toolbars, tabs, and collapsible inspectors—never obstruct or color-tint the photo canvas itself.
+- **Clean, minimalistic, photo-first UI.** Follow [DESIGN.md](DESIGN.md). On iOS/iPadOS (and future AppKit macOS), use native Liquid Glass materials (`UIGlassEffect` / `UIGlassContainerEffect`; the minimum is iOS / iPadOS 27, with opaque high-contrast surfaces under Reduce Transparency) for floating chrome, toolbars, tabs, and collapsible inspectors—never obstruct or color-tint the photo canvas itself.
 - **Multi-file editing via tabs.** Users must be able to keep multiple photos open in tabs and switch between them instantaneously without losing zoom level, active tool, or selection state.
 - **Backward compatibility:** Not required before the 1.0 release. Keep schemas clean and versioned (`schema_version`) from the start so cross-platform project sharing stays predictable.
 - **Verification per change:**

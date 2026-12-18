@@ -28,10 +28,18 @@ enum Glass {
             effect.isInteractive = interactive
             view = UIVisualEffectView(effect: effect)
         }
-        view.layer.cornerRadius = cornerRadius
+        setCornerRadius(cornerRadius, of: view)
         view.layer.cornerCurve = .continuous
         view.clipsToBounds = true
         return view
+    }
+
+    /// Shapes a glass surface. The glass reads `cornerConfiguration`, not the layer radius:
+    /// with only `layer.cornerRadius`, the bar flashes square corners while a menu or other
+    /// glass morphs back into it. Animatable inside `UIView.animate`.
+    static func setCornerRadius(_ radius: CGFloat, of view: UIView) {
+        view.cornerConfiguration = .corners(radius: .fixed(radius))
+        view.layer.cornerRadius = radius
     }
 
     /// Groups neighbouring glass surfaces so they share refraction and morph together.

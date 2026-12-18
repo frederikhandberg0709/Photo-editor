@@ -126,8 +126,11 @@ final class ToolBarScrubber: NSObject, UIGestureRecognizerDelegate {
     private let lens = UIView()
     private let feedback = UISelectionFeedbackGenerator()
     private var current: UIButton?
-    /// How far above the bar the finger may drift before lifting cancels.
-    private let cancelDistance: CGFloat = 64
+    /// The finger has left the bar: nothing is selected and lifting does nothing.
+    private var isOutside = false
+    /// How far beyond the bar (sideways / above or below) the finger may drift and still select.
+    private let horizontalSlop: CGFloat = 20
+    private let verticalSlop: CGFloat = 36
 
     /// `host` holds the buttons (the bar's `contentView`); the highlight sits beneath them.
     init(host: UIView, buttons: [UIButton]) {
@@ -158,6 +161,11 @@ final class ToolBarScrubber: NSObject, UIGestureRecognizerDelegate {
         visibleButtons.min { abs(frame(of: $0).midX - x) < abs(frame(of: $1).midX - x) }
     }
 
+    private func isInside(_ point: CGPoint) -> Bool {
+        guard let host else { return false }
+        return host.bounds.insetBy(dx: -horizontalSlop, dy: -verticalSlop).contains(point)
+    }
+
     @objc private func handlePan(_ pan: UIPanGestureRecognizer) {
         guard let host else { return }
         let point = pan.location(in: host)
@@ -166,25 +174,38 @@ final class ToolBarScrubber: NSObject, UIGestureRecognizerDelegate {
             guard let start = button(nearestTo: point.x) else { return }
             feedback.prepare()
             current = start
+            isOutside = false
             let rect = frame(of: start)
             lens.bounds = CGRect(origin: .zero, size: rect.size)
             lens.center = CGPoint(x: rect.midX, y: rect.midY)
             lens.layer.cornerRadius = rect.height / 2
-            animate { self.lens.alpha = 1; self.lens.transform = CGAffineTransform(scaleX: 1.08, y: 1.08) }
+            showLens(true)
             follow(point)
         case .changed:
             follow(point)
         case .ended:
-            let lifted = point.y < -cancelDistance || point.y > host.bounds.height + cancelDistance
-            finish(select: lifted ? nil : current)
+            finish(select: isInside(point) ? current : nil)
         default:
             finish(select: nil)
         }
     }
 
     /// The highlight tracks the finger (clamped to the bar) and ticks as it reaches a new tool.
+    /// Dragging off the bar drops the selection, so lifting there cancels; coming back picks it up again.
     private func follow(_ point: CGPoint) {
         guard let host, let first = visibleButtons.first, let last = visibleButtons.last else { return }
+        guard isInside(point) else {
+            if !isOutside {
+                isOutside = true
+                current = nil
+                showLens(false)
+            }
+            return
+        }
+        if isOutside {
+            isOutside = false
+            showLens(true)
+        }
         let half = lens.bounds.width / 2
         let x = min(max(point.x, frame(of: first).minX + half), frame(of: last).maxX - half)
         lens.center.x = x
@@ -196,9 +217,26 @@ final class ToolBarScrubber: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
+    /// Lifted highlight in, or shrunk away when the finger leaves the bar.
+    private func showLens(_ visible: Bool) {
+        animate {
+            self.lens.alpha = visible ? 1 : 0
+            self.lens.transform = visible ? CGAffineTransform(scaleX: 1.08, y: 1.08) : CGAffineTransform(scaleX: 0.85, y: 0.85)
+        }
+    }
+
     private func finish(select button: UIButton?) {
         current = nil
+        let wasOutside = isOutside
+        isOutside = false
         let target = button.map(frame(of:))
+        if wasOutside {
+            // Already faded away; just reset it for next time.
+            lens.layer.removeAllAnimations()
+            lens.alpha = 0
+            lens.transform = .identity
+            return
+        }
         animate {
             if let target { self.lens.center = CGPoint(x: target.midX, y: target.midY) }
             self.lens.transform = .identity

@@ -2004,6 +2004,8 @@ extension EditWorkspaceViewController {
             standIn.contentView.addSubview(snapshot)
         }
         view.insertSubview(standIn, aboveSubview: source)
+        // Resolve the glass shape now, so its first frame isn't drawn square.
+        standIn.layoutIfNeeded()
         morphSurface = standIn
 
         source.isUserInteractionEnabled = false
@@ -2024,7 +2026,7 @@ extension EditWorkspaceViewController {
         UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.84, initialSpringVelocity: 0,
                        options: [.allowUserInteraction, .beginFromCurrentState]) {
             standIn.frame = targetFrame
-            standIn.layer.cornerRadius = self.glassRadius(of: target)
+            Glass.setCornerRadius(self.glassRadius(of: target), of: standIn)
         } completion: { _ in
             guard generation == self.morphGeneration else { return }
             target.alpha = 1

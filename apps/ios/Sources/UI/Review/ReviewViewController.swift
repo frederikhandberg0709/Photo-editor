@@ -31,8 +31,8 @@ final class ReviewViewController: UIViewController {
     private var lastViewedPersistWork: DispatchWorkItem?
     private var pendingPhotoIds: [String] = []
     private var uncommittedPendingCount = 0
-    /// Long edge (pixels) thumbnails are decoded at; bucketed so prefetch and cells share cache keys.
-    private var thumbnailPixelSize: CGFloat = 256
+    /// Physical side of the square tile at the resting zoom level.
+    private var tilePixels: CGFloat = 256
     private let gridLayout = ReviewGridLayout()
     private var gridPinch: GridPinch?
     private var gridSettleLink: CADisplayLink?
@@ -155,7 +155,7 @@ final class ReviewViewController: UIViewController {
         gridLayout.level = ReviewGridZoom.savedLevel
         gridLayout.onMetricsChange = { [weak self] _, side in
             guard let self, !self.isGridPinching else { return }
-            self.thumbnailPixelSize = Self.bucketedPixelSize(side * self.view.traitCollection.displayScale)
+            self.tilePixels = side * self.view.traitCollection.displayScale
         }
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: gridLayout)
         // Sized in `viewDidLayoutSubviews` through bounds and centre: autoresizing goes through
@@ -170,17 +170,32 @@ final class ReviewViewController: UIViewController {
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { [weak self] collectionView, indexPath, photoId in
             let cell = collectionView.dequeueReusableCell(withReuseIdentifier: ReviewThumbnailCell.reuseIdentifier, for: indexPath) as! ReviewThumbnailCell
             if let self, let photo = self.photos[photoId] {
-                cell.configure(with: photo, pipeline: self.store.renditions, pixelSize: self.thumbnailPixelSize)
+                cell.gridColumns = self.gridLayout.current.columns
+                cell.configure(with: photo, pipeline: self.store.renditions, pixelSize: self.renditionSize(for: photo))
                 cell.isSelectionMode = self.isSelecting
             }
             return cell
         }
     }
 
-    /// Rounds up to 64 px steps (max: photo-core's thumbnail tier) so cache keys stay stable.
-    static func bucketedPixelSize(_ pixels: CGFloat) -> CGFloat {
-        let bucket = (max(pixels, 64) / 64).rounded(.up) * 64
-        return min(bucket, PhotoStore.minimumThumbnailLongEdgePxCG)
+    // During a pinch, many offscreen photos briefly enter the grid. Keep those requests
+    // on the thumbnail tier until the layout settles and reconfigures the visible cells.
+    private func renditionSize(for photo: PhotoItemDto) -> CGFloat {
+        let limit = isGridPinching ? PhotoStore.minimumThumbnailLongEdgePxCG : store.editImages.proxyLongEdge
+        return Self.renditionSize(tilePixels: tilePixels, photo: photo, limit: limit)
+    }
+
+    static func renditionSize(tilePixels: CGFloat, photo: PhotoItemDto, limit: CGFloat) -> CGFloat {
+        // Aspect fill fits the short edge, while ImageIO sizes by the long edge.
+        let short = min(photo.width, photo.height)
+        let aspect = short > 0 ? CGFloat(max(photo.width, photo.height)) / CGFloat(short) : 1
+        return bucketedPixelSize(tilePixels * aspect, limit: limit)
+    }
+
+    /// Compact pickers and filmstrips stay on the thumbnail tier.
+    static func bucketedPixelSize(_ pixels: CGFloat, limit: CGFloat = PhotoStore.minimumThumbnailLongEdgePxCG) -> CGFloat {
+        let bucket = (max(64, pixels) / 64).rounded(.up) * 64
+        return min(bucket, limit)
     }
 
     private func configureChrome() {
@@ -350,6 +365,13 @@ final class ReviewViewController: UIViewController {
         let size = view.bounds.size
         if collectionView.bounds.size != size { collectionView.bounds.size = size }
         collectionView.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        updateVisibleGridColumns()
+    }
+
+    private func updateVisibleGridColumns() {
+        for case let cell as ReviewThumbnailCell in collectionView.visibleCells {
+            cell.gridColumns = gridLayout.current.columns
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -537,7 +559,7 @@ final class ReviewViewController: UIViewController {
         prewarmGridLevels()
     }
 
-    /// Warms thumbnails (at the size cells ask for during a pinch) for what every column count
+    /// Warms only lightweight thumbnails for what every column count
     /// would show around the anchor, so tiles appearing mid-pinch aren't empty.
     private func prefetchGridLevels(around anchorIndex: Int? = nil) {
         guard let anchorIndex = anchorIndex ?? gridPinch?.anchorIndex,
@@ -554,7 +576,17 @@ final class ReviewViewController: UIViewController {
             let last = min(ids.count, (anchorRow + rows + 1) * (columns + 1))
             if first < last { wanted.formUnion(ids[first..<last]) }
         }
-        store.renditions.prefetch(wanted.compactMap { photos[$0] }, maxPixelSize: thumbnailPixelSize)
+        prefetchThumbnails(wanted.compactMap { photos[$0] })
+    }
+
+    private func prefetchThumbnails(_ list: [PhotoItemDto]) {
+        let limit = PhotoStore.minimumThumbnailLongEdgePxCG
+        let groups = Dictionary(grouping: list) {
+            Self.renditionSize(tilePixels: tilePixels, photo: $0, limit: limit)
+        }
+        for (size, group) in groups {
+            store.renditions.prefetch(group, maxPixelSize: size)
+        }
     }
 
     /// While the grid rests, warms what a pinch from here would show, so the first pinch after
@@ -628,11 +660,13 @@ final class ReviewViewController: UIViewController {
         let geometry = ReviewGridLayout.Zoom(columns: state.shownColumns, fit: state.columns)
         let anchorY = gridAnchorContentY(state, geometry)
         let screenY = gridAnchorScreenY(state)
+        let columnsChanged = gridLayout.current.columns != geometry.columns
         Self.withoutAnimation {
             gridLayout.zoom = geometry
             collectionView.contentOffset = CGPoint(x: collectionView.contentOffset.x, y: anchorY - screenY)
             collectionView.layoutIfNeeded()
         }
+        if columnsChanged { updateVisibleGridColumns() }
         if let fade = gridFade {
             let scale = fade.columns / state.columns
             // displayed(p) = (scale * p.x, screenY + scale * (p.y - fade.anchorY)), as a transform about the centre.
@@ -1173,11 +1207,13 @@ extension ReviewViewController: UICollectionViewDelegate {
 extension ReviewViewController: UICollectionViewDataSourcePrefetching {
     func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
         let list = indexPaths.compactMap { dataSource.itemIdentifier(for: $0).flatMap { photos[$0] } }
-        store.renditions.prefetch(list, maxPixelSize: thumbnailPixelSize)
+        // Warm the first frame only. Speculative proxy decodes delay visible thumbnails.
+        prefetchThumbnails(list)
     }
 
     func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
-        store.renditions.cancelPrefetch(photoIds: indexPaths.compactMap { dataSource.itemIdentifier(for: $0) })
+        let ids = indexPaths.compactMap { dataSource.itemIdentifier(for: $0) }
+        store.renditions.cancelPrefetch(photoIds: ids)
     }
 }
 

@@ -515,4 +515,58 @@ final class ReviewTests: XCTestCase {
         XCTAssertEqual(ReviewViewController.bucketedPixelSize(10), 64)
         XCTAssertEqual(ReviewViewController.bucketedPixelSize(2000), PhotoStore.minimumThumbnailLongEdgePxCG)
     }
+
+    func testGridShowsThumbnailWhileLoadingAndSkipsSpinnerForCachedPreview() throws {
+        let (store, photos) = try makeShoot(count: 1, size: CGSize(width: 1800, height: 1200))
+        let photo = try XCTUnwrap(photos.first)
+        let pipeline = store.renditions
+        let warm = expectation(description: "Thumbnail prefetched")
+        pipeline.requestEdited(photo, maxPixelSize: 512) { _ in warm.fulfill() }
+        wait(for: [warm], timeout: 5)
+
+        let cell = ReviewThumbnailCell(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
+        let spinner = try XCTUnwrap(cell.contentView.subviews.compactMap { $0 as? UIActivityIndicatorView }.first)
+        cell.configure(with: photo, pipeline: pipeline, pixelSize: 1536)
+        XCTAssertEqual(cell.imageView.image?.cgImage?.width, 512)
+        for columns in [1, 2, 3, 4, 5, 7, 3] {
+            cell.gridColumns = columns
+            XCTAssertEqual(spinner.isAnimating, columns == 3, "Grid has \(columns) columns")
+        }
+        let finished = NSPredicate { _, _ in !spinner.isAnimating }
+        let ready = expectation(for: finished, evaluatedWith: cell)
+        wait(for: [ready], timeout: 10)
+        XCTAssertEqual(cell.imageView.image?.cgImage?.width, 1536)
+        cell.prepareForReuse()
+        cell.configure(with: photo, pipeline: pipeline, pixelSize: 1536)
+        XCTAssertEqual(cell.imageView.image?.cgImage?.width, 1536)
+        XCTAssertFalse(spinner.isAnimating)
+
+        cell.configure(with: photo, pipeline: pipeline, pixelSize: 1792)
+        XCTAssertTrue(spinner.isAnimating)
+        cell.prepareForReuse()
+        XCTAssertFalse(spinner.isAnimating)
+        XCTAssertNil(cell.imageView.image)
+    }
+
+    func testGridSizesForAspectFillAndLoadsLargeTilesFromProxy() throws {
+        let (store, photos) = try makeShoot(count: 1, size: CGSize(width: 1800, height: 1200))
+        var photo = try XCTUnwrap(photos.first)
+        func size(_ pixels: CGFloat) -> CGFloat {
+            ReviewViewController.renditionSize(tilePixels: pixels, photo: photo, limit: 2048)
+        }
+        XCTAssertEqual(size(10), 64)
+        XCTAssertEqual(size(300), 512)
+        XCTAssertEqual(size(2000), 2048)
+        let target = size(1000)
+        XCTAssertEqual(target, 1536)
+        let loaded = expectation(description: "Grid image fills the square without upscaling")
+        store.renditions.requestEdited(photo, maxPixelSize: target) { image in
+            XCTAssertGreaterThanOrEqual(image?.cgImage?.height ?? 0, 1000)
+            loaded.fulfill()
+        }
+        wait(for: [loaded], timeout: 10)
+        photo.width = 1200
+        photo.height = 1800
+        XCTAssertEqual(size(1000), target)
+    }
 }

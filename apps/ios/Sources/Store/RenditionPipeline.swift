@@ -82,6 +82,7 @@ final class RenditionPipeline {
     private let editedCache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 600
+        cache.totalCostLimit = 96 * 1024 * 1024
         return cache
     }()
     private let editedRenderQueue: OperationQueue = {
@@ -113,6 +114,20 @@ final class RenditionPipeline {
         NotificationCenter.default.post(name: Self.editedRenditionDidChange, object: self, userInfo: userInfo)
     }
 
+    private func editedKey(_ photo: PhotoItemDto, size: CGFloat) -> NSString {
+        "\(photo.id)#\(editGeneration(for: photo.id))@\(Int(size))" as NSString
+    }
+
+    /// Avoid starting a thumbnail decode when the finished preview is already in memory.
+    func cachedPreview(_ photo: PhotoItemDto, maxPixelSize: CGFloat) -> UIImage? {
+        if photo.hasEdits {
+            return editedCache.object(forKey: editedKey(photo, size: maxPixelSize))
+        }
+        let tier: ImageTierDto = maxPixelSize > PhotoStore.minimumThumbnailLongEdgePxCG ? .proxy : .thumbnail
+        guard let url = resolvedURLs[Key(photoId: photo.id, tier: tier)] else { return nil }
+        return ImageLoader.shared.cachedImage(url: url, maxPixelSize: maxPixelSize)
+    }
+
     /// Like `request`, but with the photo's edits applied. Unedited photos (and photos whose
     /// graph can't be read) get the plain rendition.
     @discardableResult
@@ -123,10 +138,11 @@ final class RenditionPipeline {
         completion: @escaping (UIImage?) -> Void
     ) -> RenditionTicket {
         dispatchPrecondition(condition: .onQueue(.main))
+        let tier: ImageTierDto = maxPixelSize > PhotoStore.minimumThumbnailLongEdgePxCG ? .proxy : .thumbnail
         guard photo.hasEdits, let store, let graph = try? store.editGraph(photoId: photo.id) else {
-            return request(photo, priority: priority, maxPixelSize: maxPixelSize, completion: completion)
+            return request(photo, tier: tier, priority: priority, maxPixelSize: maxPixelSize, completion: completion)
         }
-        let cacheKey = "\(photo.id)#\(editGeneration(for: photo.id))@\(Int(maxPixelSize))" as NSString
+        let cacheKey = editedKey(photo, size: maxPixelSize)
         let ticket = RenditionTicket(id: 0, pipeline: nil)
         if let cached = editedCache.object(forKey: cacheKey) {
             completion(cached)
@@ -140,7 +156,7 @@ final class RenditionPipeline {
                 assets[placed.assetPath] = asset
             }
         }
-        let inner = request(photo, priority: priority, maxPixelSize: maxPixelSize) { [weak self, weak ticket] image in
+        let inner = request(photo, tier: tier, priority: priority, maxPixelSize: maxPixelSize) { [weak self, weak ticket] image in
             guard let self, let ticket, !ticket.isCancelled else { return }
             guard let image, let cgImage = image.cgImage else {
                 completion(image)
@@ -159,7 +175,7 @@ final class RenditionPipeline {
                         return
                     }
                     let edited = UIImage(cgImage: rendered)
-                    cache.setObject(edited, forKey: cacheKey)
+                    cache.setObject(edited, forKey: cacheKey, cost: rendered.bytesPerRow * rendered.height)
                     completion(edited)
                 }
             }

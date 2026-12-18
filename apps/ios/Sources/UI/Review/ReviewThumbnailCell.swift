@@ -20,6 +20,24 @@ final class ReviewThumbnailCell: UICollectionViewCell {
     /// Pixel size of the request behind the current image; a bigger grid tile asks for more.
     private var loadedPixelSize: CGFloat = 0
     private var ticket: RenditionTicket?
+    private var thumbnailTicket: RenditionTicket?
+    private let spinner = UIActivityIndicatorView(style: .medium)
+
+    var gridColumns: Int = 0 {
+        didSet { if gridColumns != oldValue { updateSpinner() } }
+    }
+
+    private var isLoading = false {
+        didSet { updateSpinner() }
+    }
+
+    private func updateSpinner() {
+        if isLoading && gridColumns == 3 {
+            spinner.startAnimating()
+        } else {
+            spinner.stopAnimating()
+        }
+    }
 
     /// Shows the selection check; set by the grid when it enters or leaves selection mode.
     var isSelectionMode = false {
@@ -51,7 +69,13 @@ final class ReviewThumbnailCell: UICollectionViewCell {
         selectionCheck.layer.shadowOffset = .zero
         selectionCheck.isHidden = true
 
-        [imageView, selectionDim, badge, flagBadges, missingIcon, selectionCheck].forEach {
+        spinner.color = .white
+        spinner.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+        spinner.layer.cornerRadius = 14
+        spinner.hidesWhenStopped = true
+        spinner.isUserInteractionEnabled = false
+
+        [imageView, selectionDim, badge, flagBadges, missingIcon, selectionCheck, spinner].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             contentView.addSubview($0)
         }
@@ -64,6 +88,10 @@ final class ReviewThumbnailCell: UICollectionViewCell {
             selectionDim.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             selectionDim.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
             selectionDim.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            spinner.widthAnchor.constraint(equalToConstant: 28),
+            spinner.heightAnchor.constraint(equalToConstant: 28),
+            spinner.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -6),
+            spinner.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -6),
             badge.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 6),
             badge.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -6),
             flagBadges.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 6),
@@ -82,7 +110,7 @@ final class ReviewThumbnailCell: UICollectionViewCell {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// Below this tile width (the densest pinch levels) the format and flag badges would cover
+    /// Below this tile width (the densest pinch levels) the badges would cover
     /// the photo, so they're hidden, as in Photos.
     static let compactTileWidth: CGFloat = 70
 
@@ -95,8 +123,15 @@ final class ReviewThumbnailCell: UICollectionViewCell {
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        cancelLoading()
+    }
+
+    private func cancelLoading() {
+        thumbnailTicket?.cancel()
+        thumbnailTicket = nil
         ticket?.cancel()
         ticket = nil
+        isLoading = false
         imageView.image = nil
         photoId = nil
         loadedEditGeneration = nil
@@ -116,28 +151,43 @@ final class ReviewThumbnailCell: UICollectionViewCell {
         // a bigger grid tile (pinch zoom) re-render it (the old image stays up until the new one
         // is ready).
         let generation = pipeline.editGeneration(for: photo.id)
-        if isSamePhoto, imageView.image != nil, loadedEditGeneration == generation, pixelSize <= loadedPixelSize { return }
         guard !photo.isMissing else {
-            imageView.image = nil
+            cancelLoading()
+            return
+        }
+        if isSamePhoto, loadedEditGeneration == generation, pixelSize <= loadedPixelSize { return }
+
+        let previous = isSamePhoto && loadedEditGeneration == generation ? imageView.image : nil
+        cancelLoading()
+        photoId = photo.id
+        loadedEditGeneration = generation
+        loadedPixelSize = pixelSize
+        if let cached = pipeline.cachedPreview(photo, maxPixelSize: pixelSize) {
+            imageView.image = cached
             return
         }
 
-        let photoId = photo.id
-        loadedEditGeneration = generation
-        loadedPixelSize = pixelSize
-        ticket?.cancel()
-        // Cached thumbnails arrive synchronously: show them as is. Fading them in from transparent
-        // flashes dark tiles when a pinch swaps in a new grid.
-        var isLoading = true
-        defer { isLoading = false }
-        ticket = pipeline.requestEdited(photo, priority: .visible, maxPixelSize: pixelSize) { [weak self] image in
-            guard let self, self.photoId == photoId, let image else { return }
-            let isFirst = self.imageView.image == nil
-            self.imageView.image = image
-            if isFirst, !isLoading, self.window != nil {
-                self.imageView.alpha = 0
-                UIView.animate(withDuration: 0.15) { self.imageView.alpha = 1 }
+        imageView.image = previous
+        isLoading = true
+        let thumbnailSize = PhotoStore.minimumThumbnailLongEdgePxCG
+        if previous == nil, pixelSize > thumbnailSize {
+            // Give the cheap first frame priority over full-size previews while scrolling.
+            thumbnailTicket = pipeline.requestEdited(photo, priority: .immediate, maxPixelSize: thumbnailSize) { [weak self] image in
+                guard let self, self.photoId == photo.id, self.imageView.image == nil else { return }
+                self.imageView.image = image
             }
+        }
+        ticket = pipeline.requestEdited(photo, priority: .visible, maxPixelSize: pixelSize) { [weak self] image in
+            guard let self, self.photoId == photo.id else { return }
+            self.isLoading = false
+            guard let image else {
+                // Keep the fallback and allow a later configuration to retry.
+                self.loadedPixelSize = 0
+                return
+            }
+            self.thumbnailTicket?.cancel()
+            self.thumbnailTicket = nil
+            self.imageView.image = image
         }
     }
 

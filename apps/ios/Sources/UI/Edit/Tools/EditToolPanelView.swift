@@ -153,9 +153,9 @@ final class EditToolPanelView: UIView {
     }
 
     /// Fills every page from the active photo's state.
-    func configure(photo: PhotoItemDto?, graph: PhotoEditGraphDto?, history: HistoryStateDto?, cropFrameIsPortrait: Bool, selectedLayerId: String?, isDrawArmed: Bool, isDetecting: Bool = false) {
+    func configure(photo: PhotoItemDto?, graph: PhotoEditGraphDto?, history: HistoryStateDto?, cropFrameIsPortrait: Bool, selectedLayerId: String?, isDetecting: Bool = false) {
         let adjustments = graph?.sourceAdjustments
-        layersPanel.apply(graph: graph, selectedId: selectedLayerId, isDrawArmed: isDrawArmed, isDetecting: isDetecting)
+        layersPanel.apply(graph: graph, selectedId: selectedLayerId, isDetecting: isDetecting)
         if let light = adjustments?.lightAndColor { lightPanel.apply(light) }
         cropPanel.apply(geometry: adjustments?.geometry, frameIsPortrait: cropFrameIsPortrait)
         if !infoView.isHidden || pages.contains(.info) {

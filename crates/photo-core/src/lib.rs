@@ -60,7 +60,7 @@ pub use export::{
 };
 pub use metadata::{read_capture_exif_from_bytes, read_capture_exif_from_file, CaptureExif};
 pub use model::{
-    AspectRatioLock, BlurRegionLayer, CatalogCounts, CropAndStraighten, DetectedObject,
+    AspectRatioLock, BlurRegionLayer, BlurShape, BrushPoint, CatalogCounts, CropAndStraighten, DetectedObject,
     DetectedObjectKind, EditTool, ExportCollisionPolicy, ExportPreset, ImportFailure, ImportMode,
     ImportReport, IptcMetadata, IptcMetadataPatch, Layer, LayerKind, LightAndColor, NormalizedRect, PhotoAdjustments, PhotoFilter,
     PhotoFormat, PhotoItem, PlacedImageLayer, ProjectManifest, ProjectSummary, TabItem,

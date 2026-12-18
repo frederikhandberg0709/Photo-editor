@@ -432,6 +432,19 @@ impl BlurRegionLayer {
                 0.75,
             ),
             rotation_deg: normalize_rotation_deg(self.rotation_deg),
+            shape: match self.shape {
+                crate::BlurShape::Brush { mut points, diameter } => {
+                    for p in &mut points {
+                        p.x = clamp_finite(p.x, 0.0, 1.0, 0.5);
+                        p.y = clamp_finite(p.y, 0.0, 1.0, 0.5);
+                    }
+                    crate::BlurShape::Brush {
+                        points,
+                        diameter: clamp_finite(diameter, 0.0001, 1.0, 0.1),
+                    }
+                }
+                shape => shape,
+            },
             source_detection_id: self
                 .source_detection_id
                 .map(|s| s.trim().to_string())
@@ -1361,6 +1374,7 @@ mod tests {
             border_radius: 5.0,
             intensity: -0.5,
             rotation_deg: 270.0,
+            shape: Default::default(),
             source_detection_id: Some("  ".to_string()),
         }
         .sanitized();
@@ -1436,6 +1450,7 @@ mod tests {
                 border_radius: 0.8,
                 intensity: 0.9,
                 rotation_deg: 15.0,
+                shape: Default::default(),
                 source_detection_id: Some("det-1".to_string()),
             },
         );

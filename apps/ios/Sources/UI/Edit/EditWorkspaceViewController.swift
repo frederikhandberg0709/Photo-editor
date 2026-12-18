@@ -79,6 +79,12 @@ final class EditWorkspaceViewController: UIViewController {
     // Views
     let canvas = PhotoCanvasView()
     private let topBar = UIView()
+    private(set) var isSelectingBlur = false
+    private let selectionBar = UIStackView()
+    private let selectionUndo = Glass.makeButton(title: nil, systemImage: "arrow.uturn.backward")
+    let selectionButton = Glass.makeButton(title: "Select", systemImage: "rectangle.dashed")
+    private let selectionDone = Glass.makeButton(title: "Done", systemImage: nil, prominent: true)
+    private let selectBlurButton = EditChrome.iconButton(systemImage: "rectangle.dashed", accessibilityLabel: "Select to Blur")
     private let backButton = Glass.makeButton(title: nil, systemImage: "chevron.left")
     private lazy var tabStrip = EditTabStripView(pipeline: store.renditions)
     private lazy var tabPill = EditTabPillView(pipeline: store.renditions)
@@ -294,7 +300,20 @@ final class EditWorkspaceViewController: UIViewController {
         beforeButton.addAction(UIAction { [weak self] _ in self?.toggleBefore() }, for: .primaryActionTriggered)
         inspectorButton.addAction(UIAction { [weak self] _ in self?.toggleInspector() }, for: .primaryActionTriggered)
         detectButton.addAction(UIAction { [weak self] _ in self?.toggleDetection() }, for: .primaryActionTriggered)
-        let actions = UIStackView(arrangedSubviews: [undoButton, redoButton, flagButton, beforeButton, detectButton, inspectorButton])
+        selectBlurButton.showsMenuAsPrimaryAction = true
+        selectBlurButton.menu = selectionMenu()
+        selectionUndo.accessibilityLabel = "Undo"
+        selectionUndo.addAction(UIAction { [weak self] _ in self?.undo() }, for: .primaryActionTriggered)
+        selectionDone.addAction(UIAction { [weak self] _ in self?.setDrawBlurArmed(false) }, for: .primaryActionTriggered)
+        selectionButton.showsMenuAsPrimaryAction = true
+        selectionButton.accessibilityHint = "Draw with one finger. Pan or zoom with two fingers."
+        selectionBar.translatesAutoresizingMaskIntoConstraints = false
+        selectionBar.isHidden = true
+        selectionBar.distribution = .equalSpacing
+        selectionBar.spacing = AppTheme.Spacing.s
+        [selectionUndo, selectionButton, selectionDone].forEach { selectionBar.addArrangedSubview($0) }
+        view.addSubview(selectionBar)
+        let actions = UIStackView(arrangedSubviews: [undoButton, redoButton, flagButton, beforeButton, selectBlurButton, detectButton, inspectorButton])
         actions.axis = .horizontal
         actions.spacing = 0
         actions.translatesAutoresizingMaskIntoConstraints = false
@@ -376,6 +395,11 @@ final class EditWorkspaceViewController: UIViewController {
             topBar.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -AppTheme.Spacing.l),
             topBar.heightAnchor.constraint(equalToConstant: EditChrome.barHeight),
 
+            selectionBar.topAnchor.constraint(equalTo: topBar.topAnchor),
+            selectionBar.bottomAnchor.constraint(equalTo: topBar.bottomAnchor),
+            selectionBar.leadingAnchor.constraint(equalTo: topBar.leadingAnchor),
+            selectionBar.trailingAnchor.constraint(equalTo: topBar.trailingAnchor),
+            selectionUndo.widthAnchor.constraint(equalToConstant: EditChrome.barHeight),
             backButton.leadingAnchor.constraint(equalTo: topBar.leadingAnchor),
             backButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             backButton.widthAnchor.constraint(equalToConstant: EditChrome.barHeight),
@@ -483,7 +507,7 @@ final class EditWorkspaceViewController: UIViewController {
         tabPill.isHidden = !compact
         // iPhone: the toolbar actions and Export move into the ⋯ menu, tools and Info into sheets.
         exportButton.isHidden = compact
-        actionsSurface.isHidden = compact
+        actionsSurface.isHidden = compact || isSelectingBlur
         moreButton.isHidden = !compact
         toolsButton.isHidden = !compact
         if !compact {
@@ -508,10 +532,10 @@ final class EditWorkspaceViewController: UIViewController {
         let top = topBar.frame.maxY + AppTheme.Spacing.s
         let bottomChromeTop = isFilmstripCollapsed ? filmstripExpandButton.frame.minY : filmstrip.frame.minY
         let bottom = max(view.safeAreaInsets.bottom, view.bounds.height - bottomChromeTop + AppTheme.Spacing.s)
-        var bottomInset = bottom
+        var bottomInset = isSelectingBlur ? view.safeAreaInsets.bottom : bottom
         var left = AppTheme.Spacing.s + view.safeAreaInsets.left
         var right = AppTheme.Spacing.s + view.safeAreaInsets.right
-        if !isCompact, isInspectorVisible {
+        if !isCompact, isInspectorVisible, !isSelectingBlur {
             // `center`/`bounds` ignore the slide-in transform.
             let panelFrame = CGRect(x: toolPanel.center.x - toolPanel.bounds.width / 2, y: 0, width: toolPanel.bounds.width, height: 0)
             if panelSide == .leading {
@@ -520,7 +544,7 @@ final class EditWorkspaceViewController: UIViewController {
                 right = view.bounds.width - panelFrame.minX + AppTheme.Spacing.s
             }
         }
-        if isCompact, let toolSheetTop {
+        if isCompact, !isSelectingBlur, let toolSheetTop {
             bottomInset = max(bottomInset, view.bounds.height - toolSheetTop + AppTheme.Spacing.s)
         }
         // Only touch constraints that actually change: this runs inside layout passes.
@@ -630,6 +654,7 @@ final class EditWorkspaceViewController: UIViewController {
     /// Switches the canvas to `tabId`, restoring its viewport.
     func activate(tabId: String, persistPrevious: Bool = true) {
         guard let tab = tabItems[tabId] else { return }
+        if isSelectingBlur, tabId != activeTabId { setDrawBlurArmed(false) }
         if persistPrevious, let previous = activeTabId, previous != tabId {
             saveViewport(for: previous)
         }
@@ -870,6 +895,7 @@ final class EditWorkspaceViewController: UIViewController {
     private func updateActionButtons() {
         if let activePhotoId { history = store.historyState(photoId: activePhotoId) }
         undoButton.isEnabled = history?.canUndo == true
+        selectionUndo.isEnabled = undoButton.isEnabled
         redoButton.isEnabled = history?.canRedo == true
         undoButton.accessibilityValue = history?.nextUndoLabel
         redoButton.accessibilityValue = history?.nextRedoLabel
@@ -912,7 +938,7 @@ final class EditWorkspaceViewController: UIViewController {
         beforeBadge.isHidden = !showing || isChromeHidden
         layerTool?.isEnabled = !showing && !isChromeHidden
         detectionTool?.isEnabled = !showing && !isChromeHidden
-        zoomChip.isHidden = cropTool != nil || detectionTool != nil
+        zoomChip.isHidden = isSelectingBlur || cropTool != nil || detectionTool != nil
         EditChrome.setIcon(beforeButton, systemImage: canvas.showsBefore ? "square.split.2x1.fill" : "square.split.2x1", color: canvas.showsBefore ? AppTheme.accentPrimary : AppTheme.textPrimary)
         beforeButton.accessibilityValue = canvas.showsBefore ? "Showing Before" : "Showing After"
     }
@@ -921,9 +947,8 @@ final class EditWorkspaceViewController: UIViewController {
         let portrait = cropTool?.frameIsPortrait ?? cropFrameIsPortrait()
         // While detecting, the layer tool is suspended: no layer controls.
         let selected = wantsDetection ? nil : layerTool?.selectedLayerId ?? activeTabId.flatMap { tabItems[$0]?.viewState.selectedLayerId }
-        let drawing = layerTool?.isDrawArmed ?? false
-        toolPanel.configure(photo: activePhoto, graph: graph, history: history, cropFrameIsPortrait: portrait, selectedLayerId: selected, isDrawArmed: drawing, isDetecting: wantsDetection)
-        toolSheet?.panel.configure(photo: activePhoto, graph: graph, history: history, cropFrameIsPortrait: portrait, selectedLayerId: selected, isDrawArmed: drawing, isDetecting: wantsDetection)
+        toolPanel.configure(photo: activePhoto, graph: graph, history: history, cropFrameIsPortrait: portrait, selectedLayerId: selected, isDetecting: wantsDetection)
+        toolSheet?.panel.configure(photo: activePhoto, graph: graph, history: history, cropFrameIsPortrait: portrait, selectedLayerId: selected, isDetecting: wantsDetection)
     }
 
     /// Orientation of the photo's current crop (what a newly picked fixed ratio follows).
@@ -981,6 +1006,7 @@ final class EditWorkspaceViewController: UIViewController {
     }
 
     private func toggleInspector() {
+        if isSelectingBlur { setDrawBlurArmed(false) }
         if isCompact {
             showInfo()
             return
@@ -1016,7 +1042,7 @@ final class EditWorkspaceViewController: UIViewController {
 
     private func applyInspectorState(animated: Bool) {
         // The floating panel is the regular-width inspector; iPhone uses the Info sheet.
-        let visible = isInspectorVisible && !isCompact
+        let visible = isInspectorVisible && !isCompact && !isSelectingBlur
         if visible { updateInspector() }
         toolPanel.isUserInteractionEnabled = visible && !isChromeHidden
         let hiddenOffset: CGFloat = panelSide == .leading ? -24 : 24
@@ -1194,7 +1220,7 @@ final class EditWorkspaceViewController: UIViewController {
         let crop = UIAction(title: "Crop & Straighten", image: UIImage(systemName: "crop.rotate")) { [weak self] _ in
             self?.showToolSheet(page: .crop)
         }
-        let layers = UIAction(title: "Layers & Blur", image: UIImage(systemName: "square.3.layers.3d")) { [weak self] _ in
+        let layers = UIAction(title: "Layers", image: UIImage(systemName: "square.3.layers.3d")) { [weak self] _ in
             self?.showToolSheet(page: .layers)
         }
         let detect = UIAction(
@@ -1205,7 +1231,7 @@ final class EditWorkspaceViewController: UIViewController {
 
         return [
             UIMenu(options: .displayInline, preferredElementSize: .medium, children: [undo, redo]),
-            UIMenu(options: .displayInline, children: [light, crop, layers, detect]),
+            UIMenu(options: .displayInline, children: [light, crop, layers, selectionMenu(), detect]),
             UIMenu(options: .displayInline, children: [flag, before, info]),
             UIMenu(options: .displayInline, children: [makeExportMenu(title: "Export", image: UIImage(systemName: "square.and.arrow.up"))]),
         ]
@@ -1276,8 +1302,8 @@ final class EditWorkspaceViewController: UIViewController {
             finishCrop()
         } else if let detectionTool {
             if detectionTool.selectedCount > 0 { detectionTool.clearSelection() } else { setDetecting(false) }
-        } else if let layerTool, layerTool.isDrawArmed {
-            layerTool.setDrawArmed(false)
+        } else if isSelectingBlur {
+            setDrawBlurArmed(false)
         } else if let layerTool, layerTool.selectedLayerId != nil {
             layerTool.select(nil)
         } else {
@@ -1286,7 +1312,7 @@ final class EditWorkspaceViewController: UIViewController {
     }
 
     @objc private func keyLayers() {
-        if layerTool != nil { selectPage(.light) } else { openTool(.layers) }
+        if !isSelectingBlur, layerTool != nil { selectPage(.light) } else { openTool(.layers) }
     }
 
     @objc private func keyDrawBlur() {
@@ -1387,7 +1413,8 @@ extension EditWorkspaceViewController {
         layers.onDuplicate = { [weak self] id in self?.duplicateLayer(id) }
         layers.onDelete = { [weak self] id in self?.deleteLayer(id) }
         layers.onMove = { [weak self] id, index in self?.moveLayer(id, toOverlayIndex: index) }
-        layers.onDrawBlur = { [weak self] armed in self?.setDrawBlurArmed(armed) }
+        layers.onShape = { [weak self] shape in self?.layerTool?.chooseShape(shape) }
+        layers.selectionMenu = selectionMenu()
         layers.onAddImage = { [weak self] source in self?.presentImagePicker(source) }
         layers.onParameterBegin = { [weak self] parameter in self?.layerTool?.beginParameter(parameter) }
         layers.onParameterChange = { [weak self] parameter, value in self?.layerTool?.changeParameter(parameter, value: value) }
@@ -1401,6 +1428,7 @@ extension EditWorkspaceViewController {
 
     /// Opens `page` in the inspector (iPad) or the tools sheet (iPhone).
     func openTool(_ page: EditPanelPage) {
+        if isSelectingBlur { setDrawBlurArmed(false) }
         if isCompact {
             showToolSheet(page: page)
             return
@@ -1413,6 +1441,7 @@ extension EditWorkspaceViewController {
     }
 
     func selectPage(_ page: EditPanelPage) {
+        if isSelectingBlur { setDrawBlurArmed(false) }
         finishLightGesture()
         // Detection lives beside the Layers page; any other tool ends it.
         if page != .layers { wantsDetection = false }
@@ -1468,6 +1497,7 @@ extension EditWorkspaceViewController {
     }
 
     func showToolSheet(page: EditPanelPage) {
+        if isSelectingBlur { setDrawBlurArmed(false) }
         let page: EditPanelPage = page == .info ? .light : page
         // iPhone: the detection bar and the tools sheet take turns.
         if wantsDetection { setDetecting(false) }
@@ -1538,7 +1568,7 @@ extension EditWorkspaceViewController {
 
     /// Crop & Straighten is on screen (iPad inspector or iPhone sheet showing it).
     private var wantsCrop: Bool {
-        if wantsDetection { return false }
+        if wantsDetection || isSelectingBlur { return false }
         if isCompact { return toolSheet?.panel.page == .crop }
         return isInspectorVisible && toolPanel.page == .crop
     }
@@ -1673,6 +1703,7 @@ extension EditWorkspaceViewController {
 extension EditWorkspaceViewController {
     /// The Layers page is on screen (iPad inspector or iPhone sheet showing it).
     private var wantsLayers: Bool {
+        if isSelectingBlur { return true }
         if wantsDetection { return false }
         if isCompact { return toolSheet?.panel.page == .layers }
         return isInspectorVisible && toolPanel.page == .layers
@@ -1700,10 +1731,10 @@ extension EditWorkspaceViewController {
         let tool = LayerToolController(store: store, canvas: canvas, overlay: layerOverlay, photoId: photoId, graph: graph, selectedLayerId: tabSelectedLayerId)
         tool.onGraphChange = { [weak self] graph, committed in self?.applyToolGraph(graph, committed: committed) }
         tool.onSelectionChange = { [weak self] id in self?.layerSelectionDidChange(id) }
-        tool.onDrawArmedChange = { [weak self] _ in self?.updateInspector() }
         tool.onInteraction = { [weak self] active in self?.setChromeDimmed(active) }
         tool.onError = { [weak self] error in self?.presentToolError(error) }
         layerTool = tool
+        tool.setDrawArmed(isSelectingBlur)
         layerOverlay.alpha = isChromeHidden ? 0 : 1
         updateBeforeState()
         updateInspector()
@@ -1763,15 +1794,76 @@ extension EditWorkspaceViewController {
         }
     }
 
-    /// Arms (or disarms) drawing a new blur region, opening the Layers page if needed.
+    private func selectionMenu() -> UIMenu {
+        let options: [(String, String)] = [("Rectangle", "rectangle.dashed"), ("Circle", "circle.dashed"),
+                                           ("Ellipse", "oval"), ("Brush", "paintbrush")]
+        var children: [UIMenuElement] = zip(LayerToolController.shapes, options).map { shape, option in
+            UIAction(title: option.0, image: UIImage(systemName: option.1),
+                     state: isSelectingBlur && LayerToolController.defaultShape == shape ? .on : .off) { [weak self] _ in
+                self?.selectBlur(shape)
+            }
+        }
+        if isSelectingBlur, LayerToolController.defaultShape.isBrush {
+            let sizes = [12, 24, 32, 48, 72, 100].map { width in
+                UIAction(title: "\(width) pt", state: LayerToolController.brushWidth == CGFloat(width) ? .on : .off) { [weak self] _ in
+                    LayerToolController.brushWidth = CGFloat(width)
+                    self?.refreshSelectionMenu()
+                }
+            }
+            children.append(UIMenu(title: "Brush Size", options: .displayInline, children: sizes))
+        }
+        return UIMenu(title: "Select to Blur", image: UIImage(systemName: "rectangle.dashed"), children: children)
+    }
+
+    private func refreshSelectionMenu() {
+        let menu = selectionMenu()
+        let current = menu.children.compactMap { $0 as? UIAction }.first { $0.state == .on }
+        var config = selectionButton.configuration
+        config?.title = LayerToolController.defaultShape.isBrush ? "Brush · \(Int(LayerToolController.brushWidth)) pt" : current?.title
+        config?.image = current?.image
+        config?.imagePadding = 6
+        config?.indicator = .popup
+        selectionButton.configuration = config
+        selectionButton.menu = menu
+    }
+
+    func selectBlur(_ shape: BlurShapeDto) {
+        LayerToolController.defaultShape = shape
+        if isSelectingBlur { refreshSelectionMenu() } else { setDrawBlurArmed(true) }
+    }
+
+    /// Selection owns the canvas independently of either Layers presentation.
     func setDrawBlurArmed(_ armed: Bool) {
-        if armed { setDetecting(false) }
-        if armed, layerTool == nil { openTool(.layers) }
-        guard let layerTool else { return }
-        layerTool.setDrawArmed(armed)
+        guard armed != isSelectingBlur else { return }
         if armed {
-            UISelectionFeedbackGenerator().selectionChanged()
-            UIAccessibility.post(notification: .announcement, argument: "Drag on the photo to draw a blur region")
+            guard activePhotoId != nil, graph != nil else { return }
+            finishLightGesture()
+            setDetecting(false)
+            setChromeHidden(false)
+            canvas.showsBefore = false
+        }
+        isSelectingBlur = armed
+        if armed {
+            if !isCompact, isInspectorVisible {
+                panelPage = .layers
+                toolPanel.show(page: .layers)
+            }
+            if toolSheet != nil { hideToolSheet(animated: true) }
+            persistActiveTool(.blur)
+            refreshSelectionMenu()
+        }
+        topBar.isHidden = armed
+        selectionBar.isHidden = !armed
+        actionsSurface.isHidden = armed || isCompact
+        filmstrip.isHidden = armed
+        filmstripExpandButton.isHidden = armed
+        applyInspectorState(animated: false)
+        updateToolMode()
+        layerTool?.setDrawArmed(armed)
+        updateBeforeState()
+        updateInspector()
+        if armed {
+            UIAccessibility.post(notification: .announcement, argument: "Draw with one finger. Pan and zoom with two fingers.")
         }
     }
 
@@ -1837,7 +1929,7 @@ extension EditWorkspaceViewController {
     }
 
     private func presentImagePicker(_ source: PlacedImageSource) {
-        layerTool?.setDrawArmed(false)
+        if isSelectingBlur { setDrawBlurArmed(false) }
         switch source {
         case .files: imageImporter.presentFiles(from: toolPresenter)
         case .photos: imageImporter.presentPhotos(from: toolPresenter)
@@ -1905,6 +1997,7 @@ extension EditWorkspaceViewController {
     /// detection bar; on iPad a visible inspector moves to Layers so new blur layers show up.
     func setDetecting(_ on: Bool) {
         guard on != wantsDetection else { return }
+        if isSelectingBlur { setDrawBlurArmed(false) }
         if on {
             guard activePhotoId != nil else { return }
             if isCompact, toolSheet != nil {

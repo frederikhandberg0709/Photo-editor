@@ -110,11 +110,31 @@ pub struct PhotoAdjustments {
     pub light_and_color: LightAndColor,
 }
 
+/// Stroke centerline in the layer's local unit rectangle.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct BrushPoint {
+    pub x: f32,
+    pub y: f32,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BlurShape {
+    #[default]
+    Rectangle,
+    Circle,
+    Ellipse,
+    /// Diameter is a fraction of the shorter side of the layer.
+    Brush { points: Vec<BrushPoint>, diameter: f32 },
+}
+
 /// An editable blur overlay region above the source photo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BlurRegionLayer {
     pub bounds: NormalizedRect,
-    /// Corner radius factor (`0.0` sharp rectangle .. `1.0` full pill/ellipse).
+    #[serde(default)]
+    pub shape: BlurShape,
+    /// Rectangle corner radius factor (0 sharp .. 1 full pill).
     pub border_radius: f32,
     /// Blur intensity (`0.0..=1.0`).
     pub intensity: f32,

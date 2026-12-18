@@ -185,6 +185,7 @@ final class EditWorkspaceTests: XCTestCase {
         var geometry = CropAndStraightenDto.full
         geometry.crop = NormalizedRectDto(x: 0, y: 0, width: 0.5, height: 1)
         let blur = LayerDto(id: "b", name: "Blur", visible: true, kind: .blurRegion(blur: BlurRegionLayerDto(
+            shape: .rectangle,
             bounds: NormalizedRectDto(x: 0, y: 0, width: 1, height: 1), borderRadius: 0, intensity: 1, rotationDeg: 0, sourceDetectionId: nil
         )))
         let edited = graph(geometry: geometry, light: light, overlays: [blur])
@@ -248,6 +249,7 @@ final class EditWorkspaceTests: XCTestCase {
         geometry.crop = NormalizedRectDto(x: 0.1, y: 0.2, width: 0.75, height: 0.6)
         _ = try controller.updateCropAndStraighten(photoId: photo.id, geometry: geometry)
         _ = try controller.addBlurRegion(photoId: photo.id, name: nil, blur: BlurRegionLayerDto(
+            shape: .rectangle,
             bounds: NormalizedRectDto(x: 0.3, y: 0.3, width: 0.4, height: 0.4), borderRadius: 0.5, intensity: 0.3, rotationDeg: 0, sourceDetectionId: nil
         ))
         let metrics = try parity(store: store, photo: photo)
@@ -277,6 +279,7 @@ final class EditWorkspaceTests: XCTestCase {
             lightAndColor: LightAndColorDto(exposureEv: -0.4, contrast: -0.3, highlights: 0.6, shadows: -0.5, temperature: -0.45, tint: 0.35)
         ))
         _ = try controller.addBlurRegion(photoId: photo.id, name: nil, blur: BlurRegionLayerDto(
+            shape: .rectangle,
             bounds: NormalizedRectDto(x: 0.2, y: 0.4, width: 0.3, height: 0.3), borderRadius: 1, intensity: 0.25, rotationDeg: 15, sourceDetectionId: nil
         ))
         let metrics = try parity(store: store, photo: photo)
@@ -425,7 +428,7 @@ extension EditWorkspaceTests {
             }
         }
         let elements = workspace.moreMenuElements()
-        XCTAssertEqual(titles(elements), ["Undo", "Redo", "Light & Color", "Crop & Straighten", "Layers & Blur", "Flag as Select", "Show Before", "Info", "Export"])
+        XCTAssertEqual(titles(elements), ["Undo", "Redo", "Light & Color", "Crop & Straighten", "Layers", "Select to Blur", "Rectangle", "Circle", "Ellipse", "Brush", "Detect Faces & Plates", "Flag as Select", "Show Before", "Info", "Export"])
         let undo = try XCTUnwrap(elements.compactMap { $0 as? UIMenu }.first?.children.first as? UIAction)
         XCTAssertFalse(undo.attributes.contains(.disabled), "An edit exists, so Undo is enabled")
         XCTAssertTrue(undo.attributes.contains(.keepsMenuPresented))

@@ -8,7 +8,7 @@ import UIKit
 ///    `compute_safe_crop_transform` (so framing is identical to export), resampled to the same
 ///    integral output size the CPU renderer produces.
 /// 2. **Light & Color** — the canonical tone/colour math as a GPU kernel (`PreviewKernels`).
-/// 3. **Overlays** bottom-to-top — Gaussian blur regions masked by the rounded-rect SDF, then
+/// 3. **Overlays** bottom-to-top — Gaussian blur regions masked by their selected shape, then
 ///    placed images composited Source-Over with opacity.
 ///
 /// Every parameter is normalized, so the same graph renders a thumbnail, the 2048 px editing
@@ -125,7 +125,7 @@ enum EditPreviewRenderer {
 
     // MARK: - Stage 3: Overlays
 
-    /// Gaussian blur of the canvas inside the region's rounded-rect SDF mask (§3.1). Only the
+    /// Gaussian blur of the canvas inside the region's shape mask (§3.1). Only the
     /// region's bounding box is blurred.
     static func composite(blur: BlurRegionLayerDto, over canvas: CIImage, size: CGSize) -> CIImage {
         let sigma = max(size.width, size.height) * 0.03 * CGFloat(blur.intensity.clamped(0, 1))
@@ -135,9 +135,13 @@ enum EditPreviewRenderer {
             x: CGFloat(bounds.x + 0.5 * bounds.width) * size.width,
             y: size.height - CGFloat(bounds.y + 0.5 * bounds.height) * size.height
         )
-        let halfW = max(0.5 * CGFloat(bounds.width) * size.width, 0.5)
-        let halfH = max(0.5 * CGFloat(bounds.height) * size.height, 0.5)
-        let radius = CGFloat(blur.borderRadius.clamped(0, 1)) * min(halfW, halfH)
+        var halfW = max(0.5 * CGFloat(bounds.width) * size.width, 0.5)
+        var halfH = max(0.5 * CGFloat(bounds.height) * size.height, 0.5)
+        if blur.shape == .circle {
+            halfW = min(halfW, halfH)
+            halfH = halfW
+        }
+        let radius = blur.shape == .circle ? halfW : CGFloat(blur.borderRadius.clamped(0, 1)) * min(halfW, halfH)
         let phi = CGFloat(blur.rotationDeg) * .pi / 180
         let extentX = halfW * abs(cos(phi)) + halfH * abs(sin(phi)) + 2
         let extentY = halfW * abs(sin(phi)) + halfH * abs(cos(phi)) + 2
@@ -149,13 +153,32 @@ enum EditPreviewRenderer {
         let blurred = canvas.clampedToExtent()
             .applyingGaussianBlur(sigma: Double(sigma))
             .cropped(to: roi)
-        let mask = PreviewKernels.roundedRectMask(
-            center: center,
-            halfSize: CGSize(width: halfW, height: halfH),
-            cornerRadius: radius,
-            rotationDeg: CGFloat(blur.rotationDeg),
-            extent: roi
-        )
+        let mask: CIImage
+        if blur.shape.isBrush {
+            // Rasterize only the stroke's bounds. The stored centerline uses top-left coordinates.
+            let box = LayerBox(center: CGPoint(x: center.x - roi.minX, y: roi.maxY - center.y),
+                               size: CGSize(width: 2 * halfW, height: 2 * halfH), rotation: phi)
+            guard let path = blur.shape.brushPath(in: box),
+                  let context = CGContext(data: nil, width: Int(roi.width), height: Int(roi.height),
+                                          bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0) else { return canvas }
+            context.translateBy(x: 0, y: roi.height)
+            context.scaleBy(x: 1, y: -1)
+            context.setFillColor(gray: 1, alpha: 1)
+            context.addPath(path)
+            context.fillPath()
+            guard let image = context.makeImage() else { return canvas }
+            mask = CIImage(cgImage: image).transformed(by: CGAffineTransform(translationX: roi.minX, y: roi.minY))
+        } else {
+            mask = PreviewKernels.blurMask(
+                oval: blur.shape == .ellipse,
+                center: center,
+                halfSize: CGSize(width: halfW, height: halfH),
+                cornerRadius: radius,
+                rotationDeg: CGFloat(blur.rotationDeg),
+                extent: roi
+            )
+        }
         let region = blurred.applyingFilter("CIBlendWithMask", parameters: [
             kCIInputBackgroundImageKey: CIImage.empty(),
             kCIInputMaskImageKey: mask,

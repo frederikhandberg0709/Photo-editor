@@ -21,6 +21,11 @@ final class LayerToolTests: XCTestCase {
     private func resetBlurDefaults() {
         UserDefaults.standard.removeObject(forKey: "layers.blurBorderRadius")
         UserDefaults.standard.removeObject(forKey: "layers.blurIntensity")
+        UserDefaults.standard.removeObject(forKey: "layers.blurShape")
+        UserDefaults.standard.removeObject(forKey: "layers.brushWidth")
+        for shape in LayerToolController.shapes {
+            UserDefaults.standard.removeObject(forKey: "layers.blurSize.\(shape)")
+        }
     }
 
     private let space = LayerSpace(imageRect: CGRect(x: 100, y: 50, width: 600, height: 400))
@@ -176,7 +181,7 @@ final class LayerToolTests: XCTestCase {
 
         let workspace = EditWorkspaceViewController(store: store)
         let navigation = UINavigationController(rootViewController: workspace)
-        if compact { workspace.traitOverrides.horizontalSizeClass = .compact }
+        workspace.traitOverrides.horizontalSizeClass = compact ? .compact : .regular
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: width, height: height)
@@ -208,17 +213,67 @@ final class LayerToolTests: XCTestCase {
         return url
     }
 
+    func testCirclePickerRepeatedPlacementAndShapeUndo() throws {
+        let (store, photo, workspace, window) = try makeWorkspace()
+        defer { window.isHidden = true }
+        workspace.openTool(.layers)
+        let tool = try XCTUnwrap(workspace.layerTool)
+        let picker = workspace.toolPanel.layersPanel.shapePicker
+        workspace.selectBlur(.circle)
+        XCTAssertEqual(workspace.toolPanel.alpha, 0)
+        XCTAssertEqual(workspace.selectionButton.configuration?.title, "Circle")
+        XCTAssertEqual(LayerToolController.defaultShape, .circle)
+
+        let frame = workspace.canvas.imageFrame
+        let space = LayerSpace(imageRect: frame)
+        let start = CGPoint(x: frame.midX, y: frame.midY)
+        let end = CGPoint(x: start.x + 30, y: start.y + 40)
+        tool.dragBegan(at: start, translation: .zero, location: end)
+        let live = try XCTUnwrap(tool.selectedLayer.flatMap { space.box(for: $0) })
+        assertPoint(live.center, start)
+        XCTAssertEqual(live.size.width, 100, accuracy: 0.1)
+        XCTAssertEqual(live.size.height, 100, accuracy: 0.1)
+        tool.dragEnded()
+        XCTAssertTrue(tool.handleTap(at: CGPoint(x: frame.minX + 2, y: frame.minY + 2)))
+        XCTAssertEqual(try store.editGraph(photoId: photo.id).overlays.count, 2)
+        XCTAssertTrue(tool.isDrawArmed)
+        let second = try XCTUnwrap(tool.selectedLayer)
+        let box = try XCTUnwrap(space.box(for: second))
+        XCTAssertEqual(box.size.width, 100, accuracy: 0.1)
+        XCTAssertTrue(space.contains(box))
+        XCTAssertFalse(LayerHandleSet(layer: second).edges)
+        workspace.selectBlur(.ellipse)
+        XCTAssertEqual(tool.selectedLayer?.blur?.shape, .circle)
+        workspace.setDrawBlurArmed(false)
+        XCTAssertEqual(picker.selectedSegmentIndex, 1)
+        let editingSpace = LayerSpace(imageRect: workspace.canvas.imageFrame)
+        let editingBox = try XCTUnwrap(editingSpace.box(for: second))
+        let corner = editingSpace.handlePoint(.resize(x: 1, y: 1), of: editingBox)
+        tool.dragBegan(at: corner, translation: CGVector(dx: 30, dy: 10), location: corner)
+        tool.dragEnded()
+        let resized = try XCTUnwrap(tool.selectedLayer.flatMap { space.box(for: $0) })
+        XCTAssertGreaterThan(resized.size.width, 100)
+        XCTAssertEqual(resized.size.width, resized.size.height, accuracy: 0.01)
+        picker.selectedSegmentIndex = 2
+        picker.sendActions(for: .valueChanged)
+        XCTAssertEqual(tool.selectedLayer?.blur?.shape, .ellipse)
+        XCTAssertEqual(store.historyState(photoId: photo.id)?.nextUndoLabel, "Change Blur Shape")
+        workspace.undo()
+        XCTAssertEqual(tool.selectedLayer?.blur?.shape, .circle)
+        workspace.setDrawBlurArmed(true)
+        XCTAssertEqual(workspace.selectionButton.configuration?.title, "Ellipse")
+    }
+
     func testDrawBlurTapAndSlidersAreSingleUndoSteps() throws {
         let (store, photo, workspace, window) = try makeWorkspace()
         defer { window.isHidden = true }
         workspace.openTool(.layers)
         let tool = try XCTUnwrap(workspace.layerTool, "Layers page enters layers mode")
         XCTAssertFalse(workspace.layerOverlay.isHidden)
-        let frame = workspace.canvas.imageFrame
-        XCTAssertFalse(frame.isNull)
-
-        // Draw Blur + drag: the region follows the finger, one "Draw Blur" undo entry.
+        // The entire photo area expands when the inspector is out of the way.
         workspace.setDrawBlurArmed(true)
+        var frame = workspace.canvas.imageFrame
+        XCTAssertFalse(frame.isNull)
         XCTAssertTrue(tool.isDrawArmed)
         let start = CGPoint(x: frame.minX + frame.width * 0.2, y: frame.minY + frame.height * 0.2)
         tool.dragBegan(at: start, translation: .zero, location: start)
@@ -227,7 +282,8 @@ final class LayerToolTests: XCTestCase {
             tool.dragChanged(translation: CGVector(dx: location.x - start.x, dy: location.y - start.y), location: location)
         }
         tool.dragEnded()
-        XCTAssertFalse(tool.isDrawArmed, "Drawing disarms after one region")
+        XCTAssertTrue(tool.isDrawArmed, "Keep drawing until Done")
+        workspace.setDrawBlurArmed(false)
         var history = try XCTUnwrap(store.historyState(photoId: photo.id))
         XCTAssertEqual(history.undoCount, 1)
         XCTAssertEqual(history.nextUndoLabel, "Draw Blur")
@@ -257,6 +313,8 @@ final class LayerToolTests: XCTestCase {
         XCTAssertEqual(graph.overlays.count, 2)
         XCTAssertEqual(store.historyState(photoId: photo.id)?.nextUndoLabel, "Add Blur Region")
 
+        workspace.setDrawBlurArmed(false)
+        frame = workspace.canvas.imageFrame
         // Tapping empty canvas clears the selection; tapping a region selects it.
         XCTAssertTrue(tool.handleTap(at: CGPoint(x: frame.minX + 4, y: frame.maxY - 4)))
         XCTAssertNil(tool.selectedLayerId)
@@ -355,8 +413,8 @@ final class LayerToolTests: XCTestCase {
         let tool = try XCTUnwrap(workspace.layerTool)
         let panel = workspace.toolPanel.layersPanel
         let controller = try store.requireController()
-        let first = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(bounds: NormalizedRectDto(x: 0.1, y: 0.1, width: 0.3, height: 0.3), borderRadius: 0, intensity: 0.5, rotationDeg: 0, sourceDetectionId: nil))
-        let second = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(bounds: NormalizedRectDto(x: 0.2, y: 0.2, width: 0.3, height: 0.3), borderRadius: 1, intensity: 1, rotationDeg: 0, sourceDetectionId: nil))
+        let first = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(shape: .rectangle, bounds: NormalizedRectDto(x: 0.1, y: 0.1, width: 0.3, height: 0.3), borderRadius: 0, intensity: 0.5, rotationDeg: 0, sourceDetectionId: nil))
+        let second = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(shape: .rectangle, bounds: NormalizedRectDto(x: 0.2, y: 0.2, width: 0.3, height: 0.3), borderRadius: 1, intensity: 1, rotationDeg: 0, sourceDetectionId: nil))
         flushMainQueue()
         tool.select(second.id)
         XCTAssertEqual(panel.rows.map(\.id), [second.id, first.id, "source"], "Topmost first, Source Photo fixed at the bottom")
@@ -401,7 +459,7 @@ final class LayerToolTests: XCTestCase {
         defer { window.isHidden = true }
         workspace.openTool(.layers)
         let tool = try XCTUnwrap(workspace.layerTool)
-        let layer = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(bounds: NormalizedRectDto(x: 0.4, y: 0.4, width: 0.2, height: 0.2), borderRadius: 0.5, intensity: 0.5, rotationDeg: 0, sourceDetectionId: nil))
+        let layer = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(shape: .rectangle, bounds: NormalizedRectDto(x: 0.4, y: 0.4, width: 0.2, height: 0.2), borderRadius: 0.5, intensity: 0.5, rotationDeg: 0, sourceDetectionId: nil))
         flushMainQueue()
         let frame = workspace.canvas.imageFrame
         let box = try XCTUnwrap(LayerSpace(imageRect: frame).box(for: layer))
@@ -423,8 +481,14 @@ final class LayerToolTests: XCTestCase {
         XCTAssertTrue(hitsCanvas(elsewhere), "Elsewhere the photo pans and pinch-zooms")
         XCTAssertTrue(hitsCanvas(CGPoint(x: box.center.x + box.size.width / 2 + 40, y: box.center.y)), "A pinch next to the layer zooms the photo")
         workspace.setDrawBlurArmed(true)
-        XCTAssertTrue(hitsOverlay(elsewhere), "Draw Blur takes the whole photo")
+        XCTAssertTrue(hitsCanvas(elsewhere))
+        XCTAssertTrue(hitsCanvas(box.center))
+        let scroll = try XCTUnwrap(workspace.canvas.subviews.compactMap { $0 as? UIScrollView }.first)
+        XCTAssertEqual(scroll.panGestureRecognizer.minimumNumberOfTouches, 2)
+        XCTAssertEqual(scroll.pinchGestureRecognizer?.isEnabled, true)
+        XCTAssertTrue(workspace.layerOverlay.items.isEmpty)
         workspace.setDrawBlurArmed(false)
+        XCTAssertEqual(scroll.panGestureRecognizer.minimumNumberOfTouches, 1)
         XCTAssertTrue(hitsCanvas(elsewhere))
         workspace.toggleBefore()
         XCTAssertFalse(tool.claimsTouch(at: box.center), "Before shows the photo without overlays")
@@ -439,8 +503,8 @@ final class LayerToolTests: XCTestCase {
     func testTappingALayerOnTheCanvasSelectsItFromAnyTool() throws {
         let (store, photo, workspace, window) = try makeWorkspace()
         defer { window.isHidden = true }
-        let first = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(bounds: NormalizedRectDto(x: 0.1, y: 0.1, width: 0.3, height: 0.3), borderRadius: 0, intensity: 0.5, rotationDeg: 0, sourceDetectionId: nil))
-        let second = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(bounds: NormalizedRectDto(x: 0.6, y: 0.5, width: 0.3, height: 0.3), borderRadius: 1, intensity: 0.5, rotationDeg: 0, sourceDetectionId: nil))
+        let first = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(shape: .rectangle, bounds: NormalizedRectDto(x: 0.1, y: 0.1, width: 0.3, height: 0.3), borderRadius: 0, intensity: 0.5, rotationDeg: 0, sourceDetectionId: nil))
+        let second = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(shape: .rectangle, bounds: NormalizedRectDto(x: 0.6, y: 0.5, width: 0.3, height: 0.3), borderRadius: 1, intensity: 0.5, rotationDeg: 0, sourceDetectionId: nil))
         flushMainQueue()
         workspace.openTool(.light)
         XCTAssertNil(workspace.layerTool)
@@ -489,7 +553,7 @@ final class LayerToolTests: XCTestCase {
     func testCompactTapOnALayerOpensTheLayersSheet() throws {
         let (store, photo, workspace, window) = try makeWorkspace(width: 402, height: 874, compact: true)
         defer { window.isHidden = true }
-        let layer = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(bounds: NormalizedRectDto(x: 0.3, y: 0.3, width: 0.4, height: 0.4), borderRadius: 0.5, intensity: 0.5, rotationDeg: 0, sourceDetectionId: nil))
+        let layer = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(shape: .rectangle, bounds: NormalizedRectDto(x: 0.3, y: 0.3, width: 0.4, height: 0.4), borderRadius: 0.5, intensity: 0.5, rotationDeg: 0, sourceDetectionId: nil))
         flushMainQueue()
         let box = try XCTUnwrap(LayerSpace(imageRect: workspace.canvas.imageFrame).box(for: layer))
         workspace.canvas.onSingleTap?(box.center)
@@ -499,14 +563,74 @@ final class LayerToolTests: XCTestCase {
         workspace.hideToolSheet(animated: false)
     }
 
+    func testBrushStrokeAndTwoFingerHandoff() throws {
+        let (store, photo, workspace, window) = try makeWorkspace(width: 402, height: 874, compact: true)
+        defer { window.isHidden = true }
+        workspace.selectBlur(.brush(points: [], diameter: 1))
+        let tool = try XCTUnwrap(workspace.layerTool)
+        XCTAssertNil(workspace.presentedViewController)
+        XCTAssertEqual(workspace.selectionButton.configuration?.title, "Brush · 32 pt")
+        let frame = workspace.canvas.imageFrame
+        let a = CGPoint(x: frame.midX - 60, y: frame.midY - 40)
+        let b = CGPoint(x: frame.midX + 60, y: a.y)
+        let c = CGPoint(x: b.x, y: frame.midY + 40)
+        tool.dragBegan(at: a, translation: .zero, location: b)
+        tool.dragChanged(translation: .zero, location: c)
+        tool.dragEnded()
+        let layer = try XCTUnwrap(tool.selectedLayer)
+        let space = LayerSpace(imageRect: frame)
+        let box = try XCTUnwrap(space.box(for: layer))
+        let path = try XCTUnwrap(layer.blur?.shape.brushPath(in: box))
+        XCTAssertTrue(path.contains(CGPoint(x: frame.midX, y: a.y)))
+        XCTAssertTrue(path.contains(c))
+        XCTAssertFalse(path.contains(CGPoint(x: a.x, y: c.y)))
+        XCTAssertEqual(store.historyState(photoId: photo.id)?.nextUndoLabel, "Paint Blur")
+        XCTAssertTrue(workspace.layerOverlay.items.isEmpty)
+        tool.dragBegan(at: c, translation: .zero, location: a)
+        let scroll = try XCTUnwrap(workspace.canvas.subviews.compactMap { $0 as? UIScrollView }.first)
+        workspace.canvas.scrollViewWillBeginZooming(scroll, with: workspace.canvas.viewForZooming(in: scroll))
+        scroll.setZoomScale(2, animated: false)
+        XCTAssertEqual(workspace.canvas.imageFrame.width, frame.width * 2, accuracy: 1)
+        let zoomed = workspace.canvas.imageFrame
+        tool.dragBegan(at: a, translation: .zero, location: c)
+        workspace.canvas.scrollViewWillBeginDragging(scroll)
+        scroll.contentOffset.x += 24
+        XCTAssertEqual(workspace.canvas.imageFrame.minX, zoomed.minX - 24, accuracy: 1)
+        XCTAssertTrue(tool.isDrawArmed)
+        XCTAssertEqual(try store.editGraph(photoId: photo.id).overlays, [layer])
+        XCTAssertEqual(store.historyState(photoId: photo.id)?.undoCount, 1)
+        XCTAssertEqual(tool.selectedLayerId, layer.id)
+        workspace.undo()
+        XCTAssertTrue(try store.editGraph(photoId: photo.id).overlays.isEmpty)
+        workspace.redo()
+        XCTAssertEqual(try store.editGraph(photoId: photo.id).overlays, [layer])
+        workspace.setDrawBlurArmed(false)
+        XCTAssertNil(workspace.layerTool)
+    }
+
     func testCompactLayersOpenInTheToolsSheet() throws {
         let (_, _, workspace, window) = try makeWorkspace(width: 402, height: 874, compact: true)
         defer { window.isHidden = true }
+        flushMainQueue()
         workspace.showToolSheet(page: .layers)
         let sheet = try XCTUnwrap(workspace.presentedViewController as? EditToolSheetViewController)
+        func waitForTransition() {
+            guard let coordinator = sheet.transitionCoordinator else { return }
+            let finished = expectation(description: "Sheet transition")
+            coordinator.animate(alongsideTransition: nil) { _ in finished.fulfill() }
+            wait(for: [finished], timeout: 3)
+        }
+        waitForTransition()
         XCTAssertEqual(sheet.panel.pages, [.light, .crop, .layers])
         XCTAssertNotNil(workspace.layerTool, "Layers mode runs while the sheet shows Layers")
-        workspace.hideToolSheet(animated: false)
+        workspace.setDrawBlurArmed(true)
+        XCTAssertTrue(workspace.isSelectingBlur)
+        waitForTransition()
+        XCTAssertNil(workspace.presentedViewController)
+        XCTAssertTrue(workspace.layerTool?.isDrawArmed == true)
+        workspace.selectBlur(.ellipse)
+        XCTAssertEqual(LayerToolController.defaultShape, .ellipse)
+        workspace.setDrawBlurArmed(false)
         XCTAssertNil(workspace.layerTool)
     }
 
@@ -581,16 +705,22 @@ final class LayerToolTests: XCTestCase {
         _ = try controller.updateCropAndStraighten(photoId: photo.id, geometry: CropAndStraightenDto(
             crop: NormalizedRectDto(x: 0.05, y: 0.05, width: 0.9, height: 0.85), straightenDeg: 0, quarterTurns: 0, aspectRatioLock: nil
         ))
-        _ = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(bounds: NormalizedRectDto(x: 0.15, y: 0.2, width: 0.35, height: 0.4), borderRadius: 0.4, intensity: 0.35, rotationDeg: 0, sourceDetectionId: nil))
-        _ = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(bounds: NormalizedRectDto(x: 0.3, y: 0.3, width: 0.3, height: 0.3), borderRadius: 1, intensity: 0.2, rotationDeg: 20, sourceDetectionId: nil))
+        _ = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(shape: .rectangle, bounds: NormalizedRectDto(x: 0.15, y: 0.2, width: 0.35, height: 0.4), borderRadius: 0.4, intensity: 0.35, rotationDeg: 0, sourceDetectionId: nil))
+        _ = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(shape: .rectangle, bounds: NormalizedRectDto(x: 0.3, y: 0.3, width: 0.3, height: 0.3), borderRadius: 1, intensity: 0.2, rotationDeg: 20, sourceDetectionId: nil))
+        _ = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(shape: .ellipse, bounds: NormalizedRectDto(x: 0.1, y: 0.45, width: 0.6, height: 0.2), borderRadius: 0, intensity: 0.7, rotationDeg: 25, sourceDetectionId: nil))
+        _ = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(shape: .circle, bounds: NormalizedRectDto(x: 0.1, y: 0.1, width: 0.22, height: 0.35), borderRadius: 0, intensity: 0.6, rotationDeg: 0, sourceDetectionId: nil))
         let assetPath = try controller.importProjectAsset(sourcePath: try writeLogo().path)
         _ = try store.addPlacedImage(photoId: photo.id, name: "Logo", PlacedImageLayerDto(
             assetPath: assetPath, bounds: NormalizedRectDto(x: 0.55, y: 0.6, width: 0.3, height: 0.25), rotationDeg: -12, opacity: 0.85, aspectLocked: true
         ))
-        let hidden = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(bounds: NormalizedRectDto(x: 0, y: 0, width: 1, height: 1), borderRadius: 0, intensity: 1, rotationDeg: 0, sourceDetectionId: nil))
+        let painted: BlurShapeDto = .brush(points: [
+            BrushPointDto(x: 0.1, y: 0.25), BrushPointDto(x: 0.9, y: 0.25), BrushPointDto(x: 0.9, y: 0.75)
+        ], diameter: 0.3)
+        _ = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(shape: painted, bounds: NormalizedRectDto(x: 0.15, y: 0.1, width: 0.65, height: 0.55), borderRadius: 0, intensity: 1, rotationDeg: 0, sourceDetectionId: nil))
+        let hidden = try store.addBlurRegion(photoId: photo.id, BlurRegionLayerDto(shape: .rectangle, bounds: NormalizedRectDto(x: 0, y: 0, width: 1, height: 1), borderRadius: 0, intensity: 1, rotationDeg: 0, sourceDetectionId: nil))
         _ = try store.toggleLayerVisibility(photoId: photo.id, layerId: hidden.id)
         let graph = try store.editGraph(photoId: photo.id)
-        XCTAssertEqual(graph.visibleOverlayCount, 3)
+        XCTAssertEqual(graph.visibleOverlayCount, 6)
 
         let reference = try controller.renderPhotoWithGraph(
             photoId: photo.id,

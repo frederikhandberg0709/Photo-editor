@@ -695,7 +695,51 @@ impl From<PhotoAdjustmentsDto> for PhotoAdjustments {
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct BrushPointDto {
+    pub x: f32,
+    pub y: f32,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, uniffi::Enum)]
+pub enum BlurShapeDto {
+    #[default]
+    Rectangle,
+    Circle,
+    Ellipse,
+    Brush { points: Vec<BrushPointDto>, diameter: f32 },
+}
+
+impl From<BlurShapeDto> for photo_core::BlurShape {
+    fn from(value: BlurShapeDto) -> Self {
+        match value {
+            BlurShapeDto::Rectangle => Self::Rectangle,
+            BlurShapeDto::Circle => Self::Circle,
+            BlurShapeDto::Ellipse => Self::Ellipse,
+            BlurShapeDto::Brush { points, diameter } => Self::Brush {
+                points: points.into_iter().map(|p| photo_core::BrushPoint { x: p.x, y: p.y }).collect(),
+                diameter,
+            },
+        }
+    }
+}
+
+impl From<photo_core::BlurShape> for BlurShapeDto {
+    fn from(value: photo_core::BlurShape) -> Self {
+        match value {
+            photo_core::BlurShape::Rectangle => Self::Rectangle,
+            photo_core::BlurShape::Circle => Self::Circle,
+            photo_core::BlurShape::Ellipse => Self::Ellipse,
+            photo_core::BlurShape::Brush { points, diameter } => Self::Brush {
+                points: points.into_iter().map(|p| BrushPointDto { x: p.x, y: p.y }).collect(),
+                diameter,
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct BlurRegionLayerDto {
+    pub shape: BlurShapeDto,
     pub bounds: NormalizedRectDto,
     pub border_radius: f32,
     pub intensity: f32,
@@ -710,6 +754,7 @@ impl From<BlurRegionLayer> for BlurRegionLayerDto {
             border_radius: value.border_radius,
             intensity: value.intensity,
             rotation_deg: value.rotation_deg,
+            shape: value.shape.into(),
             source_detection_id: value.source_detection_id,
         }
     }
@@ -722,6 +767,7 @@ impl From<BlurRegionLayerDto> for BlurRegionLayer {
             border_radius: value.border_radius,
             intensity: value.intensity,
             rotation_deg: value.rotation_deg,
+            shape: value.shape.into(),
             source_detection_id: value.source_detection_id,
         }
     }
@@ -4406,6 +4452,7 @@ mod tests {
                     border_radius: 1.0,
                     intensity: 0.8,
                     rotation_deg: 0.0,
+                    shape: Default::default(),
                     source_detection_id: None,
                 },
             )
@@ -4673,6 +4720,7 @@ mod tests {
                 border_radius: 1.0,
                 intensity: 0.75,
                 rotation_deg: 10.0,
+                shape: Default::default(),
                 source_detection_id: None,
             },
         )
@@ -4966,6 +5014,7 @@ mod tests {
                     border_radius: 1.0,
                     intensity: 0.8,
                     rotation_deg: 0.0,
+                    shape: Default::default(),
                     source_detection_id: None,
                 },
             )
@@ -5553,6 +5602,7 @@ mod tests {
                     border_radius: 1.0,
                     intensity: 0.75,
                     rotation_deg: 0.0,
+                    shape: Default::default(),
                     source_detection_id: None,
                 },
             )

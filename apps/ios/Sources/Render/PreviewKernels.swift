@@ -166,13 +166,17 @@ enum PreviewKernels {
     }
 
     // RENDER_MATH.md §3.1 — anti-aliased rounded-rectangle SDF mask in CI (y-up) pixel space.
-    // geometry = (centerX, centerY, halfWidth, halfHeight), shape = (cornerRadius, cos, sin, unused).
+    // geometry = (centerX, centerY, halfWidth, halfHeight), shape = (cornerRadius, cos, sin, isOval).
     [[stitchable]] float4 peRoundedRectMask(float4 geometry, float4 shape, coreimage::destination dest) {
         float2 d = dest.coord() - geometry.xy;
         float lx = d.x * shape.y + d.y * shape.z;
         float ly = -d.x * shape.z + d.y * shape.y;
         float2 q = abs(float2(lx, ly)) - (geometry.zw - shape.x);
         float dist = length(max(q, 0.0f)) + min(max(q.x, q.y), 0.0f) - shape.x;
+        if (shape.w > 0.5f) {
+            float2 uv = float2(lx, ly) / geometry.zw;
+            dist = (dot(uv, uv) - 1.0f) / max(2.0f * length(uv / geometry.zw), 1e-8f);
+        }
         float a = 1.0f - smoothstep(-0.75f, 0.75f, dist);
         return float4(a, a, a, a);
     }
@@ -218,23 +222,25 @@ enum PreviewKernels {
 
     /// Mask (white = inside) for a rounded rectangle centred at `center` (CI pixel space, y-up),
     /// rotated by `rotationDeg` clockwise as seen on screen, evaluated over `extent`.
-    static func roundedRectMask(center: CGPoint, halfSize: CGSize, cornerRadius: CGFloat, rotationDeg: CGFloat, extent: CGRect) -> CIImage {
+    static func blurMask(oval: Bool, center: CGPoint, halfSize: CGSize, cornerRadius: CGFloat, rotationDeg: CGFloat, extent: CGRect) -> CIImage {
         let phi = rotationDeg * .pi / 180
         if let kernel = kernels?.roundedRectMask,
            let mask = kernel.apply(extent: extent, arguments: [
                CIVector(x: center.x, y: center.y, z: halfSize.width, w: halfSize.height),
                // Clockwise on screen (y-down) is a negative angle in CI's y-up space.
-               CIVector(x: cornerRadius, y: cos(phi), z: -sin(phi), w: 0),
+               CIVector(x: cornerRadius, y: cos(phi), z: -sin(phi), w: oval ? 1 : 0),
            ]) {
             return mask
         }
-        let rect = CGRect(x: -halfSize.width, y: -halfSize.height, width: halfSize.width * 2, height: halfSize.height * 2)
+        // Scale a circular generator for a true ellipse on devices without Metal kernels.
+        let width = oval ? halfSize.height : halfSize.width
+        let rect = CGRect(x: -width, y: -halfSize.height, width: width * 2, height: halfSize.height * 2)
         let generated = CIFilter(name: "CIRoundedRectangleGenerator", parameters: [
             "inputExtent": CIVector(cgRect: rect),
-            "inputRadius": cornerRadius,
+            "inputRadius": oval ? width : cornerRadius,
             "inputColor": CIColor.white,
         ])?.outputImage ?? CIImage(color: .white).cropped(to: rect)
-        return generated
+        return generated.transformed(by: CGAffineTransform(scaleX: halfSize.width / width, y: 1))
             .transformed(by: CGAffineTransform(rotationAngle: -phi).concatenating(CGAffineTransform(translationX: center.x, y: center.y)))
             .cropped(to: extent)
     }

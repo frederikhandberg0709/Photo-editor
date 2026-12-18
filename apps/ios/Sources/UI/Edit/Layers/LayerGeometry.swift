@@ -1,5 +1,31 @@
 import UIKit
 
+extension BlurShapeDto {
+    var isBrush: Bool {
+        if case .brush = self { return true }
+        return false
+    }
+
+    /// The same round-capped path drives the live mask, layer outline, and hit testing.
+    func brushPath(in box: LayerBox) -> CGPath? {
+        guard case .brush(let points, let diameter) = self, let first = points.first else { return nil }
+        func position(_ p: BrushPointDto) -> CGPoint {
+            box.toView(CGPoint(x: (CGFloat(p.x) - 0.5) * box.size.width,
+                               y: (CGFloat(p.y) - 0.5) * box.size.height))
+        }
+        let width = CGFloat(diameter) * min(box.size.width, box.size.height)
+        let origin = position(first)
+        if points.count == 1 {
+            return CGPath(ellipseIn: CGRect(x: origin.x - width / 2, y: origin.y - width / 2,
+                                            width: width, height: width), transform: nil)
+        }
+        let path = CGMutablePath()
+        path.move(to: origin)
+        for point in points.dropFirst() { path.addLine(to: position(point)) }
+        return path.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 1)
+    }
+}
+
 /// An overlay layer's box on screen: centre and size in canvas points, rotated clockwise by
 /// `rotation` radians about its centre (UIKit's y-down space — the same sense as `photo-core`'s
 /// `rotation_deg`, see `RENDER_MATH.md` §3).
@@ -54,10 +80,10 @@ struct LayerBox: Equatable {
     }
 
     /// The ellipse/rounded shape a blur region with `borderRadius` masks (for outlines).
-    func roundedPath(borderRadius: CGFloat) -> UIBezierPath {
+    func roundedPath(borderRadius: CGFloat, oval: Bool = false) -> UIBezierPath {
         let radius = borderRadius.clamped(0, 1) * min(size.width, size.height) / 2
         let rect = CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height)
-        let path = radius > 0.5 ? UIBezierPath(roundedRect: rect, cornerRadius: radius) : UIBezierPath(rect: rect)
+        let path = oval ? UIBezierPath(ovalIn: rect) : radius > 0.5 ? UIBezierPath(roundedRect: rect, cornerRadius: radius) : UIBezierPath(rect: rect)
         path.apply(CGAffineTransform(rotationAngle: rotation).concatenating(CGAffineTransform(translationX: center.x, y: center.y)))
         return path
     }
@@ -85,8 +111,8 @@ struct LayerHandleSet: Equatable {
     /// handles once their aspect lock is off.
     init(layer: LayerDto) {
         switch layer.kind {
-        case .blurRegion:
-            edges = true
+        case .blurRegion(let blur):
+            edges = blur.shape != .circle && !blur.shape.isBrush
             rotate = false
         case .placedImage(let placed):
             edges = !placed.aspectLocked
@@ -149,7 +175,12 @@ struct LayerSpace {
 
     func box(for layer: LayerDto) -> LayerBox? {
         guard let bounds = layer.overlayBounds else { return nil }
-        return box(bounds: bounds, rotationDeg: layer.overlayRotationDeg)
+        var result = box(bounds: bounds, rotationDeg: layer.overlayRotationDeg)
+        if layer.blur?.shape == .circle {
+            let side = min(result.size.width, result.size.height)
+            result.size = CGSize(width: side, height: side)
+        }
+        return result
     }
 
     func bounds(for box: LayerBox) -> NormalizedRectDto {
@@ -324,7 +355,11 @@ struct LayerSpace {
 
     /// An axis-aligned box spanning two view points, clipped to the photo and at least the
     /// minimum size (grown away from `start`).
-    func drawnBox(from start: CGPoint, to end: CGPoint) -> LayerBox {
+    func drawnBox(from start: CGPoint, to end: CGPoint, shape: BlurShapeDto = .rectangle) -> LayerBox {
+        if shape == .circle {
+            let diameter = 2 * hypot(end.x - start.x, end.y - start.y)
+            return circle(at: start, diameter: diameter)
+        }
         let a = CGPoint(x: start.x.clamped(imageRect.minX, imageRect.maxX), y: start.y.clamped(imageRect.minY, imageRect.maxY))
         let b = CGPoint(x: end.x.clamped(imageRect.minX, imageRect.maxX), y: end.y.clamped(imageRect.minY, imageRect.maxY))
         let minimum = minimumSize
@@ -342,10 +377,19 @@ struct LayerSpace {
         return clampedCenter(box)
     }
 
-    /// The default region a tap creates: a quarter of the photo's short side, centred on `point`.
-    func defaultBox(at point: CGPoint) -> LayerBox {
-        let side = min(imageRect.width, imageRect.height) * 0.25
+    func circle(at point: CGPoint, diameter: CGFloat) -> LayerBox {
+        let side = min(imageRect.width, imageRect.height, max(diameter, minimumSize.width, minimumSize.height))
         return clampedCenter(LayerBox(center: point, size: CGSize(width: side, height: side), rotation: 0))
+    }
+
+    /// Store sizes relative to the short edge so zoom and device orientation don't affect taps.
+    func defaultBox(at point: CGPoint, shape: BlurShapeDto = .rectangle, relativeSize: CGSize? = nil) -> LayerBox {
+        let edge = min(imageRect.width, imageRect.height)
+        let ratio = relativeSize ?? CGSize(width: shape == .ellipse ? 0.35 : 0.25, height: 0.25)
+        if shape == .circle { return circle(at: point, diameter: edge * ratio.width) }
+        let size = CGSize(width: (edge * ratio.width).clamped(minimumSize.width, imageRect.width),
+                          height: (edge * ratio.height).clamped(minimumSize.height, imageRect.height))
+        return clampedCenter(LayerBox(center: point, size: size, rotation: 0))
     }
 
     /// Largest `t ∈ [0, 1]` with `valid(t)`, assuming `valid(0)` (bisection).

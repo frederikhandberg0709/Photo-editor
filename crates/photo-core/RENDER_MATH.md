@@ -195,6 +195,14 @@ Iterate `layers[1..]` bottom-to-top, skipping any layer with `visible == false`.
   float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner_radius;
   float alpha = 1.0 - smoothstep(-0.75, 0.75, d);
   ```
+- For circles use `d = length(vec2(lx, ly)) - min(half_w, half_h)`.
+- For ellipses let `r = vec2(half_w, half_h)`, `uv = vec2(lx, ly) / r` and use
+  `d = (dot(uv, uv) - 1.0) / max(2.0 * length(uv / r), 1e-8)`.
+  Both use the same smoothstep as rectangles. Missing shape fields default to rectangles.
+- Brush centerline samples are normalized to the layer bounds. Transform them to canvas pixels
+  and stroke consecutive segments with round caps, using `diameter * min(half_w, half_h)` as
+  the radius. Take the maximum coverage across segments, including a circular first dab.
+  Each stroke blends once even where the path crosses itself.
 - Blend: `out_rgb = mix(canvas_rgb, gaussian_blurred_rgb, alpha)`.
 
 ### 3.2 Placed Image (`PlacedImageLayer`)

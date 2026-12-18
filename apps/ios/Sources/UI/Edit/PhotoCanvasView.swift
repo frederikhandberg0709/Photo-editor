@@ -1,6 +1,72 @@
 import CoreImage
 import MetalKit
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
+
+/// A second contact hands the entire sequence to UIScrollView, even mid-stroke.
+private final class SelectionGesture: UIGestureRecognizer {
+    weak var tool: LayerToolController?
+    private var start: CGPoint?
+    private var drawing: Bool { state == .began || state == .changed }
+
+    override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard start == nil, touches.count == 1, let touch = touches.first,
+              let canvas = view?.superview, tool?.isEnabled == true else {
+            cancelDrawing()
+            return
+        }
+        let point = touch.location(in: canvas)
+        guard (canvas as? PhotoCanvasView)?.imageFrame.contains(point) == true else {
+            state = .failed
+            return
+        }
+        start = point
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let start, let touch = touches.first, let canvas = view?.superview else { return }
+        let point = touch.location(in: canvas)
+        if !drawing {
+            guard hypot(point.x - start.x, point.y - start.y) >= 3 else { return }
+            state = .began
+            tool?.dragBegan(at: start, translation: .zero, location: point)
+        } else {
+            state = .changed
+            tool?.dragChanged(translation: .zero, location: point)
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let start else { return }
+        if drawing {
+            if let point = touches.first?.location(in: view?.superview) {
+                tool?.dragChanged(translation: .zero, location: point)
+            }
+            tool?.dragEnded()
+        } else {
+            _ = tool?.handleTap(at: start)
+        }
+        self.start = nil
+        state = .ended
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { cancelDrawing() }
+
+    private func cancelDrawing() {
+        let active = drawing
+        start = nil
+        if active { tool?.cancelDrawing() }
+        state = active ? .cancelled : .failed
+    }
+
+    override func reset() {
+        if start != nil { tool?.cancelDrawing() }
+        start = nil
+        super.reset()
+    }
+}
 
 /// What the canvas shows for one photo.
 struct CanvasContent {
@@ -80,6 +146,17 @@ final class PhotoCanvasView: UIView {
     private var isPressingBefore = false
     private let metalView: MTKView
     private let scrollView = UIScrollView()
+    private let selectionGesture = SelectionGesture(target: nil, action: nil)
+    private var browsingGestures: [UIGestureRecognizer] = []
+
+    func setSelectionTool(_ tool: LayerToolController?) {
+        selectionGesture.isEnabled = false
+        selectionGesture.tool = tool
+        scrollView.panGestureRecognizer.minimumNumberOfTouches = tool == nil ? 1 : 2
+        browsingGestures.forEach { $0.isEnabled = tool == nil }
+        selectionGesture.isEnabled = tool != nil
+    }
+
     private let zoomView = UIView()
     private var fittedSize: CGSize = .zero
     private var lastBoundsSize: CGSize = .zero
@@ -137,6 +214,9 @@ final class PhotoCanvasView: UIView {
         press.minimumPressDuration = 0.3
         press.allowableMovement = 12
         scrollView.addGestureRecognizer(press)
+        browsingGestures = [singleTap, doubleTap, press]
+        selectionGesture.isEnabled = false
+        scrollView.addGestureRecognizer(selectionGesture)
 
         isAccessibilityElement = true
         accessibilityTraits = [.image, .allowsDirectInteraction]
@@ -514,10 +594,12 @@ extension PhotoCanvasView: UIScrollViewDelegate {
     }
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        selectionGesture.tool?.cancelDrawing()
         stopZoomAnimation()
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        selectionGesture.tool?.cancelDrawing()
         // A touch interrupts the focus-zoom spring, like Photos.
         stopZoomAnimation()
     }

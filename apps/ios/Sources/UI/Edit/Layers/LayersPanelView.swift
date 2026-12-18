@@ -5,13 +5,13 @@ enum PlacedImageSource {
     case files, photos
 }
 
-/// The **Layers** page: **Draw Blur** / **Add Image**, **Detect Faces & Plates**, the unified
+/// The **Layers** page: **Add Blur** / **Add Image**, **Detect Faces & Plates**, the unified
 /// layer stack (topmost first, the fixed **Source Photo** at the bottom) and the selected layer's
 /// controls.
 ///
 /// Rows: tap to select (synced with the canvas), the eye toggles visibility, long-press and
 /// drag to reorder, swipe for Duplicate / Delete, context menu for Rename / Duplicate /
-/// Show-Hide / Delete. Blur regions get **Border Radius** and **Blur Intensity**, placed
+/// Show-Hide / Delete. Blur regions get shape, intensity and rectangle corner radius, placed
 /// images **Opacity**, **Rotation** and the aspect-ratio lock. Like the other tool panels it only
 /// reports intent; `photo-core` owns the stack.
 final class LayersPanelView: UIView {
@@ -31,7 +31,9 @@ final class LayersPanelView: UIView {
     var onDelete: ((String) -> Void)?
     /// Move a layer to an overlay index (`0` = directly above the Source Photo).
     var onMove: ((String, Int) -> Void)?
-    var onDrawBlur: ((Bool) -> Void)?
+    var onShape: ((BlurShapeDto) -> Void)?
+    let shapePicker = UISegmentedControl(items: ["Rectangle", "Circle", "Ellipse"])
+    var selectionMenu: UIMenu? { didSet { drawButton.menu = selectionMenu } }
     var onAddImage: ((PlacedImageSource) -> Void)?
     /// Start (`true`) or finish AI detection of faces and license plates.
     var onDetect: ((Bool) -> Void)?
@@ -46,7 +48,6 @@ final class LayersPanelView: UIView {
 
     private(set) var rows: [Row] = []
     private(set) var selectedId: String?
-    private(set) var isDrawArmed = false
     private(set) var isDetecting = false
 
     let tableView = UITableView(frame: .zero, style: .plain)
@@ -66,12 +67,8 @@ final class LayersPanelView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
 
-        configureActionButton(drawButton, title: "Draw Blur", systemImage: "rectangle.dashed")
-        drawButton.accessibilityHint = "Then drag on the photo to blur a region"
-        drawButton.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            self.onDrawBlur?(!self.isDrawArmed)
-        }, for: .primaryActionTriggered)
+        configureActionButton(drawButton, title: "Add Blur", systemImage: "rectangle.dashed")
+        drawButton.showsMenuAsPrimaryAction = true
         configureActionButton(addImageButton, title: "Add Image", systemImage: "photo.badge.plus")
         addImageButton.accessibilityHint = "Places a logo or overlay from Files or Photos"
         addImageButton.showsMenuAsPrimaryAction = true
@@ -93,6 +90,10 @@ final class LayersPanelView: UIView {
             guard let self else { return }
             self.onDetect?(!self.isDetecting)
         }, for: .primaryActionTriggered)
+        shapePicker.addAction(UIAction { [weak self] _ in
+            guard let self, LayerToolController.shapes.indices.contains(self.shapePicker.selectedSegmentIndex) else { return }
+            self.onShape?(LayerToolController.shapes[self.shapePicker.selectedSegmentIndex])
+        }, for: .valueChanged)
         let actions = UIStackView(arrangedSubviews: [actionRow, detectButton])
         actions.axis = .vertical
         actions.spacing = AppTheme.Spacing.s
@@ -113,7 +114,7 @@ final class LayersPanelView: UIView {
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.accessibilityLabel = "Layers"
 
-        emptyLabel.text = "Detect finds faces and plates to blur in one step. Draw Blur hides any region you drag over; Add Image places a logo."
+        emptyLabel.text = "Use Add Blur to draw or paint with one finger. Pan and zoom with two fingers."
         emptyLabel.font = AppTheme.Font.readout
         emptyLabel.textColor = AppTheme.textSecondary
         emptyLabel.numberOfLines = 0
@@ -135,6 +136,7 @@ final class LayersPanelView: UIView {
         column.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(column)
         tableHeight = tableView.heightAnchor.constraint(equalToConstant: 48)
+        let detectHeight = detectButton.heightAnchor.constraint(greaterThanOrEqualToConstant: AppTheme.minimumTouchTarget)
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: topAnchor),
             scrollView.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -145,7 +147,7 @@ final class LayersPanelView: UIView {
             column.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor),
             column.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor),
             actionRow.heightAnchor.constraint(greaterThanOrEqualToConstant: AppTheme.minimumTouchTarget),
-            detectButton.heightAnchor.constraint(greaterThanOrEqualToConstant: AppTheme.minimumTouchTarget),
+            detectHeight,
             tableHeight,
         ])
         updateControls()
@@ -194,11 +196,12 @@ final class LayersPanelView: UIView {
         header.alignment = .center
         header.spacing = 0
         controls.addArrangedSubview(header)
+        controls.addArrangedSubview(shapePicker)
 
         let percent = { (value: Float) in "\(Int((value * 100).rounded()))%" }
         let spokenPercent = { (value: Float) in "\(Int((value * 100).rounded())) percent" }
         let specs: [(LayerParameter, AdjustmentSlider.Spec)] = [
-            (.borderRadius, AdjustmentSlider.Spec(title: "Border Radius", range: 0...1, defaultValue: 0.35, format: percent, spokenFormat: spokenPercent, step: 0.05, fillOrigin: 0)),
+            (.borderRadius, AdjustmentSlider.Spec(title: "Corner Radius", range: 0...1, defaultValue: 0.35, format: percent, spokenFormat: spokenPercent, step: 0.05, fillOrigin: 0)),
             (.intensity, AdjustmentSlider.Spec(title: "Blur Intensity", range: 0...1, defaultValue: 0.75, format: percent, spokenFormat: spokenPercent, step: 0.05, fillOrigin: 0)),
             (.opacity, AdjustmentSlider.Spec(title: "Opacity", range: 0...1, defaultValue: 1, format: percent, spokenFormat: spokenPercent, step: 0.05, fillOrigin: 0)),
             (.rotation, AdjustmentSlider.Spec(
@@ -224,7 +227,7 @@ final class LayersPanelView: UIView {
     // MARK: - State
 
     /// Shows `photo-core`'s stack (sliders mid-drag keep their own values).
-    func apply(graph: PhotoEditGraphDto?, selectedId: String?, isDrawArmed: Bool, isDetecting: Bool = false) {
+    func apply(graph: PhotoEditGraphDto?, selectedId: String?, isDetecting: Bool = false) {
         let layers = graph?.layers ?? []
         let newRows: [Row] = layers.reversed().map { layer in
             switch layer.kind {
@@ -249,19 +252,8 @@ final class LayersPanelView: UIView {
             }
         }
         emptyLabel.isHidden = rows.count > 1
-        setDrawArmed(isDrawArmed)
         setDetecting(isDetecting)
         updateControls(layer: selectedId.flatMap { id in layers.first { $0.id == id } })
-    }
-
-    private func setDrawArmed(_ armed: Bool) {
-        isDrawArmed = armed
-        guard var config = drawButton.configuration else { return }
-        config.baseBackgroundColor = armed ? AppTheme.accentPrimary : nil
-        config.baseForegroundColor = armed ? .white : AppTheme.textPrimary
-        config.title = armed ? "Drag on Photo" : "Draw Blur"
-        drawButton.configuration = config
-        drawButton.accessibilityValue = armed ? "On" : "Off"
     }
 
     private func setDetecting(_ detecting: Bool) {
@@ -276,12 +268,16 @@ final class LayersPanelView: UIView {
     }
 
     private func updateControls(layer: LayerDto? = nil) {
+        let shape = layer?.blur?.shape
+        shapePicker.isHidden = shape == nil || shape?.isBrush == true
+        shapePicker.accessibilityLabel = "Selected blur shape"
+        shapePicker.selectedSegmentIndex = shape.flatMap { LayerToolController.shapes.firstIndex(of: $0) } ?? UISegmentedControl.noSegment
         controls.isHidden = layer == nil
         guard let layer else { return }
         controlsTitle.text = layer.name
         let blur = layer.blur
         let placed = layer.placed
-        sliders[.borderRadius]?.isHidden = blur == nil
+        sliders[.borderRadius]?.isHidden = blur?.shape != .rectangle
         sliders[.intensity]?.isHidden = blur == nil
         sliders[.opacity]?.isHidden = placed == nil
         sliders[.rotation]?.isHidden = placed == nil

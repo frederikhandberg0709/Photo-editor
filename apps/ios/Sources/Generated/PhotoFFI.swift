@@ -3083,6 +3083,7 @@ public func FfiConverterTypeBeforeAfterSnapshotDto_lift(_ buf: RustBuffer) throw
 
 
 public struct BlurRegionLayerDto: Equatable, Hashable {
+    public var shape: BlurShapeDto
     public var bounds: NormalizedRectDto
     public var borderRadius: Float
     public var intensity: Float
@@ -3091,7 +3092,8 @@ public struct BlurRegionLayerDto: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(bounds: NormalizedRectDto, borderRadius: Float, intensity: Float, rotationDeg: Float, sourceDetectionId: String?) {
+    public init(shape: BlurShapeDto, bounds: NormalizedRectDto, borderRadius: Float, intensity: Float, rotationDeg: Float, sourceDetectionId: String?) {
+        self.shape = shape
         self.bounds = bounds
         self.borderRadius = borderRadius
         self.intensity = intensity
@@ -3115,6 +3117,7 @@ public struct FfiConverterTypeBlurRegionLayerDto: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BlurRegionLayerDto {
         return
             try BlurRegionLayerDto(
+                shape: FfiConverterTypeBlurShapeDto.read(from: &buf), 
                 bounds: FfiConverterTypeNormalizedRectDto.read(from: &buf), 
                 borderRadius: FfiConverterFloat.read(from: &buf), 
                 intensity: FfiConverterFloat.read(from: &buf), 
@@ -3124,6 +3127,7 @@ public struct FfiConverterTypeBlurRegionLayerDto: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: BlurRegionLayerDto, into buf: inout [UInt8]) {
+        FfiConverterTypeBlurShapeDto.write(value.shape, into: &buf)
         FfiConverterTypeNormalizedRectDto.write(value.bounds, into: &buf)
         FfiConverterFloat.write(value.borderRadius, into: &buf)
         FfiConverterFloat.write(value.intensity, into: &buf)
@@ -3145,6 +3149,60 @@ public func FfiConverterTypeBlurRegionLayerDto_lift(_ buf: RustBuffer) throws ->
 #endif
 @Sendable public func FfiConverterTypeBlurRegionLayerDto_lower(_ value: BlurRegionLayerDto) -> RustBuffer {
     return FfiConverterTypeBlurRegionLayerDto.lower(value)
+}
+
+
+public struct BrushPointDto: Equatable, Hashable {
+    public var x: Float
+    public var y: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Float, y: Float) {
+        self.x = x
+        self.y = y
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BrushPointDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBrushPointDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BrushPointDto {
+        return
+            try BrushPointDto(
+                x: FfiConverterFloat.read(from: &buf), 
+                y: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BrushPointDto, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.x, into: &buf)
+        FfiConverterFloat.write(value.y, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBrushPointDto_lift(_ buf: RustBuffer) throws -> BrushPointDto {
+    return try FfiConverterTypeBrushPointDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeBrushPointDto_lower(_ value: BrushPointDto) -> RustBuffer {
+    return FfiConverterTypeBrushPointDto.lower(value)
 }
 
 
@@ -7265,6 +7323,90 @@ public func FfiConverterTypeAspectRatioLockDto_lift(_ buf: RustBuffer) throws ->
 
 
 
+public enum BlurShapeDto: Equatable, Hashable {
+    
+    case rectangle
+    case circle
+    case ellipse
+    case brush(points: [BrushPointDto], diameter: Float
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension BlurShapeDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBlurShapeDto: FfiConverterRustBuffer {
+    typealias SwiftType = BlurShapeDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BlurShapeDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .rectangle
+        
+        case 2: return .circle
+        
+        case 3: return .ellipse
+        
+        case 4: return .brush(points: try FfiConverterSequenceTypeBrushPointDto.read(from: &buf), diameter: try FfiConverterFloat.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: BlurShapeDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .rectangle:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .circle:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .ellipse:
+            writeInt(&buf, Int32(3))
+        
+        
+        case let .brush(points,diameter):
+            writeInt(&buf, Int32(4))
+            FfiConverterSequenceTypeBrushPointDto.write(points, into: &buf)
+            FfiConverterFloat.write(diameter, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBlurShapeDto_lift(_ buf: RustBuffer) throws -> BlurShapeDto {
+    return try FfiConverterTypeBlurShapeDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeBlurShapeDto_lower(_ value: BlurShapeDto) -> RustBuffer {
+    return FfiConverterTypeBlurShapeDto.lower(value)
+}
+
+
+
+
 public enum DecodeJobStatusDto: Equatable, Hashable {
     
     case completed(info: CachedImageInfoDto
@@ -10412,6 +10554,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeBrushPointDto: FfiConverterRustBuffer {
+    typealias SwiftType = [BrushPointDto]
+
+    public static func write(_ value: [BrushPointDto], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeBrushPointDto.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [BrushPointDto] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [BrushPointDto]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeBrushPointDto.read(from: &buf))
         }
         return seq
     }

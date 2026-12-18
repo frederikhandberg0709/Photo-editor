@@ -640,6 +640,7 @@ fn apply_batch_blur_to_graph(
             border_radius: options.border_radius,
             intensity: options.intensity,
             rotation_deg,
+            shape: Default::default(),
             source_detection_id: if options.link_to_detection {
                 Some(det.id.clone())
             } else {

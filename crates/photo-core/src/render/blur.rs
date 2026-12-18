@@ -11,7 +11,7 @@
 //!   with respect to sigma while matching analytical Gaussian blur to > 48 dB PSNR.
 
 use crate::decoder::PixelFormat;
-use crate::model::BlurRegionLayer;
+use crate::model::{BlurRegionLayer, BlurShape};
 use crate::render::color::{smoothstep, worker_thread_count};
 
 /// Fraction of the canvas long edge used as Gaussian sigma at `intensity == 1.0`.
@@ -68,12 +68,65 @@ pub fn blur_region_mask_alpha(
     cos_r: f32,
     sin_r: f32,
 ) -> f32 {
-    let dx = px - cx;
-    let dy = py - cy;
+    mask_alpha(px - cx, py - cy, half_w, half_h, corner_radius, cos_r, sin_r, &BlurShape::Rectangle)
+}
+
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn mask_alpha(
+    dx: f32, dy: f32, half_w: f32, half_h: f32, corner_radius: f32,
+    cos_r: f32, sin_r: f32, shape: &BlurShape,
+) -> f32 {
     let lx = dx * cos_r + dy * sin_r;
     let ly = -dx * sin_r + dy * cos_r;
-    let d = rounded_rect_sdf(lx, ly, half_w, half_h, corner_radius);
+    let d = match shape {
+        BlurShape::Rectangle => rounded_rect_sdf(lx, ly, half_w, half_h, corner_radius),
+        BlurShape::Brush { .. } => unreachable!("brush is rasterized before blending"),
+        BlurShape::Circle => (lx * lx + ly * ly).sqrt() - half_w.min(half_h),
+        BlurShape::Ellipse => {
+            // Implicit ellipse divided by its gradient length gives pixel-scale AA.
+            let x = lx / half_w;
+            let y = ly / half_h;
+            let gx = x / half_w;
+            let gy = y / half_h;
+            (x * x + y * y - 1.0) / (2.0 * (gx * gx + gy * gy).sqrt()).max(1e-8)
+        }
+    };
     1.0 - smoothstep(-BLUR_SDF_AA_HALF_WIDTH, BLUR_SDF_AA_HALF_WIDTH, d)
+}
+
+/// Union round-ended line segments so overlapping dabs never compound blur.
+fn brush_mask(
+    width: usize,
+    height: usize,
+    points: impl Iterator<Item = (f32, f32)>,
+    radius: f32,
+) -> Vec<u8> {
+    let mut mask = vec![0; width * height];
+    let mut previous = None;
+    let pad = radius + BLUR_SDF_AA_HALF_WIDTH;
+    for end in points {
+        let (ax, ay) = previous.replace(end).unwrap_or(end);
+        let (bx, by) = end;
+        let (dx, dy) = (bx - ax, by - ay);
+        let length_sq = (dx * dx + dy * dy).max(1e-10);
+        let x0 = (ax.min(bx) - pad).floor() as usize;
+        let x1 = width.min((ax.max(bx) + pad).ceil() as usize);
+        let y0 = (ay.min(by) - pad).floor() as usize;
+        let y1 = height.min((ay.max(by) + pad).ceil() as usize);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let (u, v) = (x as f32 + 0.5 - ax, y as f32 + 0.5 - ay);
+                let t = ((u * dx + v * dy) / length_sq).clamp(0.0, 1.0);
+                let (rx, ry) = (u - t * dx, v - t * dy);
+                let d = (rx * rx + ry * ry).sqrt() - radius;
+                let coverage = 1.0 - smoothstep(-BLUR_SDF_AA_HALF_WIDTH, BLUR_SDF_AA_HALF_WIDTH, d);
+                let pixel = &mut mask[y * width + x];
+                *pixel = (*pixel).max((coverage * 255.0).round() as u8);
+            }
+        }
+    }
+    mask
 }
 
 /// Applies a single visible `BlurRegionLayer` in-place to an 8-bit RGB/RGBA canvas buffer.
@@ -155,6 +208,18 @@ pub fn apply_blur_region(
     let offset_x = (mask_x0 - roi_x0) as usize;
     let offset_y = (mask_y0 - roi_y0) as usize;
 
+    let brush = if let BlurShape::Brush { points, diameter } = &sanitized.shape {
+        let local = points.iter().map(|p| {
+            let x = (p.x - 0.5) * 2.0 * half_w;
+            let y = (p.y - 0.5) * 2.0 * half_h;
+            (cx - mask_x0 as f32 + x * cos_r - y * sin_r,
+             cy - mask_y0 as f32 + x * sin_r + y * cos_r)
+        });
+        Some(brush_mask(mask_w_us, mask_h_us, local, diameter * half_w.min(half_h)))
+    } else {
+        None
+    };
+
     let blurred_ref = &blurred;
     let blend_rows = |start_row: usize, slice: &mut [u8]| {
         for (local_y, canvas_row) in slice.chunks_exact_mut(canvas_stride).enumerate() {
@@ -164,17 +229,11 @@ pub fn apply_blur_region(
 
             for x in (mask_x0 as usize)..(mask_x1 as usize) {
                 let px = x as f32 + 0.5;
-                let alpha = blur_region_mask_alpha(
-                    px,
-                    py,
-                    cx,
-                    cy,
-                    half_w,
-                    half_h,
-                    corner_radius,
-                    cos_r,
-                    sin_r,
-                );
+                let alpha = if let Some(mask) = &brush {
+                    mask[(start_row + local_y) * mask_w_us + x - mask_x0 as usize] as f32 / 255.0
+                } else {
+                    mask_alpha(px - cx, py - cy, half_w, half_h, corner_radius, cos_r, sin_r, &sanitized.shape)
+                };
                 if alpha <= 0.0 {
                     continue;
                 }
@@ -465,6 +524,26 @@ mod tests {
     }
 
     #[test]
+    fn brush_connects_samples_with_round_caps_and_preserves_unpainted_pixels() {
+        let mask = brush_mask(64, 64, [(8., 8.), (54., 8.), (54., 54.)].into_iter(), 4.);
+        assert_eq!(mask[8 * 64 + 6], 255);
+        assert_eq!(mask[8 * 64 + 30], 255);
+        assert_eq!(mask[30 * 64 + 54], 255);
+        assert_eq!(mask[30 * 64 + 30], 0);
+        assert_eq!(mask[4 * 64 + 4], 0);
+    }
+
+    #[test]
+    fn ellipse_is_neither_a_capsule_nor_a_circle() {
+        let alpha = |shape, x, y| mask_alpha(x, y, 80., 20., 20., 1., 0., &shape);
+        assert_eq!(alpha(BlurShape::Ellipse, 60., 17.), 0.);
+        assert_eq!(alpha(BlurShape::Rectangle, 60., 17.), 1.);
+        assert_eq!(alpha(BlurShape::Ellipse, 60., 0.), 1.);
+        assert_eq!(alpha(BlurShape::Circle, 60., 0.), 0.);
+        assert_eq!(alpha(BlurShape::Ellipse, 0., 0.), 1.);
+    }
+
+    #[test]
     fn blur_region_blurs_interior_and_preserves_exterior_exactly() {
         let w = 128u32;
         let h = 128u32;
@@ -486,6 +565,7 @@ mod tests {
             border_radius: 1.0, // circle
             intensity: 0.85,
             rotation_deg: 0.0,
+            shape: Default::default(),
             source_detection_id: None,
         };
         apply_blur_region(&mut img, w, h, PixelFormat::Rgb8, &blur);

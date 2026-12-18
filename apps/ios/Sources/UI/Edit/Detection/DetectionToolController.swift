@@ -245,6 +245,7 @@ final class DetectionToolController {
         for detection in selected {
             guard let bounds = detection.orientedBounds else { continue }
             let blur = BlurRegionLayerDto(
+                shape: .rectangle,
                 bounds: Self.padded(bounds, by: Self.padding),
                 borderRadius: borderRadius,
                 intensity: intensity,

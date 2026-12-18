@@ -5670,6 +5670,8 @@ public object FfiConverterTypeBeforeAfterSnapshotDto: FfiConverterRustBuffer<Bef
 
 
 data class BlurRegionLayerDto (
+    var `shape`: BlurShapeDto
+    , 
     var `bounds`: NormalizedRectDto
     , 
     var `borderRadius`: kotlin.Float
@@ -5695,6 +5697,7 @@ data class BlurRegionLayerDto (
 public object FfiConverterTypeBlurRegionLayerDto: FfiConverterRustBuffer<BlurRegionLayerDto> {
     override fun read(buf: ByteBuffer): BlurRegionLayerDto {
         return BlurRegionLayerDto(
+            FfiConverterTypeBlurShapeDto.read(buf),
             FfiConverterTypeNormalizedRectDto.read(buf),
             FfiConverterFloat.read(buf),
             FfiConverterFloat.read(buf),
@@ -5704,6 +5707,7 @@ public object FfiConverterTypeBlurRegionLayerDto: FfiConverterRustBuffer<BlurReg
     }
 
     override fun allocationSize(value: BlurRegionLayerDto) = (
+            FfiConverterTypeBlurShapeDto.allocationSize(value.`shape`) +
             FfiConverterTypeNormalizedRectDto.allocationSize(value.`bounds`) +
             FfiConverterFloat.allocationSize(value.`borderRadius`) +
             FfiConverterFloat.allocationSize(value.`intensity`) +
@@ -5712,11 +5716,50 @@ public object FfiConverterTypeBlurRegionLayerDto: FfiConverterRustBuffer<BlurReg
     )
 
     override fun write(value: BlurRegionLayerDto, buf: ByteBuffer) {
+            FfiConverterTypeBlurShapeDto.write(value.`shape`, buf)
             FfiConverterTypeNormalizedRectDto.write(value.`bounds`, buf)
             FfiConverterFloat.write(value.`borderRadius`, buf)
             FfiConverterFloat.write(value.`intensity`, buf)
             FfiConverterFloat.write(value.`rotationDeg`, buf)
             FfiConverterOptionalString.write(value.`sourceDetectionId`, buf)
+    }
+}
+
+
+
+data class BrushPointDto (
+    var `x`: kotlin.Float
+    , 
+    var `y`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBrushPointDto: FfiConverterRustBuffer<BrushPointDto> {
+    override fun read(buf: ByteBuffer): BrushPointDto {
+        return BrushPointDto(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BrushPointDto) = (
+            FfiConverterFloat.allocationSize(value.`x`) +
+            FfiConverterFloat.allocationSize(value.`y`)
+    )
+
+    override fun write(value: BrushPointDto, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`x`, buf)
+            FfiConverterFloat.write(value.`y`, buf)
     }
 }
 
@@ -9246,6 +9289,111 @@ public object FfiConverterTypeAspectRatioLockDto : FfiConverterRustBuffer<Aspect
 
 
 
+sealed class BlurShapeDto {
+    
+    object Rectangle : BlurShapeDto()
+    
+    
+    object Circle : BlurShapeDto()
+    
+    
+    object Ellipse : BlurShapeDto()
+    
+    
+    data class Brush(
+        val `points`: List<org.photoeditor.ffi.BrushPointDto>, 
+        val `diameter`: kotlin.Float) : BlurShapeDto()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBlurShapeDto : FfiConverterRustBuffer<BlurShapeDto>{
+    override fun read(buf: ByteBuffer): BlurShapeDto {
+        return when(buf.getInt()) {
+            1 -> BlurShapeDto.Rectangle
+            2 -> BlurShapeDto.Circle
+            3 -> BlurShapeDto.Ellipse
+            4 -> BlurShapeDto.Brush(
+                FfiConverterSequenceTypeBrushPointDto.read(buf),
+                FfiConverterFloat.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: BlurShapeDto): ULong = when(value) {
+        is BlurShapeDto.Rectangle -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is BlurShapeDto.Circle -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is BlurShapeDto.Ellipse -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is BlurShapeDto.Brush -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceTypeBrushPointDto.allocationSize(value.`points`)
+                + FfiConverterFloat.allocationSize(value.`diameter`)
+            )
+        }
+    }
+
+    override fun write(value: BlurShapeDto, buf: ByteBuffer) {
+        when(value) {
+            is BlurShapeDto.Rectangle -> {
+                buf.putInt(1)
+                Unit
+            }
+            is BlurShapeDto.Circle -> {
+                buf.putInt(2)
+                Unit
+            }
+            is BlurShapeDto.Ellipse -> {
+                buf.putInt(3)
+                Unit
+            }
+            is BlurShapeDto.Brush -> {
+                buf.putInt(4)
+                FfiConverterSequenceTypeBrushPointDto.write(value.`points`, buf)
+                FfiConverterFloat.write(value.`diameter`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
 sealed class DecodeJobStatusDto {
     
     data class Completed(
@@ -12347,6 +12495,34 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeBrushPointDto: FfiConverterRustBuffer<List<BrushPointDto>> {
+    override fun read(buf: ByteBuffer): List<BrushPointDto> {
+        val len = buf.getInt()
+        return List<BrushPointDto>(len) {
+            FfiConverterTypeBrushPointDto.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<BrushPointDto>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeBrushPointDto.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<BrushPointDto>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeBrushPointDto.write(it, buf)
         }
     }
 }

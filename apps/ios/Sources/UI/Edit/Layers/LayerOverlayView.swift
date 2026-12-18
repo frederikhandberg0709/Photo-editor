@@ -17,7 +17,14 @@ final class LayerOverlayView: UIView {
         var box: LayerBox
         /// Blur regions outline their rounded mask shape.
         var borderRadius: CGFloat?
+        var oval = false
+        var brush: BlurShapeDto?
         var isHidden: Bool
+
+        var path: UIBezierPath {
+            if let path = brush?.brushPath(in: box) { return UIBezierPath(cgPath: path) }
+            return box.roundedPath(borderRadius: borderRadius ?? 0, oval: oval)
+        }
     }
 
     struct Selection: Equatable {
@@ -100,7 +107,7 @@ final class LayerOverlayView: UIView {
 
         let outlinePath = UIBezierPath()
         for item in items where !item.isHidden {
-            outlinePath.append(item.box.path)
+            outlinePath.append(item.path)
         }
         outlines.path = outlinePath.cgPath
         outlineShadow.path = outlinePath.cgPath
@@ -111,8 +118,8 @@ final class LayerOverlayView: UIView {
             selectionOutline.path = path.cgPath
             selectionOutline.lineDashPattern = selection.item.isHidden ? [6, 4] : nil
             selectionShadow.path = path.cgPath
-            if let radius = selection.item.borderRadius, radius > 0.01 {
-                shapeOutline.path = box.roundedPath(borderRadius: radius).cgPath
+            if selection.item.oval || (selection.item.borderRadius ?? 0) > 0.01 {
+                shapeOutline.path = selection.item.path.cgPath
             } else {
                 shapeOutline.path = nil
             }

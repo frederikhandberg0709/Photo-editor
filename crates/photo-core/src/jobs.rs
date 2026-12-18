@@ -314,6 +314,10 @@ fn stage_single_photo(
         is_flagged: false,
         is_missing: false,
         has_edits: false,
+        is_edit_completed: false,
+        exported_unix_secs: None,
+        exported_fingerprint: None,
+        is_export_current: false,
         metadata: IptcMetadata::default(),
     }))
 }

@@ -4,9 +4,12 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use super::{active_photo_id_in_manifest, default_newsroom_presets, AppController};
+use super::{
+    active_photo_id_in_manifest, default_newsroom_presets, export_fingerprint,
+    refresh_export_state, AppController,
+};
 use crate::edit::PhotoEditGraph;
 use crate::error::CoreError;
 use crate::export::{
@@ -125,6 +128,7 @@ impl AppController {
                 if let Some(photo) = manifest.photos.iter_mut().find(|p| &p.id == photo_id) {
                     if photo.metadata != *metadata {
                         photo.metadata = metadata.clone();
+                        refresh_export_state(photo, manifest.photo_edits.get(photo_id));
                         changed += 1;
                         active_touched |= active.as_deref() == Some(photo_id.as_str());
                     }
@@ -140,6 +144,108 @@ impl AppController {
             }
         }
         Ok(changed)
+    }
+
+    // -------------------------------------------------------------------------
+    // Completed flag
+    // -------------------------------------------------------------------------
+
+    /// Sets the Completed workflow flag on `photo_ids`. Returns the number of photos changed.
+    pub fn set_edit_completed(
+        &mut self,
+        photo_ids: &[String],
+        completed: bool,
+    ) -> Result<u32, CoreError> {
+        let (changed, active_touched) = {
+            let manifest = self
+                .active_project
+                .as_mut()
+                .ok_or(CoreError::NoActiveProject)?;
+            let targets: HashSet<&str> = photo_ids.iter().map(String::as_str).collect();
+            for &id in &targets {
+                if !manifest.photos.iter().any(|p| p.id == id) {
+                    return Err(CoreError::NotFound(format!("photo not found: {id}")));
+                }
+            }
+            let active = active_photo_id_in_manifest(manifest);
+            let mut changed = 0u32;
+            let mut active_touched = false;
+            for photo in &mut manifest.photos {
+                if targets.contains(photo.id.as_str()) && photo.is_edit_completed != completed {
+                    photo.is_edit_completed = completed;
+                    changed += 1;
+                    active_touched |= active.as_deref() == Some(photo.id.as_str());
+                }
+            }
+            (changed, active_touched)
+        };
+        if changed > 0 {
+            self.persist_active_project_edit()?;
+            self.revisions.catalog += 1;
+            if active_touched {
+                self.revisions.active_photo += 1;
+            }
+        }
+        Ok(changed)
+    }
+
+    /// Toggles the Completed workflow flag on one photo and returns the new state.
+    pub fn toggle_edit_completed(&mut self, photo_id: &str) -> Result<bool, CoreError> {
+        let completed = !self
+            .get_photo(photo_id)
+            .ok_or_else(|| CoreError::NotFound(format!("photo not found: {photo_id}")))?
+            .is_edit_completed;
+        self.set_edit_completed(&[photo_id.to_string()], completed)?;
+        Ok(completed)
+    }
+
+    // -------------------------------------------------------------------------
+    // Export status
+    // -------------------------------------------------------------------------
+
+    /// Records that `photo_ids` were exported and delivered (e.g. saved to the Photos library)
+    /// with their current edits and metadata. `is_export_current` stays `true` until either
+    /// changes. Returns the number of photos marked.
+    pub fn mark_photos_exported(&mut self, photo_ids: &[String]) -> Result<u32, CoreError> {
+        if photo_ids.is_empty() {
+            return Ok(0);
+        }
+        let now_secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
+        let (marked, active_touched) = {
+            let manifest = self
+                .active_project
+                .as_mut()
+                .ok_or(CoreError::NoActiveProject)?;
+            let targets: HashSet<&str> = photo_ids.iter().map(String::as_str).collect();
+            for &id in &targets {
+                if !manifest.photos.iter().any(|p| p.id == id) {
+                    return Err(CoreError::NotFound(format!("photo not found: {id}")));
+                }
+            }
+            let active = active_photo_id_in_manifest(manifest);
+            let mut marked = 0u32;
+            let mut active_touched = false;
+            for photo in &mut manifest.photos {
+                if !targets.contains(photo.id.as_str()) {
+                    continue;
+                }
+                let graph = manifest.photo_edits.get(&photo.id);
+                photo.exported_fingerprint = Some(export_fingerprint(graph, &photo.metadata));
+                photo.exported_unix_secs = Some(now_secs);
+                photo.is_export_current = true;
+                marked += 1;
+                active_touched |= active.as_deref() == Some(photo.id.as_str());
+            }
+            (marked, active_touched)
+        };
+        self.persist_active_project_edit()?;
+        self.revisions.catalog += 1;
+        if active_touched {
+            self.revisions.active_photo += 1;
+        }
+        Ok(marked)
     }
 
     // -------------------------------------------------------------------------

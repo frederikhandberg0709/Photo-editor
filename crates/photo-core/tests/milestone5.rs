@@ -783,3 +783,97 @@ fn batch_reports_missing_sources_as_failures_and_continues() {
     let _ = std::fs::remove_dir_all(&root);
     let _ = std::fs::remove_dir_all(&data_root);
 }
+
+#[test]
+fn export_status_tracks_edits_and_metadata_after_marking_exported() {
+    let root = temp_test_dir("m5-export-status");
+    let sources: Vec<PathBuf> = (0..2)
+        .map(|i| {
+            let p = root.join(format!("src/IMG_{i:04}.jpg"));
+            write_source_jpeg(&p, 64, 48, 1, &camera_capture());
+            p
+        })
+        .collect();
+    let (mut ctrl, data_root, ids) = setup_project("m5-export-status-ctrl", &sources);
+    let photo = |c: &AppController, id: &str| c.get_photo(id).unwrap().clone();
+
+    assert!(!photo(&ctrl, &ids[0]).is_export_current);
+    assert_eq!(photo(&ctrl, &ids[0]).exported_unix_secs, None);
+
+    let rev0 = ctrl.revisions();
+    assert_eq!(ctrl.mark_photos_exported(&ids).unwrap(), 2);
+    assert!(ctrl.revisions().catalog > rev0.catalog);
+    for id in &ids {
+        let p = photo(&ctrl, id);
+        assert!(p.is_export_current);
+        assert!(p.exported_unix_secs.is_some());
+    }
+    assert!(matches!(
+        ctrl.mark_photos_exported(&["missing".to_string()]),
+        Err(CoreError::NotFound(_))
+    ));
+
+    // An edit makes the export outdated; undoing it makes it current again.
+    let mut lc = photo_core::LightAndColor::default();
+    lc.exposure_ev = 1.0;
+    ctrl.update_light_and_color(&ids[0], lc).unwrap();
+    assert!(photo(&ctrl, &ids[0]).has_edits);
+    assert!(!photo(&ctrl, &ids[0]).is_export_current);
+    ctrl.undo(&ids[0]).unwrap();
+    assert!(photo(&ctrl, &ids[0]).is_export_current);
+
+    // So does a caption change.
+    ctrl.update_photo_metadata(&ids[1], newsroom_metadata()).unwrap();
+    assert!(!photo(&ctrl, &ids[1]).is_export_current);
+
+    // Re-exporting the edited photo marks it current; the state survives a restart.
+    ctrl.update_light_and_color(&ids[0], lc).unwrap();
+    ctrl.mark_photos_exported(&ids[..1]).unwrap();
+    let project_id = ctrl.active_project_id().unwrap().to_string();
+    drop(ctrl);
+    let mut reopened = AppController::new(data_root.join("data")).unwrap();
+    reopened.open_project(&project_id).unwrap();
+    let p0 = reopened.get_photo(&ids[0]).unwrap();
+    assert!(p0.has_edits && p0.is_export_current);
+    let p1 = reopened.get_photo(&ids[1]).unwrap();
+    assert!(!p1.is_export_current && p1.exported_unix_secs.is_some());
+
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&data_root);
+}
+
+#[test]
+fn completed_flag_toggles_independently_and_persists() {
+    let root = temp_test_dir("m5-completed");
+    let sources: Vec<PathBuf> = (0..2)
+        .map(|i| {
+            let p = root.join(format!("src/IMG_{i:04}.jpg"));
+            write_source_jpeg(&p, 64, 48, 1, &camera_capture());
+            p
+        })
+        .collect();
+    let (mut ctrl, data_root, ids) = setup_project("m5-completed-ctrl", &sources);
+    assert!(!ctrl.get_photo(&ids[0]).unwrap().is_edit_completed);
+
+    let rev0 = ctrl.revisions();
+    assert!(ctrl.toggle_edit_completed(&ids[0]).unwrap());
+    assert!(ctrl.revisions().catalog > rev0.catalog);
+    let p0 = ctrl.get_photo(&ids[0]).unwrap();
+    assert!(p0.is_edit_completed && !p0.is_flagged && !p0.has_edits);
+    assert_eq!(ctrl.set_edit_completed(&ids, true).unwrap(), 1, "only the second changes");
+    assert!(matches!(
+        ctrl.set_edit_completed(&["missing".to_string()], true),
+        Err(CoreError::NotFound(_))
+    ));
+    assert!(!ctrl.toggle_edit_completed(&ids[1]).unwrap());
+
+    let project_id = ctrl.active_project_id().unwrap().to_string();
+    drop(ctrl);
+    let mut reopened = AppController::new(data_root.join("data")).unwrap();
+    reopened.open_project(&project_id).unwrap();
+    assert!(reopened.get_photo(&ids[0]).unwrap().is_edit_completed);
+    assert!(!reopened.get_photo(&ids[1]).unwrap().is_edit_completed);
+
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&data_root);
+}

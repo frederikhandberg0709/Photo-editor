@@ -446,6 +446,21 @@ pub struct PhotoItem {
     pub is_missing: bool,
     pub has_edits: bool,
     pub metadata: IptcMetadata,
+    /// Workflow flag set by the user when the photo's editing is finished (independent of the
+    /// Select flag and of `has_edits`).
+    #[serde(default)]
+    pub is_edit_completed: bool,
+    /// When the photo was last exported (Unix seconds), recorded by
+    /// [`crate::AppController::mark_photos_exported`] once the frontend has delivered the file.
+    #[serde(default)]
+    pub exported_unix_secs: Option<i64>,
+    /// Fingerprint of the edit graph + IPTC metadata the last export was rendered from.
+    #[serde(default)]
+    pub exported_fingerprint: Option<String>,
+    /// `true` while the last export still matches the current edits and metadata. Derived from
+    /// `exported_fingerprint`; refreshed whenever the edit graph or metadata changes.
+    #[serde(default)]
+    pub is_export_current: bool,
 }
 
 fn default_exif_orientation() -> u8 {

@@ -18,7 +18,7 @@ use crate::export::ExportEngine;
 use crate::jobs::{stage_photo_imports, ImportEngine, ImportPreparation, PackageEngine};
 use crate::model::{
     AspectRatioLock, BlurRegionLayer, CatalogCounts, CropAndStraighten, ExportPreset, ImportMode,
-    ImportReport, Layer, LightAndColor, PhotoAdjustments, PhotoFilter, PhotoFormat, PhotoItem,
+    ImportReport, IptcMetadata, Layer, LightAndColor, PhotoAdjustments, PhotoFilter, PhotoFormat, PhotoItem,
     PlacedImageLayer, ProjectManifest, ProjectSummary, TabItem, TabViewState, WorkspaceSummary,
 };
 use crate::render::{
@@ -378,6 +378,9 @@ impl AppController {
                 .is_some_and(|g| !g.is_unedited());
             if photo.has_edits != has_edits {
                 photo.has_edits = has_edits;
+                repaired = true;
+            }
+            if refresh_export_state(photo, manifest.photo_edits.get(&photo.id)) {
                 repaired = true;
             }
         }
@@ -1997,6 +2000,11 @@ impl AppController {
                     photo.has_edits = has_edits;
                     has_edits_changed = true;
                 }
+                // An edit after export makes the exported file outdated (undoing back to the
+                // exported state makes it current again).
+                if refresh_export_state(photo, Some(&graph)) {
+                    has_edits_changed = true;
+                }
             }
 
             let mut tabs_changed = false;
@@ -2602,6 +2610,31 @@ fn ensure_photo_exists(manifest: &ProjectManifest, photo_id: &str) -> Result<(),
     } else {
         Err(CoreError::NotFound(format!("photo not found: {photo_id}")))
     }
+}
+
+/// Fingerprint of everything an export renders from besides the immutable source file: the
+/// edit graph (unedited and missing graphs are equivalent) and the IPTC metadata.
+pub(crate) fn export_fingerprint(graph: Option<&PhotoEditGraph>, metadata: &IptcMetadata) -> String {
+    let unedited = PhotoEditGraph::new();
+    let graph = graph.filter(|g| !g.is_unedited()).unwrap_or(&unedited);
+    let mut bytes = serde_json::to_vec(&graph.layers).unwrap_or_default();
+    bytes.push(0);
+    bytes.extend(serde_json::to_vec(metadata).unwrap_or_default());
+    sha256_hex(&bytes)
+}
+
+/// Recomputes `photo.is_export_current` against `graph` and the photo's metadata.
+/// Returns `true` if it changed.
+pub(crate) fn refresh_export_state(photo: &mut PhotoItem, graph: Option<&PhotoEditGraph>) -> bool {
+    let is_current = photo
+        .exported_fingerprint
+        .as_deref()
+        .is_some_and(|fp| fp == export_fingerprint(graph, &photo.metadata));
+    if photo.is_export_current == is_current {
+        return false;
+    }
+    photo.is_export_current = is_current;
+    true
 }
 
 fn active_photo_id_in_manifest(manifest: &ProjectManifest) -> Option<String> {

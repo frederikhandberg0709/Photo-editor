@@ -941,6 +941,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_lookup_project_cover_thumbnail(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_mark_photos_exported(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_move_overlay_layer(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_open_project(
@@ -1009,6 +1011,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_set_detection_selection(
     ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_set_edit_completed(
+    ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_set_flagged(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_set_last_viewed_photo(
@@ -1034,6 +1038,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_photo_ffi_checksum_method_photocontroller_submit_detections(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_toggle_detection_selection(
+    ): Int
+    external fun uniffi_photo_ffi_checksum_method_photocontroller_toggle_edit_completed(
     ): Int
     external fun uniffi_photo_ffi_checksum_method_photocontroller_toggle_flag(
     ): Int
@@ -1267,6 +1273,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_lookup_project_cover_thumbnail(`ptr`: Long,`projectId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_mark_photos_exported(`ptr`: Long,`photoIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_photo_ffi_fn_method_photocontroller_move_overlay_layer(`ptr`: Long,`photoId`: RustBuffer.ByValue,`layerId`: RustBuffer.ByValue,`deltaX`: Float,`deltaY`: Float,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_open_project(`ptr`: Long,`projectId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1335,6 +1343,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_set_detection_selection(`ptr`: Long,`photoId`: RustBuffer.ByValue,`detectionIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_photo_ffi_fn_method_photocontroller_set_edit_completed(`ptr`: Long,`photoIds`: RustBuffer.ByValue,`completed`: Byte,uniffi_out_err: Pointer, 
+    ): Int
     external fun uniffi_photo_ffi_fn_method_photocontroller_set_flagged(`ptr`: Long,`photoIds`: RustBuffer.ByValue,`isFlagged`: Byte,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_photo_ffi_fn_method_photocontroller_set_last_viewed_photo(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1360,6 +1370,8 @@ internal object UniffiLib {
     external fun uniffi_photo_ffi_fn_method_photocontroller_submit_detections(`ptr`: Long,`photoId`: RustBuffer.ByValue,`detectorId`: RustBuffer.ByValue,`detectorVersion`: RustBuffer.ByValue,`detections`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_photo_ffi_fn_method_photocontroller_toggle_detection_selection(`ptr`: Long,`photoId`: RustBuffer.ByValue,`detectionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_photo_ffi_fn_method_photocontroller_toggle_edit_completed(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_photo_ffi_fn_method_photocontroller_toggle_flag(`ptr`: Long,`photoId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
@@ -1797,6 +1809,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_lookup_project_cover_thumbnail() and 0xFFFF) != 39096) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_mark_photos_exported() and 0xFFFF) != 15033) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_move_overlay_layer() and 0xFFFF) != 62145) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1899,6 +1914,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_detection_selection() and 0xFFFF) != 9718) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_edit_completed() and 0xFFFF) != 48041) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_set_flagged() and 0xFFFF) != 62224) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1936,6 +1954,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_toggle_detection_selection() and 0xFFFF) != 35287) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_toggle_edit_completed() and 0xFFFF) != 64311) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_photo_ffi_checksum_method_photocontroller_toggle_flag() and 0xFFFF) != 37233) {
@@ -2774,6 +2795,12 @@ public interface PhotoControllerInterface {
      */
     fun `lookupProjectCoverThumbnail`(`projectId`: kotlin.String): CachedImageInfoDto?
     
+    /**
+     * Records that `photo_ids` were exported and delivered with their current edits and
+     * metadata (call after the file reached its destination, e.g. the Photos library).
+     */
+    fun `markPhotosExported`(`photoIds`: List<kotlin.String>): kotlin.UInt
+    
     fun `moveOverlayLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String, `deltaX`: kotlin.Float, `deltaY`: kotlin.Float): LayerDto
     
     fun `openProject`(`projectId`: kotlin.String): ProjectSummaryDto
@@ -2871,6 +2898,11 @@ public interface PhotoControllerInterface {
     
     fun `setDetectionSelection`(`photoId`: kotlin.String, `detectionIds`: List<kotlin.String>): List<kotlin.String>
     
+    /**
+     * Sets the Completed workflow flag; returns how many photos changed.
+     */
+    fun `setEditCompleted`(`photoIds`: List<kotlin.String>, `completed`: kotlin.Boolean): kotlin.UInt
+    
     fun `setFlagged`(`photoIds`: List<kotlin.String>, `isFlagged`: kotlin.Boolean): kotlin.UInt
     
     fun `setLastViewedPhoto`(`photoId`: kotlin.String?)
@@ -2921,6 +2953,11 @@ public interface PhotoControllerInterface {
     fun `submitDetections`(`photoId`: kotlin.String, `detectorId`: kotlin.String, `detectorVersion`: kotlin.String, `detections`: List<DetectedObjectInputDto>): List<ProjectedDetectionDto>
     
     fun `toggleDetectionSelection`(`photoId`: kotlin.String, `detectionId`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * Toggles the Completed workflow flag and returns the new state.
+     */
+    fun `toggleEditCompleted`(`photoId`: kotlin.String): kotlin.Boolean
     
     fun `toggleFlag`(`photoId`: kotlin.String): kotlin.Boolean
     
@@ -4363,6 +4400,25 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    /**
+     * Records that `photo_ids` were exported and delivered with their current edits and
+     * metadata (call after the file reached its destination, e.g. the Photos library).
+     */
+    @Throws(PhotoFfiException::class)override fun `markPhotosExported`(`photoIds`: List<kotlin.String>): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_mark_photos_exported(
+        it,
+        
+        FfiConverterSequenceString.lower(`photoIds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `moveOverlayLayer`(`photoId`: kotlin.String, `layerId`: kotlin.String, `deltaX`: kotlin.Float, `deltaY`: kotlin.Float): LayerDto {
             return FfiConverterTypeLayerDto.lift(
     callWithHandle {
@@ -4925,6 +4981,25 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
     
 
     
+    /**
+     * Sets the Completed workflow flag; returns how many photos changed.
+     */
+    @Throws(PhotoFfiException::class)override fun `setEditCompleted`(`photoIds`: List<kotlin.String>, `completed`: kotlin.Boolean): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_set_edit_completed(
+        it,
+        
+        FfiConverterSequenceString.lower(`photoIds`),
+        FfiConverterBoolean.lower(`completed`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(PhotoFfiException::class)override fun `setFlagged`(`photoIds`: List<kotlin.String>, `isFlagged`: kotlin.Boolean): kotlin.UInt {
             return FfiConverterUInt.lift(
     callWithHandle {
@@ -5158,6 +5233,24 @@ open class PhotoController: Disposable, AutoCloseable, PhotoControllerInterface
         
         FfiConverterString.lower(`photoId`),
         FfiConverterString.lower(`detectionId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Toggles the Completed workflow flag and returns the new state.
+     */
+    @Throws(PhotoFfiException::class)override fun `toggleEditCompleted`(`photoId`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(PhotoFfiException) { _status ->
+    UniffiLib.uniffi_photo_ffi_fn_method_photocontroller_toggle_edit_completed(
+        it,
+        
+        FfiConverterString.lower(`photoId`),_status)
 }
     }
     )
@@ -8505,6 +8598,21 @@ data class PhotoItemDto (
     var `hasEdits`: kotlin.Boolean
     , 
     var `metadata`: IptcMetadataDto
+    , 
+    /**
+     * Completed workflow flag (set by the user when editing is finished).
+     */
+    var `isEditCompleted`: kotlin.Boolean
+    , 
+    /**
+     * When the photo was last exported (Unix seconds), if ever.
+     */
+    var `exportedUnixSecs`: kotlin.Long?
+    , 
+    /**
+     * `true` while the last export still matches the current edits and IPTC metadata.
+     */
+    var `isExportCurrent`: kotlin.Boolean
     
 ){
     
@@ -8537,6 +8645,9 @@ public object FfiConverterTypePhotoItemDto: FfiConverterRustBuffer<PhotoItemDto>
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterTypeIptcMetadataDto.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -8556,7 +8667,10 @@ public object FfiConverterTypePhotoItemDto: FfiConverterRustBuffer<PhotoItemDto>
             FfiConverterBoolean.allocationSize(value.`isFlagged`) +
             FfiConverterBoolean.allocationSize(value.`isMissing`) +
             FfiConverterBoolean.allocationSize(value.`hasEdits`) +
-            FfiConverterTypeIptcMetadataDto.allocationSize(value.`metadata`)
+            FfiConverterTypeIptcMetadataDto.allocationSize(value.`metadata`) +
+            FfiConverterBoolean.allocationSize(value.`isEditCompleted`) +
+            FfiConverterOptionalLong.allocationSize(value.`exportedUnixSecs`) +
+            FfiConverterBoolean.allocationSize(value.`isExportCurrent`)
     )
 
     override fun write(value: PhotoItemDto, buf: ByteBuffer) {
@@ -8576,6 +8690,9 @@ public object FfiConverterTypePhotoItemDto: FfiConverterRustBuffer<PhotoItemDto>
             FfiConverterBoolean.write(value.`isMissing`, buf)
             FfiConverterBoolean.write(value.`hasEdits`, buf)
             FfiConverterTypeIptcMetadataDto.write(value.`metadata`, buf)
+            FfiConverterBoolean.write(value.`isEditCompleted`, buf)
+            FfiConverterOptionalLong.write(value.`exportedUnixSecs`, buf)
+            FfiConverterBoolean.write(value.`isExportCurrent`, buf)
     }
 }
 

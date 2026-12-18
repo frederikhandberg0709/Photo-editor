@@ -348,6 +348,12 @@ pub struct PhotoItemDto {
     pub is_missing: bool,
     pub has_edits: bool,
     pub metadata: IptcMetadataDto,
+    /// Completed workflow flag (set by the user when editing is finished).
+    pub is_edit_completed: bool,
+    /// When the photo was last exported (Unix seconds), if ever.
+    pub exported_unix_secs: Option<i64>,
+    /// `true` while the last export still matches the current edits and IPTC metadata.
+    pub is_export_current: bool,
 }
 
 impl From<PhotoItem> for PhotoItemDto {
@@ -369,6 +375,9 @@ impl From<PhotoItem> for PhotoItemDto {
             is_missing: value.is_missing,
             has_edits: value.has_edits,
             metadata: value.metadata.into(),
+            is_edit_completed: value.is_edit_completed,
+            exported_unix_secs: value.exported_unix_secs,
+            is_export_current: value.is_export_current,
         }
     }
 }
@@ -2876,6 +2885,29 @@ impl PhotoController {
     ) -> Result<u32, PhotoFfiError> {
         let mut guard = self.write()?;
         Ok(guard.set_flagged(&photo_ids, is_flagged)?)
+    }
+
+    /// Sets the Completed workflow flag; returns how many photos changed.
+    pub fn set_edit_completed(
+        &self,
+        photo_ids: Vec<String>,
+        completed: bool,
+    ) -> Result<u32, PhotoFfiError> {
+        let mut guard = self.write()?;
+        Ok(guard.set_edit_completed(&photo_ids, completed)?)
+    }
+
+    /// Toggles the Completed workflow flag and returns the new state.
+    pub fn toggle_edit_completed(&self, photo_id: String) -> Result<bool, PhotoFfiError> {
+        let mut guard = self.write()?;
+        Ok(guard.toggle_edit_completed(&photo_id)?)
+    }
+
+    /// Records that `photo_ids` were exported and delivered with their current edits and
+    /// metadata (call after the file reached its destination, e.g. the Photos library).
+    pub fn mark_photos_exported(&self, photo_ids: Vec<String>) -> Result<u32, PhotoFfiError> {
+        let mut guard = self.write()?;
+        Ok(guard.mark_photos_exported(&photo_ids)?)
     }
 
     pub fn last_viewed_photo_id(&self) -> Result<Option<String>, PhotoFfiError> {

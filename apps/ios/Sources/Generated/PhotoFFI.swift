@@ -919,6 +919,12 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
      */
     func lookupProjectCoverThumbnail(projectId: String) throws  -> CachedImageInfoDto?
     
+    /**
+     * Records that `photo_ids` were exported and delivered with their current edits and
+     * metadata (call after the file reached its destination, e.g. the Photos library).
+     */
+    func markPhotosExported(photoIds: [String]) throws  -> UInt32
+    
     func moveOverlayLayer(photoId: String, layerId: String, deltaX: Float, deltaY: Float) throws  -> LayerDto
     
     func openProject(projectId: String) throws  -> ProjectSummaryDto
@@ -1016,6 +1022,11 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func setDetectionSelection(photoId: String, detectionIds: [String]) throws  -> [String]
     
+    /**
+     * Sets the Completed workflow flag; returns how many photos changed.
+     */
+    func setEditCompleted(photoIds: [String], completed: Bool) throws  -> UInt32
+    
     func setFlagged(photoIds: [String], isFlagged: Bool) throws  -> UInt32
     
     func setLastViewedPhoto(photoId: String?) throws 
@@ -1066,6 +1077,11 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     func submitDetections(photoId: String, detectorId: String, detectorVersion: String, detections: [DetectedObjectInputDto]) throws  -> [ProjectedDetectionDto]
     
     func toggleDetectionSelection(photoId: String, detectionId: String) throws  -> Bool
+    
+    /**
+     * Toggles the Completed workflow flag and returns the new state.
+     */
+    func toggleEditCompleted(photoId: String) throws  -> Bool
     
     func toggleFlag(photoId: String) throws  -> Bool
     
@@ -2057,6 +2073,20 @@ open func lookupProjectCoverThumbnail(projectId: String)throws  -> CachedImageIn
 })
 }
     
+    /**
+     * Records that `photo_ids` were exported and delivered with their current edits and
+     * metadata (call after the file reached its destination, e.g. the Photos library).
+     */
+open func markPhotosExported(photoIds: [String])throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_mark_photos_exported(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(photoIds),uniffiCallStatus
+    )
+})
+}
+    
 open func moveOverlayLayer(photoId: String, layerId: String, deltaX: Float, deltaY: Float)throws  -> LayerDto  {
     return try  FfiConverterTypeLayerDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -2449,6 +2479,20 @@ open func setDetectionSelection(photoId: String, detectionIds: [String])throws  
 })
 }
     
+    /**
+     * Sets the Completed workflow flag; returns how many photos changed.
+     */
+open func setEditCompleted(photoIds: [String], completed: Bool)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_set_edit_completed(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(photoIds),
+        FfiConverterBool.lower(completed),uniffiCallStatus
+    )
+})
+}
+    
 open func setFlagged(photoIds: [String], isFlagged: Bool)throws  -> UInt32  {
     return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -2620,6 +2664,19 @@ open func toggleDetectionSelection(photoId: String, detectionId: String)throws  
             self.uniffiCloneHandle(),
         FfiConverterString.lower(photoId),
         FfiConverterString.lower(detectionId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Toggles the Completed workflow flag and returns the new state.
+     */
+open func toggleEditCompleted(photoId: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_toggle_edit_completed(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),uniffiCallStatus
     )
 })
 }
@@ -6467,10 +6524,31 @@ public struct PhotoItemDto: Equatable, Hashable {
     public var isMissing: Bool
     public var hasEdits: Bool
     public var metadata: IptcMetadataDto
+    /**
+     * Completed workflow flag (set by the user when editing is finished).
+     */
+    public var isEditCompleted: Bool
+    /**
+     * When the photo was last exported (Unix seconds), if ever.
+     */
+    public var exportedUnixSecs: Int64?
+    /**
+     * `true` while the last export still matches the current edits and IPTC metadata.
+     */
+    public var isExportCurrent: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, fileName: String, sourcePath: String, isManagedCopy: Bool, format: PhotoFormatDto, width: UInt32, height: UInt32, exifOrientation: UInt8, fileSizeBytes: UInt64, contentHash: String, capturedUnixSecs: Int64?, importedUnixSecs: Int64, isFlagged: Bool, isMissing: Bool, hasEdits: Bool, metadata: IptcMetadataDto) {
+    public init(id: String, fileName: String, sourcePath: String, isManagedCopy: Bool, format: PhotoFormatDto, width: UInt32, height: UInt32, exifOrientation: UInt8, fileSizeBytes: UInt64, contentHash: String, capturedUnixSecs: Int64?, importedUnixSecs: Int64, isFlagged: Bool, isMissing: Bool, hasEdits: Bool, metadata: IptcMetadataDto, 
+        /**
+         * Completed workflow flag (set by the user when editing is finished).
+         */isEditCompleted: Bool, 
+        /**
+         * When the photo was last exported (Unix seconds), if ever.
+         */exportedUnixSecs: Int64?, 
+        /**
+         * `true` while the last export still matches the current edits and IPTC metadata.
+         */isExportCurrent: Bool) {
         self.id = id
         self.fileName = fileName
         self.sourcePath = sourcePath
@@ -6487,6 +6565,9 @@ public struct PhotoItemDto: Equatable, Hashable {
         self.isMissing = isMissing
         self.hasEdits = hasEdits
         self.metadata = metadata
+        self.isEditCompleted = isEditCompleted
+        self.exportedUnixSecs = exportedUnixSecs
+        self.isExportCurrent = isExportCurrent
     }
 
     
@@ -6520,7 +6601,10 @@ public struct FfiConverterTypePhotoItemDto: FfiConverterRustBuffer {
                 isFlagged: FfiConverterBool.read(from: &buf), 
                 isMissing: FfiConverterBool.read(from: &buf), 
                 hasEdits: FfiConverterBool.read(from: &buf), 
-                metadata: FfiConverterTypeIptcMetadataDto.read(from: &buf)
+                metadata: FfiConverterTypeIptcMetadataDto.read(from: &buf), 
+                isEditCompleted: FfiConverterBool.read(from: &buf), 
+                exportedUnixSecs: FfiConverterOptionInt64.read(from: &buf), 
+                isExportCurrent: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -6541,6 +6625,9 @@ public struct FfiConverterTypePhotoItemDto: FfiConverterRustBuffer {
         FfiConverterBool.write(value.isMissing, into: &buf)
         FfiConverterBool.write(value.hasEdits, into: &buf)
         FfiConverterTypeIptcMetadataDto.write(value.metadata, into: &buf)
+        FfiConverterBool.write(value.isEditCompleted, into: &buf)
+        FfiConverterOptionInt64.write(value.exportedUnixSecs, into: &buf)
+        FfiConverterBool.write(value.isExportCurrent, into: &buf)
     }
 }
 
@@ -11387,6 +11474,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_lookup_project_cover_thumbnail() != 39096) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_mark_photos_exported() != 15033) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_move_overlay_layer() != 62145) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11489,6 +11579,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_set_detection_selection() != 9718) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_set_edit_completed() != 48041) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_set_flagged() != 62224) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11526,6 +11619,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_toggle_detection_selection() != 35287) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_toggle_edit_completed() != 64311) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_toggle_flag() != 37233) {

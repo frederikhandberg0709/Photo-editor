@@ -239,6 +239,54 @@ final class ReviewTests: XCTestCase {
         XCTAssertEqual(ReviewFilter.completed.dto, .completed)
     }
 
+    @MainActor
+    func testFilterPanTracksFingerAndSettlesOnRelease() async throws {
+        let (store, photos) = try makeShoot(count: 3)
+        _ = try store.toggleFlag(photoId: photos[0].id)
+        let controller = ReviewViewController(store: store, project: try XCTUnwrap(store.activeProject()))
+        controller.view.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
+        controller.view.layoutIfNeeded()
+        let grid = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? UICollectionView }.first)
+        let bar = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? ReviewFilterBar }.first)
+
+        controller.updateFilterPan(translation: -120)
+        let preview = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? UICollectionView }.last)
+        XCTAssertEqual(grid.transform.tx, -120)
+        XCTAssertEqual(preview.transform.tx, 280)
+        XCTAssertEqual(preview.numberOfItems(inSection: 0), 1)
+        XCTAssertEqual(bar.filter, .all)
+        let thumb = try XCTUnwrap(bar.subviews.last)
+        XCTAssertFalse(thumb.isHidden)
+        let firstX = thumb.frame.minX
+        controller.updateFilterPan(translation: -60)
+        XCTAssertEqual(thumb.frame.minX - 2, (firstX - 2) / 2, accuracy: 0.5)
+        XCTAssertGreaterThan(thumb.frame.minX, 2)
+        XCTAssertEqual(grid.transform.tx, -60)
+        controller.endFilterPan(translation: -60, velocity: -1200, cancelled: true)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertNil(preview.superview)
+        XCTAssertTrue(thumb.isHidden)
+        XCTAssertEqual(grid.transform, .identity)
+        XCTAssertEqual(bar.filter, .all)
+
+        controller.updateFilterPan(translation: -240)
+        controller.endFilterPan(translation: -240, velocity: 0, cancelled: false)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertTrue(thumb.isHidden)
+        XCTAssertEqual(bar.filter, .selects)
+        XCTAssertEqual(grid.numberOfItems(inSection: 0), 1)
+        XCTAssertEqual(grid.transform, .identity)
+    }
+
+    @MainActor
+    func testFilterPanUsesDistanceAndDirectionalVelocity() {
+        XCTAssertFalse(ReviewViewController.shouldSwitchFilter(distance: 75, velocity: 0, width: 400))
+        XCTAssertTrue(ReviewViewController.shouldSwitchFilter(distance: 200, velocity: 0, width: 400))
+        XCTAssertTrue(ReviewViewController.shouldSwitchFilter(distance: 45, velocity: 900, width: 400))
+        XCTAssertFalse(ReviewViewController.shouldSwitchFilter(distance: 220, velocity: -800, width: 400))
+    }
+
+
     func testFilterSwipeOrderFollowsSegments() {
         XCTAssertEqual(ReviewFilter.allCases, [.all, .selects, .completed])
         XCTAssertNil(ReviewFilter.all.neighbor(-1))

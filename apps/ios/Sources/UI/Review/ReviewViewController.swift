@@ -11,7 +11,7 @@ import UIKit
 /// - **Export** saves straight to the Photos library: the Selects, all photos, or photos picked in
 ///   selection mode, with the remembered newsroom preset. Thumbnails badge edited, exported and
 ///   changed-since-export photos.
-final class ReviewViewController: UIViewController {
+final class ReviewViewController: UIViewController, UIGestureRecognizerDelegate {
     private enum Section { case main }
 
     private let store: PhotoStore
@@ -320,23 +320,7 @@ final class ReviewViewController: UIViewController {
         guard !isEmpty else {
             if emptyStateFilter != filter {
                 emptyStateFilter = filter
-                let empty: UIView
-                switch filter {
-                case .all:
-                    empty = makeImportEmptyState()
-                case .selects:
-                    empty = EmptyStateView(
-                        systemImage: "flag",
-                        title: "No selects yet",
-                        message: "Flag the keepers while reviewing: tap Flag in the full-screen view, press F, or long-press a thumbnail."
-                    )
-                case .completed:
-                    empty = EmptyStateView(
-                        systemImage: "flag.pattern.checkered",
-                        title: "Nothing completed yet",
-                        message: "Mark a photo Completed when its edit is finished: use the checkered flag in Edit, or long-press a thumbnail."
-                    )
-                }
+                let empty = makeEmptyState(for: filter)
                 collectionView.backgroundView = empty
                 emptyState = empty
             }
@@ -346,6 +330,25 @@ final class ReviewViewController: UIViewController {
             collectionView.backgroundView = nil
             emptyState = nil
             emptyStateFilter = nil
+        }
+    }
+
+    private func makeEmptyState(for filter: ReviewFilter) -> UIView {
+        switch filter {
+        case .all:
+            return makeImportEmptyState()
+        case .selects:
+            return EmptyStateView(
+                systemImage: "flag",
+                title: "No selects yet",
+                message: "Flag the keepers while reviewing: tap Flag in the full-screen view, press F, or long-press a thumbnail."
+            )
+        case .completed:
+            return EmptyStateView(
+                systemImage: "flag.pattern.checkered",
+                title: "Nothing completed yet",
+                message: "Mark a photo Completed when its edit is finished: use the checkered flag in Edit, or long-press a thumbnail."
+            )
         }
     }
 
@@ -363,7 +366,10 @@ final class ReviewViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let size = view.bounds.size
-        if collectionView.bounds.size != size { collectionView.bounds.size = size }
+        if collectionView.bounds.size != size {
+            resetFilterPan()
+            collectionView.bounds.size = size
+        }
         collectionView.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
         updateVisibleGridColumns()
     }
@@ -381,6 +387,7 @@ final class ReviewViewController: UIViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        resetFilterPan()
         // Hand the full-width back swipe back to whatever is pushed next (or the Projects list).
         navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = true
     }
@@ -402,15 +409,136 @@ final class ReviewViewController: UIViewController {
         NotificationCenter.default.post(name: ReviewFilter.didChangeNotification, object: self, userInfo: [ReviewFilter.userInfoKey: newFilter])
     }
 
-    /// Left and right swipes on the grid step through the filter segments, like paging.
+    // Keep the live grid and its selection intact until the drag commits.
+    private struct FilterPreview {
+        let filter: ReviewFilter
+        let grid: UICollectionView
+        let source: UICollectionViewDiffableDataSource<Section, String>
+    }
+
+    private var filterPreview: FilterPreview?
+    private var filterAnimator: UIViewPropertyAnimator?
+
     private func configureFilterSwipes() {
-        for direction: UISwipeGestureRecognizer.Direction in [.left, .right] {
-            let swipe = UISwipeGestureRecognizer(target: self, action: #selector(handleFilterSwipe(_:)))
-            swipe.direction = direction
-            collectionView.addGestureRecognizer(swipe)
-            // Resolve horizontal swipes before a diagonal drag can move the grid vertically.
-            collectionView.panGestureRecognizer.require(toFail: swipe)
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handleFilterPan(_:)))
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = self
+        collectionView.addGestureRecognizer(pan)
+        collectionView.panGestureRecognizer.require(toFail: pan)
+        if let back = navigationController?.interactivePopGestureRecognizer {
+            pan.require(toFail: back)
         }
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let pan = gestureRecognizer as? UIPanGestureRecognizer,
+              !isSelecting, !isGridPinching, presentedViewer == nil, filterPreview == nil
+        else { return false }
+        let v = pan.velocity(in: view)
+        return abs(v.x) > abs(v.y) && filter.neighbor(v.x < 0 ? 1 : -1) != nil
+    }
+
+    private func makeFilterPreview(_ target: ReviewFilter) -> FilterPreview {
+        var items = (try? store.listPhotos(filter: target.dto)) ?? []
+        if target == .all {
+            items += uncommitted(store.imports.pendingPhotos(forProject: project.id), catalogIds: Set(items.map(\.id)))
+        }
+        let layout = ReviewGridLayout()
+        layout.level = gridLayout.level
+        let grid = UICollectionView(frame: view.bounds, collectionViewLayout: layout)
+        grid.backgroundColor = .clear
+        grid.isUserInteractionEnabled = false
+        grid.contentInsetAdjustmentBehavior = .never
+        grid.contentInset = collectionView.adjustedContentInset
+        grid.register(ReviewThumbnailCell.self, forCellWithReuseIdentifier: ReviewThumbnailCell.reuseIdentifier)
+        view.insertSubview(grid, aboveSubview: collectionView)
+        let source = UICollectionViewDiffableDataSource<Section, String>(collectionView: grid) { [weak self, items] grid, path, _ in
+            guard let self else { return nil }
+            let cell = grid.dequeueReusableCell(withReuseIdentifier: ReviewThumbnailCell.reuseIdentifier, for: path) as! ReviewThumbnailCell
+            let photo = items[path.item]
+            cell.gridColumns = layout.columns
+            cell.configure(with: photo, pipeline: self.store.renditions, pixelSize: self.renditionSize(for: photo))
+            return cell
+        }
+        var snapshot = NSDiffableDataSourceSnapshot<Section, String>()
+        snapshot.appendSections([.main])
+        snapshot.appendItems(items.map(\.id))
+        source.applySnapshotUsingReloadData(snapshot)
+        grid.contentOffset = CGPoint(x: 0, y: -grid.contentInset.top)
+        if items.isEmpty {
+            grid.backgroundView = makeEmptyState(for: target)
+        } else if let anchor = mappedAnchor(for: target, ids: Set(snapshot.itemIdentifiers)),
+                  let path = source.indexPath(for: anchor.id) {
+            restore(anchor: anchor, at: path, in: grid)
+        }
+        return FilterPreview(filter: target, grid: grid, source: source)
+    }
+
+    @objc private func handleFilterPan(_ pan: UIPanGestureRecognizer) {
+        let x = pan.translation(in: view).x
+        switch pan.state {
+        case .began, .changed:
+            updateFilterPan(translation: x)
+        case .ended, .cancelled, .failed:
+            endFilterPan(translation: x, velocity: pan.velocity(in: view).x, cancelled: pan.state != .ended)
+        default: break
+        }
+    }
+
+    func updateFilterPan(translation x: CGFloat) {
+        let width = collectionView.bounds.width
+        guard width > 0 else { return }
+        let step = x < 0 ? 1 : -1
+        if let target = filter.neighbor(step), target != filterPreview?.filter {
+            filterPreview?.grid.removeFromSuperview()
+            filterPreview = makeFilterPreview(target)
+        }
+        guard let preview = filterPreview else { return }
+        let direction: CGFloat = preview.filter.rawValue > filter.rawValue ? -1 : 1
+        let distance = min(width, max(0, direction * x))
+        filterBar.trackSwipe(to: preview.filter, progress: distance / width)
+        collectionView.transform = CGAffineTransform(translationX: direction * distance, y: 0)
+        preview.grid.transform = CGAffineTransform(translationX: direction * (distance - width), y: 0)
+    }
+
+    func endFilterPan(translation x: CGFloat, velocity speed: CGFloat, cancelled: Bool) {
+        let width = collectionView.bounds.width
+        guard let preview = filterPreview else { return }
+        let direction: CGFloat = preview.filter.rawValue > filter.rawValue ? -1 : 1
+        let velocity = speed * direction
+        let commit = !cancelled && Self.shouldSwitchFilter(distance: x * direction, velocity: velocity, width: width)
+        let end = commit ? direction * width : 0
+        let remaining = abs(end - collectionView.transform.tx)
+        let duration = min(0.28, max(0.12, remaining / max(width * 3, abs(velocity))))
+        let animator = UIViewPropertyAnimator(duration: duration, curve: .easeOut) {
+            self.filterBar.trackSwipe(to: preview.filter, progress: commit ? 1 : 0)
+            self.collectionView.transform = CGAffineTransform(translationX: end, y: 0)
+            preview.grid.transform = CGAffineTransform(translationX: end - direction * width, y: 0)
+        }
+        filterAnimator = animator
+        animator.addCompletion { [weak self] _ in
+            guard let self else { return }
+            self.filterAnimator = nil
+            self.resetFilterPan(selection: commit ? preview.filter : self.filter)
+            if commit {
+                UISelectionFeedbackGenerator().selectionChanged()
+                self.selectFilter(preview.filter)
+            }
+        }
+        animator.startAnimation()
+    }
+
+    static func shouldSwitchFilter(distance: CGFloat, velocity: CGFloat, width: CGFloat) -> Bool {
+        distance > 0 && distance + velocity * 0.18 >= width * 0.4
+    }
+
+    private func resetFilterPan(selection: ReviewFilter? = nil) {
+        filterBar.finishSwipe(at: selection ?? filter)
+        filterAnimator?.stopAnimation(true)
+        filterAnimator = nil
+        filterPreview?.grid.removeFromSuperview()
+        filterPreview = nil
+        collectionView.transform = .identity
     }
 
     // MARK: - Pinch to zoom the grid
@@ -444,7 +572,7 @@ final class ReviewViewController: UIViewController {
         // A fade still running from the last pinch would no longer line up with the new one.
         gridFade?.view.removeFromSuperview()
         gridFade = nil
-        guard gridPinch == nil, !isSelecting, presentedViewer == nil else { return }
+        guard filterPreview == nil, gridPinch == nil, !isSelecting, presentedViewer == nil else { return }
         let point = pinch.location(in: collectionView)
         let indexPath = collectionView.indexPathForItem(at: point) ?? collectionView.indexPathsForVisibleItems.min { a, b in
             let ca = gridLayout.frame(at: a.item), cb = gridLayout.frame(at: b.item)
@@ -690,21 +818,6 @@ final class ReviewViewController: UIViewController {
         }
     }
 
-    @objc private func handleFilterSwipe(_ swipe: UISwipeGestureRecognizer) {
-        guard !isSelecting, presentedViewer == nil,
-              let next = filter.neighbor(swipe.direction == .left ? 1 : -1)
-        else { return }
-        UISelectionFeedbackGenerator().selectionChanged()
-        selectFilter(next)
-        // Slide the grid in from the side the swipe came from, so it reads as moving between pages.
-        let transition = CATransition()
-        transition.type = .push
-        transition.subtype = swipe.direction == .left ? .fromRight : .fromLeft
-        transition.duration = 0.25
-        transition.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        collectionView.layer.add(transition, forKey: "filterSwipe")
-    }
-
     /// iOS 26's full-width back swipe would eat right swipes. Keep it on All Photos (no segment to
     /// the left, so a right swipe still goes back) and hand right swipes to the filter elsewhere;
     /// the edge back swipe always works.
@@ -715,38 +828,42 @@ final class ReviewViewController: UIViewController {
 
     private func setFilter(_ newFilter: ReviewFilter) {
         guard newFilter != filter else { return }
+        if filterPreview != nil { resetFilterPan() }
         // A tab tap can arrive while the pinch is settling, when reloads are deferred.
         finishGridSettle()
         defer { updateContentPopGesture() }
-        let anchor = positionAnchor()
-        if let anchor { filterPositions[filter] = anchor }
-        // Every filter is a subset of All in catalog order; map through All (plus pending imports)
-        // so switching between two subsets (Selects ↔ Completed) still lands near the same moment.
-        let fullOrder = filter == .all ? orderedIds : ((try? store.listPhotos(filter: .all)) ?? []).map(\.id)
+        if let anchor = positionAnchor() { filterPositions[filter] = anchor }
+        let ids = Set(((try? store.listPhotos(filter: newFilter.dto)) ?? []).map(\.id))
+        let mapped = mappedAnchor(for: newFilter, ids: ids)
         filter = newFilter
         filterBar.filter = newFilter
+        reload(animated: false, keepingPositionOf: mapped)
+        if mapped == nil {
+            collectionView.setContentOffset(CGPoint(x: 0, y: -collectionView.adjustedContentInset.top), animated: false)
+        }
+    }
 
+    private func mappedAnchor(for newFilter: ReviewFilter, ids newIds: Set<String>) -> (id: String, offset: CGFloat)? {
+        let anchor = positionAnchor()
         // Coming back to a filter restores where it was left. A first visit (or one whose saved
         // photo has left the filter) keeps the same moment in the shoot on screen: the anchor
         // itself, or the nearest photo that survives the filter.
         var mapped: (id: String, offset: CGFloat)?
-        let newIds = Set(((try? store.listPhotos(filter: newFilter.dto)) ?? []).map(\.id))
         if let saved = filterPositions[newFilter],
            newIds.contains(saved.id) || (newFilter == .all && pendingPhotoIds.contains(saved.id)) {
             mapped = saved
         } else if let anchor {
             if newFilter == .all || newIds.contains(anchor.id) {
                 mapped = anchor
-            } else if let start = fullOrder.firstIndex(of: anchor.id) {
+            } else {
+                let fullOrder = filter == .all ? orderedIds : ((try? store.listPhotos(filter: .all)) ?? []).map(\.id)
+                guard let start = fullOrder.firstIndex(of: anchor.id) else { return nil }
                 let after = fullOrder[start...].first(where: newIds.contains)
                 let before = fullOrder[..<start].last(where: newIds.contains)
                 if let id = after ?? before { mapped = (id, anchor.offset) }
             }
         }
-        reload(animated: false, keepingPositionOf: mapped)
-        if mapped == nil {
-            collectionView.setContentOffset(CGPoint(x: 0, y: -collectionView.adjustedContentInset.top), animated: false)
-        }
+        return mapped
     }
 
     /// The current photo if it's on screen, else the top-most visible photo, with its distance
@@ -772,6 +889,10 @@ final class ReviewViewController: UIViewController {
 
     private func restore(anchor: (id: String, offset: CGFloat)) {
         guard let indexPath = dataSource.indexPath(for: anchor.id) else { return }
+        restore(anchor: anchor, at: indexPath, in: collectionView)
+    }
+
+    private func restore(anchor: (id: String, offset: CGFloat), at indexPath: IndexPath, in collectionView: UICollectionView) {
         collectionView.layoutIfNeeded()
         guard let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame else { return }
         let inset = collectionView.adjustedContentInset

@@ -1,0 +1,78 @@
+name: Rust Backend & FFI CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-backend:
+    name: Rust Core & FFI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Clippy (-D warnings)
+        run: cargo clippy -p photo-core -p photo-ffi --all-targets -- -D warnings
+
+      - name: Run unit, integration, golden render & stress tests
+        run: cargo test -p photo-core -p photo-ffi
+
+      - name: Check UniFFI Swift & Kotlin binding drift
+        if: runner.os != 'Windows'
+        run: ./scripts/check-ffi-drift.sh
+
+  ios-simulator:
+    name: iOS Simulator Build & XCTest
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain + iOS Simulator target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build Apple Simulator XCFramework & Swift bindings
+        run: ./scripts/build-ffi-apple.sh --sim-only
+
+      - name: Verify zero Swift binding drift after rebuild
+        run: git diff --exit-code apps/ios/Sources/Generated/PhotoFFI.swift
+
+      - name: Build & test iOS Simulator shell
+        run: |
+          SIM_ID=$(xcrun simctl list devices available iPhone --json | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)['devices']
+          for runtime, devs in sorted(data.items(), reverse=True):
+              for d in devs:
+                  if d.get('isAvailable') and 'iPhone' in d.get('name', ''):
+                      print(d['udid'])
+                      sys.exit(0)
+          sys.exit(1)
+          ")
+          xcodebuild test \
+            -project apps/ios/PhotoEditor.xcodeproj \
+            -scheme PhotoEditor \
+            -destination "platform=iOS Simulator,id=${SIM_ID}" \
+            CODE_SIGNING_ALLOWED=NO

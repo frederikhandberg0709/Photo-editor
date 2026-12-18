@@ -144,7 +144,7 @@ pub fn ensure_not_symlink(path: &Path) -> Result<Metadata, CoreError> {
         if err.kind() == std::io::ErrorKind::NotFound {
             CoreError::NotFound(format!("path not found: {}", path.display()))
         } else {
-            CoreError::Io(err)
+            CoreError::from(err)
         }
     })?;
     if meta.file_type().is_symlink() {

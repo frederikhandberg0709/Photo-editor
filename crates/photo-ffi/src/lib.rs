@@ -1,25 +1,29 @@
-use std::sync::{Arc, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 
 use photo_core::{
     compare_image_buffers as core_compare_image_buffers,
-    compute_safe_crop_transform as core_compute_safe_crop_transform, render_source_photo_file,
-    AppController, AspectRatioLock, BatchBlurOptions, BatchBlurResult, BeforeAfterSnapshot,
-    BlurRegionLayer, CacheConfig, CacheStats, CachedImageInfo, CaptureExif, CatalogCounts,
-    ControllerRevisions, CoreError, CropAndStraighten, DecodeEvent, DecodeJobStatus, DecodeMode,
-    DecodeOptions, DecodePriority, DecodeQueueStats, DecodedImage, DefaultImageDecoder,
-    DetectedObject, DetectedObjectInput, DetectedObjectKind, DetectionProxyInput,
+    compute_safe_crop_transform as core_compute_safe_crop_transform, import_project_asset_file,
+    render_source_photo_file, stage_photo_imports, AppController, AspectRatioLock,
+    BatchBlurOptions, BatchBlurResult, BeforeAfterSnapshot, BlurRegionLayer, CacheConfig,
+    CacheStats, CachedImageInfo, CaptureExif, CatalogCounts, ControllerRevisions, CoreError,
+    CropAndStraighten, DecodeEvent, DecodeJobStatus, DecodeMode, DecodeOptions, DecodePriority,
+    DecodeQueueStats, DecodeRequest, DecodeWorker, DecodedImage, DefaultImageDecoder,
+    DetectedObject, DetectedObjectInput, DetectedObjectKind, DetectionCache, DetectionProxyInput,
     DetectionRunReport, DetectorSignature, EditTool, EmbeddedJpegMetadata, ExportCollisionPolicy,
-    ExportEvent, ExportEventKind, ExportItemResult, ExportItemStatus, ExportJobSummary,
-    ExportOutcome, ExportPreset, ExportedFile, GestureUpdate, HistoryState, ImageDecoder,
-    ImageParityMetrics, ImageTier, ImportFailure, ImportMode, ImportReport, IptcMetadata,
-    IptcMetadataPatch, Layer, LayerKind, LightAndColor, NormalizedRect, PackageExportOptions,
-    PackageExportReport, PackageFormat, PackageImportConflictPolicy, PackageImportOptions,
-    PackageImportReport, PackageInspectionReport, PackageIntegrityIssue, PackageIntegrityPolicy,
-    PackageIssueKind, PhotoAdjustments, PhotoEditGraph, PhotoFilter, PhotoFormat, PhotoItem,
-    PixelFormat, PlacedImageLayer, ProjectSummary, ProjectedDetection, RenderOptions,
-    RenderedImage, ResampleFilter, ResizeAnchor, SafeCropTransform, SourceStagingMode, TabItem,
-    TabViewState, WorkspaceSummary,
+    ExportEngine, ExportEvent, ExportEventKind, ExportItemResult, ExportItemStatus,
+    ExportJobSummary, ExportOutcome, ExportPreset, ExportedFile, GestureUpdate, HistoryState,
+    ImageCache, ImageDecoder, ImageParityMetrics, ImageTier, ImportEngine, ImportEvent,
+    ImportEventKind, ImportFailure, ImportItemOutcome, ImportJobSummary, ImportMode, ImportReport,
+    IptcMetadata, IptcMetadataPatch, Layer, LayerKind, LightAndColor, NormalizedRect,
+    PackageEngine, PackageEvent, PackageExportOptions, PackageExportReport, PackageFormat,
+    PackageImportConflictPolicy, PackageImportOptions, PackageImportReport,
+    PackageInspectionReport, PackageIntegrityIssue, PackageIntegrityPolicy, PackageIssueKind,
+    PackageJobKind, PackageJobOutcome, PackageJobSummary, PhotoAdjustments, PhotoEditGraph,
+    PhotoFilter, PhotoFormat, PhotoItem, PixelFormat, PlacedImageLayer, ProjectSummary,
+    ProjectedDetection, RenderOptions, RenderedImage, ResampleFilter, ResizeAnchor,
+    SafeCropTransform, SourceStagingMode, TabItem, TabViewState, WorkspaceSummary,
 };
 
 uniffi::setup_scaffolding!();
@@ -28,6 +32,18 @@ uniffi::setup_scaffolding!();
 pub enum PhotoFfiError {
     #[error("I/O error: {detail}")]
     Io { detail: String },
+    #[error("Disk full or storage quota exceeded: {detail}")]
+    DiskFull { detail: String },
+    #[error("Permission denied: {detail}")]
+    PermissionDenied { detail: String },
+    #[error("Missing source file: {path}")]
+    MissingSourceFile { path: String },
+    #[error("Missing overlay asset: {path}")]
+    MissingOverlayAsset { path: String },
+    #[error("Unsupported camera RAW format: {detail}")]
+    UnsupportedRaw { detail: String },
+    #[error("Invalid export preset: {detail}")]
+    InvalidPreset { detail: String },
     #[error("Corrupt or invalid serialized data: {detail}")]
     Serialization { detail: String },
     #[error("Invalid argument: {detail}")]
@@ -40,8 +56,8 @@ pub enum PhotoFfiError {
     UnsupportedSchemaVersion { found: u32, supported: u32 },
     #[error("Image decode error: {detail}")]
     Decode { detail: String },
-    #[error("Invalid project package: {detail}")]
-    InvalidPackage { detail: String },
+    #[error("Corrupt or invalid project package: {detail}")]
+    CorruptPackage { detail: String },
     #[error("Integrity error: {detail}")]
     IntegrityError { detail: String },
     #[error("Operation cancelled")]
@@ -56,6 +72,12 @@ impl From<CoreError> for PhotoFfiError {
             CoreError::Io(err) => Self::Io {
                 detail: err.to_string(),
             },
+            CoreError::DiskFull(detail) => Self::DiskFull { detail },
+            CoreError::PermissionDenied(detail) => Self::PermissionDenied { detail },
+            CoreError::MissingSourceFile { path } => Self::MissingSourceFile { path },
+            CoreError::MissingOverlayAsset { path } => Self::MissingOverlayAsset { path },
+            CoreError::UnsupportedRaw(detail) => Self::UnsupportedRaw { detail },
+            CoreError::InvalidPreset(detail) => Self::InvalidPreset { detail },
             CoreError::Serialization(detail) => Self::Serialization { detail },
             CoreError::InvalidArgument(detail) => Self::InvalidArgument { detail },
             CoreError::NotFound(detail) => Self::NotFound { detail },
@@ -64,7 +86,7 @@ impl From<CoreError> for PhotoFfiError {
                 Self::UnsupportedSchemaVersion { found, supported }
             }
             CoreError::Decode(detail) => Self::Decode { detail },
-            CoreError::InvalidPackage(detail) => Self::InvalidPackage { detail },
+            CoreError::InvalidPackage(detail) => Self::CorruptPackage { detail },
             CoreError::IntegrityError(detail) => Self::IntegrityError { detail },
             CoreError::Cancelled => Self::Cancelled,
         }
@@ -1693,7 +1715,13 @@ impl From<EmbeddedJpegMetadata> for EmbeddedJpegMetadataDto {
 /// Reads IPTC/XMP/EXIF/ICC metadata embedded in a JPEG file (e.g. to verify an export).
 #[uniffi::export]
 pub fn read_jpeg_file_metadata(path: String) -> Result<EmbeddedJpegMetadataDto, PhotoFfiError> {
-    let bytes = std::fs::read(&path).map_err(CoreError::from)?;
+    let bytes = std::fs::read(&path).map_err(|err| {
+        if err.kind() == std::io::ErrorKind::NotFound {
+            CoreError::MissingSourceFile { path: path.clone() }
+        } else {
+            CoreError::from(err)
+        }
+    })?;
     Ok(photo_core::read_jpeg_metadata(&bytes)?.into())
 }
 
@@ -2225,10 +2253,224 @@ pub trait PlatformObjectDetector: Send + Sync {
     ) -> Result<Vec<DetectedObjectInputDto>, PhotoFfiError>;
 }
 
+// -----------------------------------------------------------------------------
+// Milestone 8 DTOs: Background Photo Import & Portable Package Job Queues
+// -----------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[allow(clippy::large_enum_variant)]
+pub enum ImportItemOutcomeDto {
+    Imported { photo: PhotoItemDto },
+    SkippedDuplicate { path: String },
+    SkippedUnsupported { path: String },
+    Failed { path: String, reason: String },
+    Cancelled { path: String },
+}
+
+impl From<ImportItemOutcome> for ImportItemOutcomeDto {
+    fn from(value: ImportItemOutcome) -> Self {
+        match value {
+            ImportItemOutcome::Imported(photo) => Self::Imported {
+                photo: (*photo).into(),
+            },
+            ImportItemOutcome::SkippedDuplicate { path } => Self::SkippedDuplicate { path },
+            ImportItemOutcome::SkippedUnsupported { path } => Self::SkippedUnsupported { path },
+            ImportItemOutcome::Failed { path, reason } => Self::Failed { path, reason },
+            ImportItemOutcome::Cancelled { path } => Self::Cancelled { path },
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[allow(clippy::large_enum_variant)]
+pub enum ImportEventKindDto {
+    JobStarted,
+    PhotoProcessed {
+        index: u32,
+        outcome: ImportItemOutcomeDto,
+    },
+    JobFinished {
+        was_cancelled: bool,
+    },
+}
+
+impl From<ImportEventKind> for ImportEventKindDto {
+    fn from(value: ImportEventKind) -> Self {
+        match value {
+            ImportEventKind::JobStarted => Self::JobStarted,
+            ImportEventKind::PhotoProcessed { index, outcome } => Self::PhotoProcessed {
+                index,
+                outcome: outcome.into(),
+            },
+            ImportEventKind::JobFinished { was_cancelled } => Self::JobFinished { was_cancelled },
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ImportEventDto {
+    pub job_id: u64,
+    pub kind: ImportEventKindDto,
+    pub processed: u32,
+    pub total: u32,
+    pub fraction: f32,
+}
+
+impl From<ImportEvent> for ImportEventDto {
+    fn from(value: ImportEvent) -> Self {
+        Self {
+            fraction: value.fraction(),
+            job_id: value.job_id,
+            kind: value.kind.into(),
+            processed: value.processed,
+            total: value.total,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ImportJobSummaryDto {
+    pub job_id: u64,
+    pub project_id: String,
+    pub total: u32,
+    pub imported: u32,
+    pub skipped_duplicates: u32,
+    pub skipped_unsupported: u32,
+    pub failed: u32,
+    pub cancelled: u32,
+    pub is_finished: bool,
+    pub was_cancelled: bool,
+    pub report: ImportReportDto,
+}
+
+impl From<ImportJobSummary> for ImportJobSummaryDto {
+    fn from(value: ImportJobSummary) -> Self {
+        Self {
+            job_id: value.job_id,
+            project_id: value.project_id,
+            total: value.total,
+            imported: value.imported,
+            skipped_duplicates: value.skipped_duplicates,
+            skipped_unsupported: value.skipped_unsupported,
+            failed: value.failed,
+            cancelled: value.cancelled,
+            is_finished: value.is_finished,
+            was_cancelled: value.was_cancelled,
+            report: value.report.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PackageJobKindDto {
+    Export,
+    Import,
+}
+
+impl From<PackageJobKind> for PackageJobKindDto {
+    fn from(value: PackageJobKind) -> Self {
+        match value {
+            PackageJobKind::Export => Self::Export,
+            PackageJobKind::Import => Self::Import,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum PackageJobOutcomeDto {
+    Running,
+    ExportCompleted { report: PackageExportReportDto },
+    ImportCompleted { report: PackageImportReportDto },
+    Cancelled,
+    Failed { reason: String },
+}
+
+impl From<PackageJobOutcome> for PackageJobOutcomeDto {
+    fn from(value: PackageJobOutcome) -> Self {
+        match value {
+            PackageJobOutcome::Running => Self::Running,
+            PackageJobOutcome::ExportCompleted(report) => Self::ExportCompleted {
+                report: report.into(),
+            },
+            PackageJobOutcome::ImportCompleted(report) => Self::ImportCompleted {
+                report: report.into(),
+            },
+            PackageJobOutcome::Cancelled => Self::Cancelled,
+            PackageJobOutcome::Failed { reason } => Self::Failed { reason },
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PackageEventDto {
+    pub job_id: u64,
+    pub kind: PackageJobKindDto,
+    pub outcome: PackageJobOutcomeDto,
+}
+
+impl From<PackageEvent> for PackageEventDto {
+    fn from(value: PackageEvent) -> Self {
+        Self {
+            job_id: value.job_id,
+            kind: value.kind.into(),
+            outcome: value.outcome.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PackageJobSummaryDto {
+    pub job_id: u64,
+    pub kind: PackageJobKindDto,
+    pub is_finished: bool,
+    pub was_cancelled: bool,
+    pub outcome: PackageJobOutcomeDto,
+}
+
+impl From<PackageJobSummary> for PackageJobSummaryDto {
+    fn from(value: PackageJobSummary) -> Self {
+        Self {
+            job_id: value.job_id,
+            kind: value.kind.into(),
+            is_finished: value.is_finished,
+            was_cancelled: value.was_cancelled,
+            outcome: value.outcome.into(),
+        }
+    }
+}
+
 /// Thread-safe UniFFI facade over `photo_core::AppController`.
+///
+/// Concurrency contract (Milestone 8):
+/// - Interactive reads use shared `RwLock::read()`, allowing parallel UI readers.
+/// - Interactive edit/tab/undo mutations hold `RwLock::write()` only for microsecond in-memory
+///   updates and compact atomic writes (never blocked on `fsync` or background workers).
+/// - Cache, decode worker, export engine, import engine, and package engine handles are stored
+///   directly as `Arc`s so polling, cancellation, and stats never touch the controller lock.
+/// - Heavy I/O (photo import inspection/copying, asset import, missing-file stat, RAW/JPEG decode,
+///   authoritative rendering, batch export, bundle zipping/unzipping, and AI detection inference)
+///   executes completely outside the controller lock.
 #[derive(uniffi::Object)]
 pub struct PhotoController {
-    inner: Mutex<AppController>,
+    inner: Arc<RwLock<AppController>>,
+    cache: Arc<ImageCache>,
+    detection_cache: Arc<DetectionCache>,
+    decode_worker: Arc<DecodeWorker>,
+    export_engine: Arc<ExportEngine>,
+    import_engine: Arc<ImportEngine>,
+    package_engine: Arc<PackageEngine>,
+}
+
+impl Drop for PhotoController {
+    fn drop(&mut self) {
+        self.decode_worker.cancel_all();
+        self.export_engine.cancel_all();
+        self.import_engine.cancel_all();
+        self.package_engine.cancel_all();
+        if let Ok(mut guard) = self.inner.write() {
+            let _ = guard.flush_persistence();
+        }
+    }
 }
 
 #[uniffi::export]
@@ -2236,23 +2478,42 @@ impl PhotoController {
     #[uniffi::constructor]
     pub fn new(data_dir: String) -> Result<Self, PhotoFfiError> {
         let controller = AppController::new(&data_dir)?;
+        let cache = controller.image_cache();
+        let detection_cache = controller.detection_cache();
+        let decode_worker = controller.decode_worker();
+        let export_engine = controller.export_engine();
+        let import_engine = controller.import_engine();
+        let package_engine = controller.package_engine();
         Ok(Self {
-            inner: Mutex::new(controller),
+            inner: Arc::new(RwLock::new(controller)),
+            cache,
+            detection_cache,
+            decode_worker,
+            export_engine,
+            import_engine,
+            package_engine,
         })
     }
 
+    /// Flushes any deferred index persistence and background durability `fsync`s to disk.
+    pub fn flush_persistence(&self) -> Result<(), PhotoFfiError> {
+        let mut guard = self.write()?;
+        guard.flush_persistence()?;
+        Ok(())
+    }
+
     pub fn revisions(&self) -> Result<ControllerRevisionsDto, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.revisions().into())
     }
 
     pub fn workspace_summary(&self) -> Result<WorkspaceSummaryDto, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.workspace_summary().into())
     }
 
     pub fn export_presets(&self) -> Result<Vec<ExportPresetDto>, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.export_presets().iter().map(Into::into).collect())
     }
 
@@ -2261,32 +2522,32 @@ impl PhotoController {
     // -------------------------------------------------------------------------
 
     pub fn list_projects(&self) -> Result<Vec<ProjectSummaryDto>, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.list_projects().iter().map(Into::into).collect())
     }
 
     pub fn active_project(&self) -> Result<Option<ProjectSummaryDto>, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.active_project().map(Into::into))
     }
 
     pub fn active_project_id(&self) -> Result<Option<String>, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.active_project_id().map(ToString::to_string))
     }
 
     pub fn create_project(&self, name: String) -> Result<ProjectSummaryDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.create_project(&name)?.into())
     }
 
     pub fn open_project(&self, project_id: String) -> Result<ProjectSummaryDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.open_project(&project_id)?.into())
     }
 
     pub fn close_project(&self) -> Result<(), PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         guard.close_project();
         Ok(())
     }
@@ -2296,31 +2557,103 @@ impl PhotoController {
         project_id: String,
         new_name: String,
     ) -> Result<ProjectSummaryDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.rename_project(&project_id, &new_name)?.into())
     }
 
     pub fn delete_project(&self, project_id: String) -> Result<(), PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         guard.delete_project(&project_id)?;
         Ok(())
     }
 
     // -------------------------------------------------------------------------
-    // Catalog & Import
+    // Catalog & Import (lock-free staging + background ImportEngine)
     // -------------------------------------------------------------------------
 
+    /// Synchronously imports photos with all EXIF inspection, SHA-256 hashing, and managed-copy
+    /// I/O running completely outside the controller lock.
     pub fn import_photos(
         &self,
         paths: Vec<String>,
         mode: ImportModeDto,
     ) -> Result<ImportReportDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
-        Ok(guard.import_photos(&paths, mode.into())?.into())
+        let prep = {
+            let guard = self.read()?;
+            guard.prepare_photo_import()?
+        };
+        let report = stage_photo_imports(&prep, &paths, mode.into(), None, |_, _| {});
+        if !report.imported.is_empty() {
+            let mut guard = self.write()?;
+            guard.commit_staged_imports(&prep.project_id, &report.imported)?;
+        }
+        Ok(report.into())
+    }
+
+    /// Starts a non-blocking background photo import job. Heavy inspection, hashing, and copying
+    /// run off the caller thread; imported photos commit automatically upon completion.
+    pub fn start_import_photos(
+        &self,
+        paths: Vec<String>,
+        mode: ImportModeDto,
+    ) -> Result<u64, PhotoFfiError> {
+        let prep = {
+            let guard = self.read()?;
+            guard.prepare_photo_import()?
+        };
+        let path_bufs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+        let weak_ctrl = Arc::downgrade(&self.inner);
+        let commit_hook = Box::new(move |project_id: &str, items: &[PhotoItem]| {
+            if let Some(ctrl_arc) = weak_ctrl.upgrade() {
+                if let Ok(mut guard) = ctrl_arc.write() {
+                    guard.commit_staged_imports(project_id, items)?;
+                }
+            }
+            Ok(())
+        });
+        Ok(self
+            .import_engine
+            .start_import(prep, path_bufs, mode.into(), Some(commit_hook))?)
+    }
+
+    pub fn cancel_import(&self, job_id: u64) -> Result<bool, PhotoFfiError> {
+        Ok(self.import_engine.cancel_job(job_id))
+    }
+
+    pub fn cancel_all_imports(&self) -> Result<u32, PhotoFfiError> {
+        Ok(self.import_engine.cancel_all() as u32)
+    }
+
+    pub fn drain_import_events(&self) -> Result<Vec<ImportEventDto>, PhotoFfiError> {
+        Ok(self
+            .import_engine
+            .drain_events()
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    pub fn import_job_summary(
+        &self,
+        job_id: u64,
+    ) -> Result<Option<ImportJobSummaryDto>, PhotoFfiError> {
+        Ok(self.import_engine.job_summary(job_id).map(Into::into))
+    }
+
+    /// Blocks (without holding any controller lock) until the import job finishes or times out.
+    pub fn wait_for_import_job(
+        &self,
+        job_id: u64,
+        timeout_ms: u64,
+    ) -> Result<Option<ImportJobSummaryDto>, PhotoFfiError> {
+        Ok(self
+            .import_engine
+            .wait_for_job(job_id, Duration::from_millis(timeout_ms))
+            .map(Into::into))
     }
 
     pub fn list_photos(&self, filter: PhotoFilterDto) -> Result<Vec<PhotoItemDto>, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard
             .list_photos(filter.into())
             .into_iter()
@@ -2329,22 +2662,41 @@ impl PhotoController {
     }
 
     pub fn get_photo(&self, photo_id: String) -> Result<Option<PhotoItemDto>, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.get_photo(&photo_id).map(Into::into))
     }
 
     pub fn catalog_counts(&self) -> Result<CatalogCountsDto, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.catalog_counts().into())
     }
 
+    /// Checks filesystem availability of catalog source photos completely outside controller locks.
     pub fn refresh_missing_status(&self) -> Result<u32, PhotoFfiError> {
-        let mut guard = self.lock()?;
-        Ok(guard.refresh_missing_status()?)
+        let (project_id, snapshot) = {
+            let guard = self.read()?;
+            guard.snapshot_missing_status_paths()?
+        };
+        let mut updates = Vec::new();
+        let mut missing_count = 0u32;
+        for (photo_id, source_path, prev_missing) in snapshot {
+            let is_missing = !Path::new(&source_path).is_file();
+            if is_missing {
+                missing_count += 1;
+            }
+            if is_missing != prev_missing {
+                updates.push((photo_id, is_missing));
+            }
+        }
+        if updates.is_empty() {
+            return Ok(missing_count);
+        }
+        let mut guard = self.write()?;
+        Ok(guard.apply_missing_status_updates(&project_id, &updates)?)
     }
 
     pub fn remove_photos(&self, photo_ids: Vec<String>) -> Result<u32, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.remove_photos(&photo_ids)?)
     }
 
@@ -2353,12 +2705,12 @@ impl PhotoController {
     // -------------------------------------------------------------------------
 
     pub fn toggle_flag(&self, photo_id: String) -> Result<bool, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.toggle_flag(&photo_id)?)
     }
 
     pub fn toggle_flags(&self, photo_ids: Vec<String>) -> Result<Vec<PhotoItemDto>, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .toggle_flags(&photo_ids)?
             .into_iter()
@@ -2371,17 +2723,17 @@ impl PhotoController {
         photo_ids: Vec<String>,
         is_flagged: bool,
     ) -> Result<u32, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.set_flagged(&photo_ids, is_flagged)?)
     }
 
     pub fn last_viewed_photo_id(&self) -> Result<Option<String>, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.last_viewed_photo_id().map(ToString::to_string))
     }
 
     pub fn set_last_viewed_photo(&self, photo_id: Option<String>) -> Result<(), PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         guard.set_last_viewed_photo(photo_id.as_deref())?;
         Ok(())
     }
@@ -2391,43 +2743,43 @@ impl PhotoController {
     // -------------------------------------------------------------------------
 
     pub fn list_tabs(&self) -> Result<Vec<TabItemDto>, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.list_tabs().iter().map(Into::into).collect())
     }
 
     pub fn active_tab_id(&self) -> Result<Option<String>, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.active_tab_id().map(ToString::to_string))
     }
 
     pub fn active_tab(&self) -> Result<Option<TabItemDto>, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.active_tab().map(Into::into))
     }
 
     pub fn open_tab(&self, photo_id: String) -> Result<TabItemDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.open_tab(&photo_id)?.into())
     }
 
     pub fn activate_tab(&self, tab_id: String) -> Result<TabItemDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.activate_tab(&tab_id)?.into())
     }
 
     pub fn reorder_tab(&self, tab_id: String, to_index: u32) -> Result<(), PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         guard.reorder_tab(&tab_id, to_index as usize)?;
         Ok(())
     }
 
     pub fn close_tab(&self, tab_id: String) -> Result<Option<String>, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.close_tab(&tab_id)?)
     }
 
     pub fn close_all_tabs(&self) -> Result<(), PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         guard.close_all_tabs()?;
         Ok(())
     }
@@ -2437,7 +2789,7 @@ impl PhotoController {
         tab_id: String,
         view_state: TabViewStateDto,
     ) -> Result<TabItemDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.update_tab_view_state(&tab_id, view_state.into())?.into())
     }
 
@@ -2446,7 +2798,7 @@ impl PhotoController {
         tab_id: String,
         is_dirty: bool,
     ) -> Result<TabItemDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.set_tab_dirty(&tab_id, is_dirty)?.into())
     }
 
@@ -2455,7 +2807,7 @@ impl PhotoController {
     // -------------------------------------------------------------------------
 
     pub fn get_edit_graph(&self, photo_id: String) -> Result<PhotoEditGraphDto, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.get_edit_graph(&photo_id)?.into())
     }
 
@@ -2463,12 +2815,12 @@ impl PhotoController {
         &self,
         photo_id: String,
     ) -> Result<BeforeAfterSnapshotDto, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.get_before_after_snapshot(&photo_id)?.into())
     }
 
     pub fn history_state(&self, photo_id: String) -> Result<HistoryStateDto, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.history_state(&photo_id)?.into())
     }
 
@@ -2477,7 +2829,7 @@ impl PhotoController {
         photo_id: String,
         light_and_color: LightAndColorDto,
     ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .update_light_and_color(&photo_id, light_and_color.into())?
             .into())
@@ -2488,7 +2840,7 @@ impl PhotoController {
         photo_id: String,
         geometry: CropAndStraightenDto,
     ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .update_crop_and_straighten(&photo_id, geometry.into())?
             .into())
@@ -2499,7 +2851,7 @@ impl PhotoController {
         photo_id: String,
         adjustments: PhotoAdjustmentsDto,
     ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .update_source_adjustments(&photo_id, adjustments.into())?
             .into())
@@ -2510,7 +2862,7 @@ impl PhotoController {
         photo_id: String,
         clockwise: bool,
     ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .rotate_photo_quarter_turn(&photo_id, clockwise)?
             .into())
@@ -2521,7 +2873,7 @@ impl PhotoController {
         photo_id: String,
         lock: Option<AspectRatioLockDto>,
     ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .set_crop_aspect_ratio_lock(&photo_id, lock.map(Into::into))?
             .into())
@@ -2534,7 +2886,7 @@ impl PhotoController {
         target_height: f32,
         anchor: ResizeAnchorDto,
     ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .resize_crop(&photo_id, target_width, target_height, anchor.into())?
             .into())
@@ -2546,7 +2898,7 @@ impl PhotoController {
         name: Option<String>,
         blur: BlurRegionLayerDto,
     ) -> Result<LayerDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .add_blur_region(&photo_id, name.as_deref(), blur.into())?
             .into())
@@ -2558,7 +2910,7 @@ impl PhotoController {
         name: Option<String>,
         placed: PlacedImageLayerDto,
     ) -> Result<LayerDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .add_placed_image(&photo_id, name.as_deref(), placed.into())?
             .into())
@@ -2570,7 +2922,7 @@ impl PhotoController {
         layer_id: String,
         blur: BlurRegionLayerDto,
     ) -> Result<LayerDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .update_blur_region(&photo_id, &layer_id, blur.into())?
             .into())
@@ -2582,7 +2934,7 @@ impl PhotoController {
         layer_id: String,
         placed: PlacedImageLayerDto,
     ) -> Result<LayerDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .update_placed_image(&photo_id, &layer_id, placed.into())?
             .into())
@@ -2595,7 +2947,7 @@ impl PhotoController {
         delta_x: f32,
         delta_y: f32,
     ) -> Result<LayerDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .move_overlay_layer(&photo_id, &layer_id, delta_x, delta_y)?
             .into())
@@ -2609,7 +2961,7 @@ impl PhotoController {
         target_height: f32,
         anchor: ResizeAnchorDto,
     ) -> Result<LayerDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .resize_overlay_layer(
                 &photo_id,
@@ -2627,7 +2979,7 @@ impl PhotoController {
         layer_id: String,
         new_name: String,
     ) -> Result<LayerDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.rename_layer(&photo_id, &layer_id, &new_name)?.into())
     }
 
@@ -2637,7 +2989,7 @@ impl PhotoController {
         layer_id: String,
         visible: bool,
     ) -> Result<LayerDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .set_layer_visible(&photo_id, &layer_id, visible)?
             .into())
@@ -2648,7 +3000,7 @@ impl PhotoController {
         photo_id: String,
         layer_id: String,
     ) -> Result<LayerDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.toggle_layer_visibility(&photo_id, &layer_id)?.into())
     }
 
@@ -2658,7 +3010,7 @@ impl PhotoController {
         layer_id: String,
         to_overlay_index: u32,
     ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .reorder_layer(&photo_id, &layer_id, to_overlay_index as usize)?
             .into())
@@ -2669,7 +3021,7 @@ impl PhotoController {
         photo_id: String,
         layer_id: String,
     ) -> Result<LayerDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.duplicate_layer(&photo_id, &layer_id)?.into())
     }
 
@@ -2678,7 +3030,7 @@ impl PhotoController {
         photo_id: String,
         layer_id: String,
     ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.delete_layer(&photo_id, &layer_id)?.into())
     }
 
@@ -2686,7 +3038,7 @@ impl PhotoController {
         &self,
         photo_id: String,
     ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.reset_photo_edits(&photo_id)?.into())
     }
 
@@ -2695,7 +3047,7 @@ impl PhotoController {
         photo_id: String,
         label: String,
     ) -> Result<String, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.begin_gesture(&photo_id, &label)?)
     }
 
@@ -2704,12 +3056,12 @@ impl PhotoController {
         photo_id: String,
         update: GestureUpdateDto,
     ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.update_gesture(&photo_id, update.into())?.into())
     }
 
     pub fn commit_gesture(&self, photo_id: String) -> Result<bool, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.commit_gesture(&photo_id)?)
     }
 
@@ -2717,17 +3069,17 @@ impl PhotoController {
         &self,
         photo_id: String,
     ) -> Result<PhotoEditGraphDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.cancel_gesture(&photo_id)?.into())
     }
 
     pub fn undo(&self, photo_id: String) -> Result<Option<PhotoEditGraphDto>, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.undo(&photo_id)?.map(Into::into))
     }
 
     pub fn redo(&self, photo_id: String) -> Result<Option<PhotoEditGraphDto>, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.redo(&photo_id)?.map(Into::into))
     }
 
@@ -2736,32 +3088,27 @@ impl PhotoController {
     // -------------------------------------------------------------------------
 
     pub fn cache_config(&self) -> Result<CacheConfigDto, PhotoFfiError> {
-        let cache = self.lock()?.image_cache();
-        Ok(cache.config().into())
+        Ok(self.cache.config().into())
     }
 
     pub fn set_cache_config(&self, config: CacheConfigDto) -> Result<(), PhotoFfiError> {
-        let cache = self.lock()?.image_cache();
-        Ok(cache.set_config(config.into())?)
+        Ok(self.cache.set_config(config.into())?)
     }
 
     pub fn cache_stats(&self) -> Result<CacheStatsDto, PhotoFfiError> {
-        let cache = self.lock()?.image_cache();
-        Ok(cache.stats().into())
+        Ok(self.cache.stats().into())
     }
 
     pub fn clear_memory_cache(&self) -> Result<(), PhotoFfiError> {
-        let cache = self.lock()?.image_cache();
-        cache.clear_memory();
+        self.cache.clear_memory();
         Ok(())
     }
 
     pub fn clear_disk_cache(&self) -> Result<(), PhotoFfiError> {
-        let cache = self.lock()?.image_cache();
-        Ok(cache.clear_all()?)
+        Ok(self.cache.clear_all()?)
     }
 
-    /// Synchronously decodes a photo without holding the controller lock during pixel decoding.
+    /// Synchronously decodes a photo without holding any controller lock during pixel decoding.
     pub fn decode_photo(
         &self,
         photo_id: String,
@@ -2769,7 +3116,7 @@ impl PhotoController {
         pixel_format: PixelFormatDto,
         max_long_edge: Option<u32>,
     ) -> Result<DecodedImageDto, PhotoFfiError> {
-        let (source_path, _) = self.lock()?.resolve_photo_source(&photo_id)?;
+        let (source_path, _) = self.read()?.resolve_photo_source(&photo_id)?;
         let options = DecodeOptions {
             mode: mode.into(),
             pixel_format: pixel_format.into(),
@@ -2786,13 +3133,9 @@ impl PhotoController {
         photo_id: String,
         tier: ImageTierDto,
     ) -> Result<Option<CachedImageInfoDto>, PhotoFfiError> {
-        let (cache, hash) = {
-            let guard = self.lock()?;
-            let (_, hash) = guard.resolve_photo_source(&photo_id)?;
-            (guard.image_cache(), hash)
-        };
-        let key = cache.key_for(&hash, tier.into());
-        Ok(cache.lookup_info(&key).map(Into::into))
+        let (_, hash) = self.read()?.resolve_photo_source(&photo_id)?;
+        let key = self.cache.key_for(&hash, tier.into());
+        Ok(self.cache.lookup_info(&key).map(Into::into))
     }
 
     /// Loads a cached thumbnail or proxy buffer from memory/disk cache (or `None` if uncached).
@@ -2802,13 +3145,10 @@ impl PhotoController {
         tier: ImageTierDto,
         pixel_format: PixelFormatDto,
     ) -> Result<Option<DecodedImageDto>, PhotoFfiError> {
-        let (cache, hash) = {
-            let guard = self.lock()?;
-            let (_, hash) = guard.resolve_photo_source(&photo_id)?;
-            (guard.image_cache(), hash)
-        };
-        let key = cache.key_for(&hash, tier.into());
-        Ok(cache
+        let (_, hash) = self.read()?.resolve_photo_source(&photo_id)?;
+        let key = self.cache.key_for(&hash, tier.into());
+        Ok(self
+            .cache
             .get_or_load(&key, pixel_format.into())?
             .map(|(img, _)| (*img).clone().into()))
     }
@@ -2819,19 +3159,18 @@ impl PhotoController {
         photo_id: String,
         tier: ImageTierDto,
     ) -> Result<CachedImageInfoDto, PhotoFfiError> {
-        let (cache, source_path, hash) = {
-            let guard = self.lock()?;
-            let (source_path, hash) = guard.resolve_photo_source(&photo_id)?;
-            (guard.image_cache(), source_path, hash)
-        };
+        let (source_path, hash) = self.read()?.resolve_photo_source(&photo_id)?;
         let core_tier: ImageTier = tier.into();
-        let key = cache.key_for(&hash, core_tier);
-        if let Some(info) = cache.lookup_info(&key) {
+        let key = self.cache.key_for(&hash, core_tier);
+        if let Some(info) = self.cache.lookup_info(&key) {
             return Ok(info.into());
         }
-        let options = cache.config().decode_options_for(core_tier, PixelFormat::Rgba8);
+        let options = self
+            .cache
+            .config()
+            .decode_options_for(core_tier, PixelFormat::Rgba8);
         let decoded = Arc::new(DefaultImageDecoder::new().decode_file(&source_path, &options)?);
-        let info = cache.put(key, decoded)?;
+        let info = self.cache.put(key, decoded)?;
         Ok(info.into())
     }
 
@@ -2842,8 +3181,15 @@ impl PhotoController {
         priority: DecodePriorityDto,
         batch_tag: Option<String>,
     ) -> Result<u64, PhotoFfiError> {
-        let guard = self.lock()?;
-        Ok(guard.enqueue_rendition(&photo_id, tier.into(), priority.into(), batch_tag)?)
+        let (source_path, hash) = self.read()?.resolve_photo_source(&photo_id)?;
+        Ok(self.decode_worker.enqueue(DecodeRequest {
+            photo_id,
+            source_path,
+            content_hash: hash,
+            tier: tier.into(),
+            priority: priority.into(),
+            batch_tag,
+        }))
     }
 
     pub fn enqueue_rendition_batch(
@@ -2853,8 +3199,25 @@ impl PhotoController {
         priority: DecodePriorityDto,
         batch_tag: Option<String>,
     ) -> Result<Vec<u64>, PhotoFfiError> {
-        let guard = self.lock()?;
-        Ok(guard.enqueue_rendition_batch(&photo_ids, tier.into(), priority.into(), batch_tag)?)
+        let core_tier: ImageTier = tier.into();
+        let core_priority: DecodePriority = priority.into();
+        let requests: Vec<DecodeRequest> = {
+            let guard = self.read()?;
+            let mut reqs = Vec::with_capacity(photo_ids.len());
+            for photo_id in photo_ids {
+                let (source_path, hash) = guard.resolve_photo_source(&photo_id)?;
+                reqs.push(DecodeRequest {
+                    photo_id,
+                    source_path,
+                    content_hash: hash,
+                    tier: core_tier,
+                    priority: core_priority,
+                    batch_tag: batch_tag.clone(),
+                });
+            }
+            reqs
+        };
+        Ok(self.decode_worker.enqueue_batch(requests))
     }
 
     pub fn reprioritize_decode_job(
@@ -2862,28 +3225,28 @@ impl PhotoController {
         job_id: u64,
         priority: DecodePriorityDto,
     ) -> Result<bool, PhotoFfiError> {
-        let worker = self.lock()?.decode_worker();
-        Ok(worker.reprioritize_job(job_id, priority.into()))
+        Ok(self.decode_worker.reprioritize_job(job_id, priority.into()))
     }
 
     pub fn cancel_decode_job(&self, job_id: u64) -> Result<bool, PhotoFfiError> {
-        let worker = self.lock()?.decode_worker();
-        Ok(worker.cancel_job(job_id))
+        Ok(self.decode_worker.cancel_job(job_id))
     }
 
     pub fn cancel_decode_batch(&self, batch_tag: String) -> Result<u32, PhotoFfiError> {
-        let worker = self.lock()?.decode_worker();
-        Ok(worker.cancel_batch(&batch_tag) as u32)
+        Ok(self.decode_worker.cancel_batch(&batch_tag) as u32)
     }
 
     pub fn cancel_all_decodes(&self) -> Result<u32, PhotoFfiError> {
-        let worker = self.lock()?.decode_worker();
-        Ok(worker.cancel_all() as u32)
+        Ok(self.decode_worker.cancel_all() as u32)
     }
 
     pub fn drain_decode_events(&self) -> Result<Vec<DecodeEventDto>, PhotoFfiError> {
-        let worker = self.lock()?.decode_worker();
-        Ok(worker.drain_events().into_iter().map(Into::into).collect())
+        Ok(self
+            .decode_worker
+            .drain_events()
+            .into_iter()
+            .map(Into::into)
+            .collect())
     }
 
     pub fn wait_for_decode_job(
@@ -2891,20 +3254,20 @@ impl PhotoController {
         job_id: u64,
         timeout_ms: u64,
     ) -> Result<Option<DecodeEventDto>, PhotoFfiError> {
-        let worker = self.lock()?.decode_worker();
-        Ok(worker
+        Ok(self
+            .decode_worker
             .wait_for_job(job_id, Duration::from_millis(timeout_ms))
             .map(Into::into))
     }
 
     pub fn wait_for_decode_idle(&self, timeout_ms: u64) -> Result<bool, PhotoFfiError> {
-        let worker = self.lock()?.decode_worker();
-        Ok(worker.wait_for_idle(Duration::from_millis(timeout_ms)))
+        Ok(self
+            .decode_worker
+            .wait_for_idle(Duration::from_millis(timeout_ms)))
     }
 
     pub fn decode_queue_stats(&self) -> Result<DecodeQueueStatsDto, PhotoFfiError> {
-        let worker = self.lock()?.decode_worker();
-        Ok(worker.stats().into())
+        Ok(self.decode_worker.stats().into())
     }
 
     // -------------------------------------------------------------------------
@@ -2912,35 +3275,45 @@ impl PhotoController {
     // -------------------------------------------------------------------------
 
     /// Validates and copies a placed-image asset (e.g. transparent PNG logo) into the active
-    /// project's `assets/` folder without altering the original file.
+    /// project's `assets/` folder without altering the original file or holding controller locks.
     pub fn import_project_asset(&self, source_path: String) -> Result<String, PhotoFfiError> {
-        let mut guard = self.lock()?;
-        Ok(guard.import_project_asset(&source_path)?)
+        let (project_id, store) = self.read()?.prepare_asset_import()?;
+        Ok(import_project_asset_file(
+            &store,
+            &project_id,
+            Path::new(&source_path),
+        )?)
     }
 
-    /// Computes safe-bounds crop & straighten geometry for a catalog photo.
+    /// Computes safe-bounds crop & straighten geometry for a catalog photo (any fallback decode
+    /// runs outside controller locks).
     pub fn compute_safe_crop_bounds(
         &self,
         photo_id: String,
         geometry: CropAndStraightenDto,
     ) -> Result<SafeCropTransformDto, PhotoFfiError> {
-        let guard = self.lock()?;
-        Ok(guard
-            .compute_safe_crop_bounds(&photo_id, geometry.into())?
-            .into())
+        let (source_path, width, height) = self.read()?.resolve_crop_bounds_inputs(&photo_id)?;
+        let (w, h) = if width > 0 && height > 0 {
+            (width, height)
+        } else {
+            let decoded = DefaultImageDecoder::new().decode_file(
+                &source_path,
+                &DecodeOptions::full_quality(PixelFormat::Rgb8),
+            )?;
+            (decoded.original_width, decoded.original_height)
+        };
+        Ok(core_compute_safe_crop_transform(w, h, geometry.into()).into())
     }
 
     /// Authoritatively renders a catalog photo using its persisted edit graph without holding
-    /// the controller mutex during decoding or pixel compositing.
+    /// the controller lock during decoding or pixel compositing.
     pub fn render_photo(
         &self,
         photo_id: String,
         options: RenderOptionsDto,
     ) -> Result<RenderedImageDto, PhotoFfiError> {
-        let (source_path, format, graph, project_dir) = {
-            let guard = self.lock()?;
-            guard.resolve_render_inputs(&photo_id)?
-        };
+        let (source_path, format, graph, project_dir) =
+            self.read()?.resolve_render_inputs(&photo_id)?;
         let rendered = render_source_photo_file(
             &source_path,
             format,
@@ -2952,17 +3325,15 @@ impl PhotoController {
     }
 
     /// Authoritatively renders a catalog photo using an explicit edit graph without holding
-    /// the controller mutex during decoding or pixel compositing.
+    /// the controller lock during decoding or pixel compositing.
     pub fn render_photo_with_graph(
         &self,
         photo_id: String,
         edit_graph: PhotoEditGraphDto,
         options: RenderOptionsDto,
     ) -> Result<RenderedImageDto, PhotoFfiError> {
-        let (source_path, format, _, project_dir) = {
-            let guard = self.lock()?;
-            guard.resolve_render_inputs(&photo_id)?
-        };
+        let (source_path, format, _, project_dir) =
+            self.read()?.resolve_render_inputs(&photo_id)?;
         let core_graph: PhotoEditGraph = edit_graph.into();
         let rendered = render_source_photo_file(
             &source_path,
@@ -2979,7 +3350,7 @@ impl PhotoController {
     // -------------------------------------------------------------------------
 
     pub fn photo_metadata(&self, photo_id: String) -> Result<IptcMetadataDto, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.photo_metadata(&photo_id)?.into())
     }
 
@@ -2989,7 +3360,7 @@ impl PhotoController {
         photo_id: String,
         metadata: IptcMetadataDto,
     ) -> Result<PhotoItemDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.update_photo_metadata(&photo_id, metadata.into())?.into())
     }
 
@@ -2999,7 +3370,7 @@ impl PhotoController {
         photo_ids: Vec<String>,
         patch: IptcMetadataPatchDto,
     ) -> Result<u32, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.apply_metadata_to_photos(&photo_ids, &patch.into())?)
     }
 
@@ -3007,7 +3378,7 @@ impl PhotoController {
         &self,
         preset_id: String,
     ) -> Result<Option<ExportPresetDto>, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.get_export_preset(&preset_id).map(Into::into))
     }
 
@@ -3016,7 +3387,7 @@ impl PhotoController {
         &self,
         draft: ExportPresetDto,
     ) -> Result<ExportPresetDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.create_export_preset(draft.into())?.into())
     }
 
@@ -3024,22 +3395,22 @@ impl PhotoController {
         &self,
         preset: ExportPresetDto,
     ) -> Result<ExportPresetDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.update_export_preset(preset.into())?.into())
     }
 
     pub fn delete_export_preset(&self, preset_id: String) -> Result<(), PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.delete_export_preset(&preset_id)?)
     }
 
     pub fn reset_export_preset(&self, preset_id: String) -> Result<ExportPresetDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.reset_export_preset(&preset_id)?.into())
     }
 
     /// Exports one photo on the calling thread (call from a background queue). The controller
-    /// mutex is only held while resolving inputs, never while rendering or writing.
+    /// read lock is only held while resolving inputs, never while rendering or writing.
     pub fn export_photo(
         &self,
         photo_id: String,
@@ -3048,7 +3419,7 @@ impl PhotoController {
         collision_policy: ExportCollisionPolicyDto,
     ) -> Result<ExportOutcomeDto, PhotoFfiError> {
         let (source, settings) = {
-            let guard = self.lock()?;
+            let guard = self.read()?;
             let source = guard.prepare_export_sources(&[photo_id])?.remove(0);
             let settings =
                 guard.prepare_export_settings(&preset_id, &destination_dir, collision_policy.into())?;
@@ -3067,59 +3438,59 @@ impl PhotoController {
         collision_policy: ExportCollisionPolicyDto,
         max_parallel: u32,
     ) -> Result<u64, PhotoFfiError> {
-        let (engine, sources, mut settings) = {
-            let guard = self.lock()?;
+        let (sources, mut settings) = {
+            let guard = self.read()?;
             (
-                guard.export_engine(),
                 guard.prepare_export_sources(&photo_ids)?,
                 guard.prepare_export_settings(&preset_id, &destination_dir, collision_policy.into())?,
             )
         };
         settings.max_parallel = max_parallel;
-        Ok(engine.start_batch(sources, settings)?)
+        Ok(self.export_engine.start_batch(sources, settings)?)
     }
 
     pub fn cancel_export(&self, job_id: u64) -> Result<bool, PhotoFfiError> {
-        let engine = self.lock()?.export_engine();
-        Ok(engine.cancel_job(job_id))
+        Ok(self.export_engine.cancel_job(job_id))
     }
 
     pub fn cancel_all_exports(&self) -> Result<u32, PhotoFfiError> {
-        let engine = self.lock()?.export_engine();
-        Ok(engine.cancel_all() as u32)
+        Ok(self.export_engine.cancel_all() as u32)
     }
 
     pub fn drain_export_events(&self) -> Result<Vec<ExportEventDto>, PhotoFfiError> {
-        let engine = self.lock()?.export_engine();
-        Ok(engine.drain_events().into_iter().map(Into::into).collect())
+        Ok(self
+            .export_engine
+            .drain_events()
+            .into_iter()
+            .map(Into::into)
+            .collect())
     }
 
     pub fn export_job_summary(
         &self,
         job_id: u64,
     ) -> Result<Option<ExportJobSummaryDto>, PhotoFfiError> {
-        let engine = self.lock()?.export_engine();
-        Ok(engine.job_summary(job_id).map(Into::into))
+        Ok(self.export_engine.job_summary(job_id).map(Into::into))
     }
 
-    /// Blocks (without holding the controller mutex) until the job finishes or times out.
+    /// Blocks (without holding any controller lock) until the job finishes or times out.
     pub fn wait_for_export_job(
         &self,
         job_id: u64,
         timeout_ms: u64,
     ) -> Result<Option<ExportJobSummaryDto>, PhotoFfiError> {
-        let engine = self.lock()?.export_engine();
-        Ok(engine
+        Ok(self
+            .export_engine
             .wait_for_job(job_id, Duration::from_millis(timeout_ms))
             .map(Into::into))
     }
 
     // -------------------------------------------------------------------------
-    // Milestone 6: Project Export Preset Overrides & Portable Bundles
+    // Milestone 6 & 8: Project Export Preset Overrides & Portable Bundles
     // -------------------------------------------------------------------------
 
     pub fn project_export_preset_overrides(&self) -> Result<Vec<ExportPresetDto>, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard
             .project_export_preset_overrides()
             .iter()
@@ -3131,7 +3502,7 @@ impl PhotoController {
         &self,
         presets: Vec<ExportPresetDto>,
     ) -> Result<Vec<ExportPresetDto>, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         let core_presets = presets.into_iter().map(Into::into).collect();
         Ok(guard
             .set_project_export_preset_overrides(core_presets)?
@@ -3141,7 +3512,7 @@ impl PhotoController {
     }
 
     pub fn effective_export_presets(&self) -> Result<Vec<ExportPresetDto>, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard
             .effective_export_presets()
             .into_iter()
@@ -3159,12 +3530,12 @@ impl PhotoController {
     ) -> Result<PackageExportReportDto, PhotoFfiError> {
         let core_options: PackageExportOptions = options.into();
         let inputs = {
-            let guard = self.lock()?;
+            let guard = self.read()?;
             guard.prepare_project_package_inputs(&project_id, &core_options)?
         };
         Ok(photo_core::write_project_package(
             &inputs,
-            std::path::Path::new(&destination_path),
+            Path::new(&destination_path),
             &core_options,
         )?
         .into())
@@ -3179,7 +3550,7 @@ impl PhotoController {
     ) -> Result<PackageExportReportDto, PhotoFfiError> {
         let core_options: PackageExportOptions = options.into();
         let inputs = {
-            let guard = self.lock()?;
+            let guard = self.read()?;
             let active_id = guard
                 .active_project_id()
                 .ok_or(CoreError::NoActiveProject)?
@@ -3188,10 +3559,51 @@ impl PhotoController {
         };
         Ok(photo_core::write_project_package(
             &inputs,
-            std::path::Path::new(&destination_path),
+            Path::new(&destination_path),
             &core_options,
         )?
         .into())
+    }
+
+    /// Starts a non-blocking background portable project package export (directory or ZIP).
+    pub fn start_export_project_package(
+        &self,
+        project_id: String,
+        destination_path: String,
+        options: PackageExportOptionsDto,
+    ) -> Result<u64, PhotoFfiError> {
+        let core_options: PackageExportOptions = options.into();
+        let inputs = {
+            let guard = self.read()?;
+            guard.prepare_project_package_inputs(&project_id, &core_options)?
+        };
+        Ok(self.package_engine.start_export(
+            inputs,
+            PathBuf::from(destination_path),
+            core_options,
+        )?)
+    }
+
+    /// Starts a non-blocking background portable package export of the active project.
+    pub fn start_export_active_project_package(
+        &self,
+        destination_path: String,
+        options: PackageExportOptionsDto,
+    ) -> Result<u64, PhotoFfiError> {
+        let core_options: PackageExportOptions = options.into();
+        let inputs = {
+            let guard = self.read()?;
+            let active_id = guard
+                .active_project_id()
+                .ok_or(CoreError::NoActiveProject)?
+                .to_string();
+            guard.prepare_project_package_inputs(&active_id, &core_options)?
+        };
+        Ok(self.package_engine.start_export(
+            inputs,
+            PathBuf::from(destination_path),
+            core_options,
+        )?)
     }
 
     /// Read-only inspection and SHA-256 verification of a portable project package.
@@ -3199,20 +3611,99 @@ impl PhotoController {
         &self,
         package_path: String,
     ) -> Result<PackageInspectionReportDto, PhotoFfiError> {
-        Ok(photo_core::inspect_project_package(std::path::Path::new(&package_path))?.into())
+        Ok(photo_core::inspect_project_package(Path::new(&package_path))?.into())
     }
 
     /// Verifies and transactionally imports a `.photoproject` directory or `.photoproject.zip`
-    /// archive into this workspace.
+    /// archive into this workspace. Heavy ZIP extraction and SHA-256 verification execute
+    /// completely outside controller locks.
     pub fn import_project_package(
         &self,
         package_path: String,
         options: PackageImportOptionsDto,
     ) -> Result<PackageImportReportDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let core_options: PackageImportOptions = options.into();
+        let (store, existing_ids) = {
+            let guard = self.read()?;
+            guard.prepare_project_package_import()
+        };
+        let (manifest, report) = photo_core::import_project_package_into_store(
+            &store,
+            Path::new(&package_path),
+            &core_options,
+            &existing_ids,
+        )?;
+        let mut guard = self.write()?;
         Ok(guard
-            .import_project_package(&package_path, &options.into())?
+            .commit_imported_project_package(manifest, report, &core_options)?
             .into())
+    }
+
+    /// Starts a non-blocking background portable package import with automatic workspace commit.
+    pub fn start_import_project_package(
+        &self,
+        package_path: String,
+        options: PackageImportOptionsDto,
+    ) -> Result<u64, PhotoFfiError> {
+        let core_options: PackageImportOptions = options.into();
+        let (store, existing_ids) = {
+            let guard = self.read()?;
+            guard.prepare_project_package_import()
+        };
+        let weak_ctrl = Arc::downgrade(&self.inner);
+        let commit_hook = Box::new(
+            move |manifest, report, opts: &PackageImportOptions| -> Result<PackageImportReport, CoreError> {
+                if let Some(ctrl_arc) = weak_ctrl.upgrade() {
+                    if let Ok(mut guard) = ctrl_arc.write() {
+                        return guard.commit_imported_project_package(manifest, report, opts);
+                    }
+                }
+                Ok(report)
+            },
+        );
+        Ok(self.package_engine.start_import(
+            store,
+            PathBuf::from(package_path),
+            core_options,
+            existing_ids,
+            Some(commit_hook),
+        )?)
+    }
+
+    pub fn cancel_package_job(&self, job_id: u64) -> Result<bool, PhotoFfiError> {
+        Ok(self.package_engine.cancel_job(job_id))
+    }
+
+    pub fn cancel_all_package_jobs(&self) -> Result<u32, PhotoFfiError> {
+        Ok(self.package_engine.cancel_all() as u32)
+    }
+
+    pub fn drain_package_events(&self) -> Result<Vec<PackageEventDto>, PhotoFfiError> {
+        Ok(self
+            .package_engine
+            .drain_events()
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    pub fn package_job_summary(
+        &self,
+        job_id: u64,
+    ) -> Result<Option<PackageJobSummaryDto>, PhotoFfiError> {
+        Ok(self.package_engine.job_summary(job_id).map(Into::into))
+    }
+
+    /// Blocks (without holding any controller lock) until the package job finishes or times out.
+    pub fn wait_for_package_job(
+        &self,
+        job_id: u64,
+        timeout_ms: u64,
+    ) -> Result<Option<PackageJobSummaryDto>, PhotoFfiError> {
+        Ok(self
+            .package_engine
+            .wait_for_job(job_id, Duration::from_millis(timeout_ms))
+            .map(Into::into))
     }
 
     // -------------------------------------------------------------------------
@@ -3225,17 +3716,19 @@ impl PhotoController {
         detector_id: String,
         detector_version: String,
     ) -> Result<bool, PhotoFfiError> {
-        let guard = self.lock()?;
-        Ok(guard.has_cached_detections(&photo_id, &detector_id, &detector_version)?)
+        let (_, hash) = self.read()?.resolve_photo_source(&photo_id)?;
+        let sig = DetectorSignature::new(detector_id, detector_version)?;
+        Ok(self.detection_cache.has_cached(&hash, &sig))
     }
 
     pub fn cached_detector_signatures(
         &self,
         photo_id: String,
     ) -> Result<Vec<DetectorSignatureDto>, PhotoFfiError> {
-        let guard = self.lock()?;
-        Ok(guard
-            .cached_detector_signatures(&photo_id)?
+        let (_, hash) = self.read()?.resolve_photo_source(&photo_id)?;
+        Ok(self
+            .detection_cache
+            .cached_signatures(&hash)
             .into_iter()
             .map(Into::into)
             .collect())
@@ -3245,9 +3738,10 @@ impl PhotoController {
         &self,
         photo_id: String,
     ) -> Result<Vec<DetectedObjectDto>, PhotoFfiError> {
-        let guard = self.lock()?;
-        Ok(guard
-            .detections_for_photo(&photo_id)?
+        let (_, hash) = self.read()?.resolve_photo_source(&photo_id)?;
+        Ok(self
+            .detection_cache
+            .get_all_for_photo(&hash)
             .into_iter()
             .map(Into::into)
             .collect())
@@ -3257,7 +3751,7 @@ impl PhotoController {
         &self,
         photo_id: String,
     ) -> Result<Vec<ProjectedDetectionDto>, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard
             .projected_detections(&photo_id)?
             .into_iter()
@@ -3266,20 +3760,17 @@ impl PhotoController {
     }
 
     /// Loads or generates the oriented proxy image for native on-device detection without holding
-    /// the controller mutex during decoding.
+    /// any controller lock during decoding.
     pub fn prepare_detection_proxy(
         &self,
         photo_id: String,
     ) -> Result<DetectionProxyInputDto, PhotoFfiError> {
-        let resolution = {
-            let guard = self.lock()?;
-            guard.resolve_detection_proxy_inputs(&photo_id)?
-        };
+        let resolution = self.read()?.resolve_detection_proxy_inputs(&photo_id)?;
         Ok(resolution.load_or_generate_proxy()?.into())
     }
 
     /// Ingests detected bounding boxes produced by a native platform detector on the oriented
-    /// proxy image and returns all projected detections aligned to the current crop/straighten.
+    /// proxy image. Detection cache disk persistence runs outside controller locks.
     pub fn submit_detections(
         &self,
         photo_id: String,
@@ -3287,18 +3778,23 @@ impl PhotoController {
         detector_version: String,
         detections: Vec<DetectedObjectInputDto>,
     ) -> Result<Vec<ProjectedDetectionDto>, PhotoFfiError> {
+        let (_, hash) = self.read()?.resolve_photo_source(&photo_id)?;
+        let sig = DetectorSignature::new(detector_id, detector_version)?;
         let core_inputs: Vec<DetectedObjectInput> =
             detections.into_iter().map(Into::into).collect();
-        let mut guard = self.lock()?;
+        let _ = self.detection_cache.put(&hash, &sig, &core_inputs)?;
+
+        let mut guard = self.write()?;
+        guard.sync_detection_selections_for_photo(&photo_id, &hash, true);
         Ok(guard
-            .submit_detections(&photo_id, &detector_id, &detector_version, &core_inputs)?
+            .projected_detections(&photo_id)?
             .into_iter()
             .map(Into::into)
             .collect())
     }
 
     /// Runs a platform detector callback against `photo_id` with content-hash + version caching.
-    /// Proxy decoding and native inference run completely outside the controller mutex.
+    /// Proxy decoding, native inference, and cache persistence all run completely outside controller locks.
     pub fn run_object_detector(
         &self,
         photo_id: String,
@@ -3307,10 +3803,10 @@ impl PhotoController {
     ) -> Result<DetectionRunReportDto, PhotoFfiError> {
         let sig = DetectorSignature::new(detector.detector_id(), detector.detector_version())?;
         let resolution = {
-            let guard = self.lock()?;
+            let guard = self.read()?;
             let res = guard.resolve_detection_proxy_inputs(&photo_id)?;
             if !force_rerun {
-                if let Some(cached) = res.detection_cache.get_for_detector(&res.content_hash, &sig)
+                if let Some(cached) = self.detection_cache.get_for_detector(&res.content_hash, &sig)
                 {
                     let projected = guard.projected_detections(&photo_id)?;
                     return Ok(DetectionRunReport {
@@ -3327,22 +3823,17 @@ impl PhotoController {
             res
         };
 
-        // Run proxy generation and platform ML inference outside the controller mutex.
+        // Run proxy generation, platform ML inference, and disk cache write outside controller locks.
         let proxy = resolution.load_or_generate_proxy()?;
         let raw_dtos = detector.detect_objects(proxy.into())?;
         let raw_inputs: Vec<DetectedObjectInput> = raw_dtos.into_iter().map(Into::into).collect();
-
-        let mut guard = self.lock()?;
-        let projected = guard.submit_detections(
-            &photo_id,
-            &sig.detector_id,
-            &sig.detector_version,
-            &raw_inputs,
-        )?;
-        let detector_objects = resolution
+        let detector_objects = self
             .detection_cache
-            .get_for_detector(&resolution.content_hash, &sig)
-            .unwrap_or_default();
+            .put(&resolution.content_hash, &sig, &raw_inputs)?;
+
+        let mut guard = self.write()?;
+        guard.sync_detection_selections_for_photo(&photo_id, &resolution.content_hash, true);
+        let projected = guard.projected_detections(&photo_id)?;
 
         Ok(DetectionRunReport {
             photo_id,
@@ -3360,13 +3851,22 @@ impl PhotoController {
         photo_id: String,
         detector_id: Option<String>,
     ) -> Result<bool, PhotoFfiError> {
-        let mut guard = self.lock()?;
-        Ok(guard.clear_detections(&photo_id, detector_id.as_deref())?)
+        let (_, hash) = self.read()?.resolve_photo_source(&photo_id)?;
+        let removed = self
+            .detection_cache
+            .clear_photo(&hash, detector_id.as_deref())?;
+        if removed {
+            let mut guard = self.write()?;
+            guard.sync_detection_selections_for_photo(&photo_id, &hash, true);
+        }
+        Ok(removed)
     }
 
     pub fn clear_all_detection_caches(&self) -> Result<(), PhotoFfiError> {
-        let mut guard = self.lock()?;
-        Ok(guard.clear_all_detection_caches()?)
+        self.detection_cache.clear_all()?;
+        let mut guard = self.write()?;
+        guard.clear_all_detection_selections();
+        Ok(())
     }
 
     pub fn toggle_detection_selection(
@@ -3374,7 +3874,7 @@ impl PhotoController {
         photo_id: String,
         detection_id: String,
     ) -> Result<bool, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.toggle_detection_selection(&photo_id, &detection_id)?)
     }
 
@@ -3383,12 +3883,12 @@ impl PhotoController {
         photo_id: String,
         detection_ids: Vec<String>,
     ) -> Result<Vec<String>, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.set_detection_selection(&photo_id, &detection_ids)?)
     }
 
     pub fn select_all_detections(&self, photo_id: String) -> Result<Vec<String>, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.select_all_detections(&photo_id)?)
     }
 
@@ -3397,18 +3897,18 @@ impl PhotoController {
         photo_id: String,
         kind: DetectedObjectKindDto,
     ) -> Result<Vec<String>, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         let core_kind: DetectedObjectKind = kind.into();
         Ok(guard.select_all_by_kind(&photo_id, &core_kind)?)
     }
 
     pub fn clear_detection_selection(&self, photo_id: String) -> Result<(), PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard.clear_detection_selection(&photo_id)?)
     }
 
     pub fn selected_detection_ids(&self, photo_id: String) -> Result<Vec<String>, PhotoFfiError> {
-        let guard = self.lock()?;
+        let guard = self.read()?;
         Ok(guard.selected_detection_ids(&photo_id)?)
     }
 
@@ -3419,7 +3919,7 @@ impl PhotoController {
         intensity: f32,
         padding: f32,
     ) -> Result<BatchBlurResultDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .create_blur_layers_from_selection(&photo_id, border_radius, intensity, padding)?
             .into())
@@ -3430,7 +3930,7 @@ impl PhotoController {
         photo_id: String,
         options: BatchBlurOptionsDto,
     ) -> Result<BatchBlurResultDto, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .create_blur_layers_from_selection_with_options(&photo_id, options.into())?
             .into())
@@ -3441,7 +3941,7 @@ impl PhotoController {
         photo_id: String,
         padding: f32,
     ) -> Result<Vec<LayerDto>, PhotoFfiError> {
-        let mut guard = self.lock()?;
+        let mut guard = self.write()?;
         Ok(guard
             .realign_detection_blur_layers(&photo_id, padding)?
             .into_iter()
@@ -3451,9 +3951,15 @@ impl PhotoController {
 }
 
 impl PhotoController {
-    fn lock(&self) -> Result<std::sync::MutexGuard<'_, AppController>, PhotoFfiError> {
-        self.inner.lock().map_err(|err| PhotoFfiError::Internal {
-            detail: format!("controller mutex poisoned: {err}"),
+    fn read(&self) -> Result<RwLockReadGuard<'_, AppController>, PhotoFfiError> {
+        self.inner.read().map_err(|err| PhotoFfiError::Internal {
+            detail: format!("controller rwlock poisoned: {err}"),
+        })
+    }
+
+    fn write(&self) -> Result<RwLockWriteGuard<'_, AppController>, PhotoFfiError> {
+        self.inner.write().map_err(|err| PhotoFfiError::Internal {
+            detail: format!("controller rwlock poisoned: {err}"),
         })
     }
 }
@@ -4085,7 +4591,7 @@ mod tests {
         assert!(ctrl.revisions().unwrap().export_presets > rev);
         assert!(matches!(
             ctrl.update_export_preset(ExportPresetDto { jpeg_quality: 0, ..custom.clone() }),
-            Err(PhotoFfiError::InvalidArgument { .. })
+            Err(PhotoFfiError::InvalidPreset { .. })
         ));
 
         let dest = root.join("out").to_string_lossy().into_owned();
@@ -4514,6 +5020,440 @@ mod tests {
         assert_eq!(undone.layers.len(), 1);
         let redone = ctrl.redo(photo_id).unwrap().expect("redo batch blur");
         assert_eq!(redone.layers.len(), 3);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn build_ffi_jpeg(w: u32, h: u32, seed: u8, quality: u8) -> Vec<u8> {
+        let mut pixels = vec![0u8; (w * h * 3) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                let idx = ((y * w + x) * 3) as usize;
+                pixels[idx] = ((x + seed as u32 * 5) % 256) as u8;
+                pixels[idx + 1] = ((y + seed as u32 * 11) % 256) as u8;
+                pixels[idx + 2] = (((x ^ y) + seed as u32 * 17) % 256) as u8;
+            }
+        }
+        DecodedImage {
+            width: w,
+            height: h,
+            pixel_format: PixelFormat::Rgb8,
+            pixels,
+            original_width: w,
+            original_height: h,
+            exif_orientation: 1,
+            icc_profile: None,
+            used_embedded_preview: false,
+        }
+        .encode_jpeg(quality)
+        .unwrap()
+    }
+
+    fn build_unsupported_raw_fixture() -> Vec<u8> {
+        let mut tiff = Vec::new();
+        tiff.extend_from_slice(b"II");
+        tiff.extend_from_slice(&42u16.to_le_bytes());
+        tiff.extend_from_slice(&8u32.to_le_bytes());
+        let entries: u16 = 3;
+        tiff.extend_from_slice(&entries.to_le_bytes());
+        let make = b"ProtoCam\0";
+        let model = b"Z-999\0";
+        let data_start = 8u32 + 2 + (entries as u32) * 12 + 4;
+        // Compression = 99
+        tiff.extend_from_slice(&0x0103u16.to_le_bytes());
+        tiff.extend_from_slice(&3u16.to_le_bytes());
+        tiff.extend_from_slice(&1u32.to_le_bytes());
+        tiff.extend_from_slice(&99u16.to_le_bytes());
+        tiff.extend_from_slice(&0u16.to_le_bytes());
+        // Make
+        tiff.extend_from_slice(&0x010Fu16.to_le_bytes());
+        tiff.extend_from_slice(&2u16.to_le_bytes());
+        tiff.extend_from_slice(&(make.len() as u32).to_le_bytes());
+        tiff.extend_from_slice(&data_start.to_le_bytes());
+        // Model
+        tiff.extend_from_slice(&0x0110u16.to_le_bytes());
+        tiff.extend_from_slice(&2u16.to_le_bytes());
+        tiff.extend_from_slice(&(model.len() as u32).to_le_bytes());
+        tiff.extend_from_slice(&(data_start + make.len() as u32).to_le_bytes());
+        tiff.extend_from_slice(&0u32.to_le_bytes());
+        tiff.extend_from_slice(make);
+        tiff.extend_from_slice(model);
+        tiff
+    }
+
+    #[test]
+    fn ffi_milestone8_typed_errors_and_background_import_package_queues() {
+        let root = std::env::temp_dir().join(format!("photo-ffi-m8-{}", uuid::Uuid::new_v4()));
+        let data_a = root.join("ws-a");
+        let data_b = root.join("ws-b");
+        let src_dir = root.join("src");
+        std::fs::create_dir_all(&src_dir).unwrap();
+
+        let ctrl = PhotoController::new(data_a.to_string_lossy().into_owned()).unwrap();
+        let proj = ctrl.create_project("FFI M8 Queues".into()).unwrap();
+
+        // 1. Typed error propagation over FFI.
+        assert!(matches!(
+            read_jpeg_file_metadata(src_dir.join("missing.jpg").to_string_lossy().into_owned()),
+            Err(PhotoFfiError::MissingSourceFile { .. })
+        ));
+        assert!(matches!(
+            ctrl.import_project_asset(src_dir.join("missing.png").to_string_lossy().into_owned()),
+            Err(PhotoFfiError::MissingOverlayAsset { .. })
+        ));
+        assert!(matches!(
+            ctrl.delete_export_preset("wire-standard".into()),
+            Err(PhotoFfiError::InvalidPreset { .. })
+        ));
+        let bad_pkg = root.join("broken.photoproject.zip");
+        std::fs::write(&bad_pkg, b"not-a-zip").unwrap();
+        assert!(matches!(
+            ctrl.inspect_project_package(bad_pkg.to_string_lossy().into_owned()),
+            Err(PhotoFfiError::CorruptPackage { .. })
+        ));
+        // DiskFull & PermissionDenied map cleanly through From<CoreError>.
+        let disk_full: PhotoFfiError = CoreError::from(std::io::Error::new(
+            std::io::ErrorKind::StorageFull,
+            "disk full",
+        ))
+        .into();
+        assert!(matches!(disk_full, PhotoFfiError::DiskFull { .. }));
+        let perm_denied: PhotoFfiError = CoreError::from(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "permission denied",
+        ))
+        .into();
+        assert!(matches!(perm_denied, PhotoFfiError::PermissionDenied { .. }));
+
+        // Unsupported camera RAW -> PhotoFfiError::UnsupportedRaw.
+        let raw_path = src_dir.join("PROTO.ARW");
+        std::fs::write(&raw_path, build_unsupported_raw_fixture()).unwrap();
+        let raw_rep = ctrl
+            .import_photos(
+                vec![raw_path.to_string_lossy().into_owned()],
+                ImportModeDto::ReferenceInPlace,
+            )
+            .unwrap();
+        let raw_id = raw_rep.imported[0].id.clone();
+        assert!(matches!(
+            ctrl.decode_photo(
+                raw_id,
+                DecodeModeDto::FullQuality,
+                PixelFormatDto::Rgb8,
+                None
+            ),
+            Err(PhotoFfiError::UnsupportedRaw { .. })
+        ));
+
+        // 2. Non-blocking background import via start_import_photos (commits automatically).
+        let mut jpg_paths = Vec::new();
+        for i in 0..8u8 {
+            let p = src_dir.join(format!("BG_{i:02}.jpg"));
+            std::fs::write(&p, build_ffi_jpeg(160, 120, i, 88)).unwrap();
+            jpg_paths.push(p.to_string_lossy().into_owned());
+        }
+        let imp_job = ctrl
+            .start_import_photos(jpg_paths, ImportModeDto::ReferenceInPlace)
+            .unwrap();
+        let imp_summary = ctrl
+            .wait_for_import_job(imp_job, 30_000)
+            .unwrap()
+            .expect("background import should finish");
+        assert_eq!(imp_summary.imported, 8);
+        assert!(imp_summary.is_finished);
+        assert!(!imp_summary.was_cancelled);
+        // Automatically committed to catalog (1 RAW + 8 JPEGs = 9 photos).
+        assert_eq!(ctrl.catalog_counts().unwrap().total, 9);
+        let imp_events = ctrl.drain_import_events().unwrap();
+        assert!(matches!(
+            imp_events.last().unwrap().kind,
+            ImportEventKindDto::JobFinished {
+                was_cancelled: false
+            }
+        ));
+
+        // 3. Non-blocking background package export & import via PackageEngine.
+        let bundle_zip = root.join("AsyncExport.photoproject.zip");
+        let exp_job = ctrl
+            .start_export_active_project_package(
+                bundle_zip.to_string_lossy().into_owned(),
+                PackageExportOptionsDto::default(),
+            )
+            .unwrap();
+        let exp_summary = ctrl
+            .wait_for_package_job(exp_job, 30_000)
+            .unwrap()
+            .expect("background package export should finish");
+        assert!(matches!(
+            exp_summary.outcome,
+            PackageJobOutcomeDto::ExportCompleted { ref report } if report.photo_count == 9
+        ));
+
+        let ctrl_b = PhotoController::new(data_b.to_string_lossy().into_owned()).unwrap();
+        let pkg_imp_job = ctrl_b
+            .start_import_project_package(
+                bundle_zip.to_string_lossy().into_owned(),
+                PackageImportOptionsDto {
+                    open_after_import: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let pkg_imp_summary = ctrl_b
+            .wait_for_package_job(pkg_imp_job, 30_000)
+            .unwrap()
+            .expect("background package import should finish");
+        assert!(matches!(
+            pkg_imp_summary.outcome,
+            PackageJobOutcomeDto::ImportCompleted { ref report }
+                if report.project.id == proj.id && report.imported_photo_count == 9
+        ));
+        assert_eq!(ctrl_b.active_project_id().unwrap().as_deref(), Some(proj.id.as_str()));
+        assert_eq!(ctrl_b.catalog_counts().unwrap().total, 9);
+        ctrl_b.flush_persistence().unwrap();
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn ffi_milestone8_stress_interactive_edits_under_2ms_during_50_photo_batch_export() {
+        use std::time::Instant;
+
+        let root = std::env::temp_dir().join(format!("photo-ffi-m8-stress-{}", uuid::Uuid::new_v4()));
+        let data_dir = root.join("ws");
+        let src_dir = root.join("photos");
+        let extra_dir = root.join("extra-import");
+        let export_dir = root.join("export-out");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::create_dir_all(&extra_dir).unwrap();
+
+        let mut paths = Vec::with_capacity(50);
+        for i in 0..50u8 {
+            let p = src_dir.join(format!("FFI_WIRE_{i:03}.jpg"));
+            std::fs::write(&p, build_ffi_jpeg(640, 480, i, 90)).unwrap();
+            paths.push(p.to_string_lossy().into_owned());
+        }
+        let mut extra_paths = Vec::with_capacity(10);
+        for i in 0..10u8 {
+            let p = extra_dir.join(format!("EXTRA_{i:02}.jpg"));
+            std::fs::write(&p, build_ffi_jpeg(320, 240, 100 + i, 85)).unwrap();
+            extra_paths.push(p.to_string_lossy().into_owned());
+        }
+
+        let ctrl = Arc::new(PhotoController::new(data_dir.to_string_lossy().into_owned()).unwrap());
+        ctrl.create_project("FFI Concurrency Benchmark".into()).unwrap();
+        let report = ctrl
+            .import_photos(paths, ImportModeDto::ReferenceInPlace)
+            .unwrap();
+        let photo_ids: Vec<String> = report.imported.iter().map(|p| p.id.clone()).collect();
+        assert_eq!(photo_ids.len(), 50);
+
+        for pid in &photo_ids {
+            ctrl.update_light_and_color(
+                pid.clone(),
+                LightAndColorDto {
+                    exposure_ev: 0.3,
+                    contrast: 0.2,
+                    highlights: -0.25,
+                    shadows: 0.25,
+                    temperature: 0.1,
+                    tint: -0.05,
+                },
+            )
+            .unwrap();
+            ctrl.add_blur_region(
+                pid.clone(),
+                Some("Face".into()),
+                BlurRegionLayerDto {
+                    bounds: NormalizedRectDto {
+                        x: 0.2,
+                        y: 0.2,
+                        width: 0.2,
+                        height: 0.2,
+                    },
+                    border_radius: 1.0,
+                    intensity: 0.75,
+                    rotation_deg: 0.0,
+                    source_detection_id: None,
+                },
+            )
+            .unwrap();
+        }
+
+        let p0 = photo_ids[0].clone();
+        let p1 = photo_ids[1].clone();
+        let tab0 = ctrl.open_tab(p0.clone()).unwrap();
+        let tab1 = ctrl.open_tab(p1.clone()).unwrap();
+
+        // Launch ALL heavy background operations simultaneously:
+        // 1) 50-photo batch JPEG export
+        // 2) 50 background thumbnail decodes
+        // 3) Background ZIP package export
+        // 4) Background import of 10 additional photos
+        let export_job = ctrl
+            .start_export(
+                photo_ids.clone(),
+                "full-res".into(),
+                export_dir.to_string_lossy().into_owned(),
+                ExportCollisionPolicyDto::Uniquify,
+                2,
+            )
+            .unwrap();
+        let _decode_jobs = ctrl
+            .enqueue_rendition_batch(
+                photo_ids.clone(),
+                ImageTierDto::Thumbnail,
+                DecodePriorityDto::Visible,
+                Some("ffi-stress".into()),
+            )
+            .unwrap();
+        let pkg_job = ctrl
+            .start_export_active_project_package(
+                root.join("LiveBundle.photoproject.zip")
+                    .to_string_lossy()
+                    .into_owned(),
+                PackageExportOptionsDto::default(),
+            )
+            .unwrap();
+        let import_job = ctrl
+            .start_import_photos(extra_paths, ImportModeDto::ReferenceInPlace)
+            .unwrap();
+
+        // Also run a concurrent UI reader thread polling revisions & tabs continuously.
+        let reader_stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let reader_ctrl = Arc::clone(&ctrl);
+        let reader_stop_clone = Arc::clone(&reader_stop);
+        let reader_handle = std::thread::spawn(move || {
+            while !reader_stop_clone.load(std::sync::atomic::Ordering::Relaxed) {
+                let _ = reader_ctrl.revisions().unwrap();
+                let _ = reader_ctrl.list_tabs().unwrap();
+                let _ = reader_ctrl.catalog_counts().unwrap();
+                std::thread::yield_now();
+            }
+        });
+
+        let mut gesture_latencies = Vec::new();
+        let mut mutation_latencies = Vec::new();
+
+        // Confirm 50-photo batch export is actively running.
+        assert!(!ctrl
+            .export_job_summary(export_job)
+            .unwrap()
+            .unwrap()
+            .is_finished);
+
+        ctrl.begin_gesture(p0.clone(), "Exposure".into()).unwrap();
+        for i in 1..=30 {
+            let t0 = Instant::now();
+            ctrl.update_gesture(
+                p0.clone(),
+                GestureUpdateDto::LightAndColor {
+                    light_and_color: LightAndColorDto {
+                        exposure_ev: -0.5 + i as f32 * 0.04,
+                        contrast: 0.2,
+                        highlights: -0.25,
+                        shadows: 0.25,
+                        temperature: 0.1,
+                        tint: -0.05,
+                    },
+                },
+            )
+            .unwrap();
+            gesture_latencies.push(t0.elapsed());
+        }
+        let t0 = Instant::now();
+        ctrl.commit_gesture(p0.clone()).unwrap();
+        mutation_latencies.push(t0.elapsed());
+
+        for i in 0..8 {
+            let t0 = Instant::now();
+            ctrl.update_light_and_color(
+                p0.clone(),
+                LightAndColorDto {
+                    exposure_ev: i as f32 * 0.1,
+                    contrast: 0.1,
+                    highlights: 0.0,
+                    shadows: 0.0,
+                    temperature: 0.0,
+                    tint: 0.0,
+                },
+            )
+            .unwrap();
+            mutation_latencies.push(t0.elapsed());
+
+            let t0 = Instant::now();
+            ctrl.undo(p0.clone()).unwrap();
+            mutation_latencies.push(t0.elapsed());
+
+            let t0 = Instant::now();
+            ctrl.redo(p0.clone()).unwrap();
+            mutation_latencies.push(t0.elapsed());
+
+            let t0 = Instant::now();
+            ctrl.activate_tab(if i % 2 == 0 {
+                tab0.id.clone()
+            } else {
+                tab1.id.clone()
+            })
+            .unwrap();
+            mutation_latencies.push(t0.elapsed());
+        }
+
+        // Verify the 50-photo batch export was still running during interactive edits!
+        assert!(
+            !ctrl
+                .export_job_summary(export_job)
+                .unwrap()
+                .unwrap()
+                .is_finished,
+            "50-photo batch export should still be active during interactive FFI edits"
+        );
+
+        reader_stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        reader_handle.join().unwrap();
+
+        let exp_summary = ctrl
+            .wait_for_export_job(export_job, 120_000)
+            .unwrap()
+            .expect("50-photo export should complete");
+        assert_eq!(exp_summary.completed, 50);
+        assert_eq!(exp_summary.failed, 0);
+
+        let pkg_summary = ctrl
+            .wait_for_package_job(pkg_job, 60_000)
+            .unwrap()
+            .expect("package export should complete");
+        assert!(matches!(
+            pkg_summary.outcome,
+            PackageJobOutcomeDto::ExportCompleted { .. }
+        ));
+
+        let imp_summary = ctrl
+            .wait_for_import_job(import_job, 60_000)
+            .unwrap()
+            .expect("background import should complete");
+        assert_eq!(imp_summary.imported, 10);
+        assert_eq!(ctrl.catalog_counts().unwrap().total, 60);
+        assert!(ctrl.wait_for_decode_idle(60_000).unwrap());
+
+        gesture_latencies.sort();
+        mutation_latencies.sort();
+        let gesture_p95 = gesture_latencies[(gesture_latencies.len() * 95) / 100];
+        let mutation_median = mutation_latencies[mutation_latencies.len() / 2];
+        let mutation_p95 = mutation_latencies[(mutation_latencies.len() * 95) / 100];
+
+        assert!(
+            gesture_p95 < Duration::from_millis(2),
+            "FFI gesture p95 {gesture_p95:?} exceeded 2 ms budget during 50-photo export"
+        );
+        assert!(
+            mutation_median < Duration::from_millis(2),
+            "FFI edit mutation median {mutation_median:?} exceeded 2 ms budget during 50-photo export"
+        );
+        assert!(
+            mutation_p95 < Duration::from_millis(2),
+            "FFI edit mutation p95 {mutation_p95:?} exceeded 2 ms budget during 50-photo export"
+        );
 
         let _ = std::fs::remove_dir_all(&root);
     }

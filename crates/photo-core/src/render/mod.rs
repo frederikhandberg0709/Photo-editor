@@ -241,11 +241,8 @@ pub fn render_decoded_image_cancellable(
                     if placed.opacity <= 0.0 {
                         continue;
                     }
-                    let provider = asset_provider.ok_or_else(|| {
-                        CoreError::NotFound(format!(
-                            "no overlay asset provider available to load '{}'",
-                            placed.asset_path
-                        ))
+                    let provider = asset_provider.ok_or_else(|| CoreError::MissingOverlayAsset {
+                        path: placed.asset_path.clone(),
                     })?;
                     let overlay_img = provider.load_overlay(&placed.asset_path)?;
                     composite_placed_image(

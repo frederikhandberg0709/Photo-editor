@@ -1,7 +1,9 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
+use std::thread::{self, JoinHandle};
 
 use serde::{Deserialize, Serialize};
 
@@ -28,18 +30,291 @@ struct ProjectsIndexFile {
     projects: Vec<ProjectIndexEntry>,
 }
 
+#[derive(Default)]
+struct PersistenceState {
+    pending_manifests: HashMap<String, ProjectManifest>,
+    pending_index: Option<Vec<ProjectIndexEntry>>,
+    in_flight: usize,
+    shutdown: bool,
+    last_error: Option<String>,
+}
+
+/// Coalescing background persistence worker so interactive edit mutations never block on
+/// filesystem metadata locks or `fsync` (even while 50-photo batch exports saturate the SSD).
+struct PersistenceQueue {
+    data_dir: PathBuf,
+    state: Mutex<PersistenceState>,
+    work_cv: Condvar,
+    done_cv: Condvar,
+    thread: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl std::fmt::Debug for PersistenceQueue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let st = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        f.debug_struct("PersistenceQueue")
+            .field("pending_manifests", &st.pending_manifests.len())
+            .field("pending_index", &st.pending_index.is_some())
+            .field("in_flight", &st.in_flight)
+            .finish()
+    }
+}
+
+static ACTIVE_PERSISTENCE_QUEUES: OnceLock<Mutex<HashMap<PathBuf, Vec<Weak<PersistenceQueue>>>>> =
+    OnceLock::new();
+
+fn registry() -> &'static Mutex<HashMap<PathBuf, Vec<Weak<PersistenceQueue>>>> {
+    ACTIVE_PERSISTENCE_QUEUES.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn canonical_dir_key(dir: &Path) -> PathBuf {
+    std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf())
+}
+
+fn register_queue(key: &Path, queue: &Arc<PersistenceQueue>) {
+    let mut map = registry().lock().unwrap_or_else(|p| p.into_inner());
+    let list = map.entry(key.to_path_buf()).or_default();
+    list.retain(|w| w.strong_count() > 0);
+    list.push(Arc::downgrade(queue));
+}
+
+fn flush_queues_for_dir(key: &Path) {
+    if key.as_os_str().is_empty() {
+        return;
+    }
+    let queues: Vec<Arc<PersistenceQueue>> = {
+        let mut map = registry().lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(list) = map.get_mut(key) {
+            list.retain(|w| w.strong_count() > 0);
+            list.iter().filter_map(Weak::upgrade).collect()
+        } else {
+            Vec::new()
+        }
+    };
+    for q in queues {
+        q.flush();
+    }
+}
+
+impl PersistenceQueue {
+    fn new(data_dir: PathBuf) -> Arc<Self> {
+        Arc::new(Self {
+            data_dir,
+            state: Mutex::new(PersistenceState::default()),
+            work_cv: Condvar::new(),
+            done_cv: Condvar::new(),
+            thread: Mutex::new(None),
+        })
+    }
+
+    fn ensure_started(self: &Arc<Self>) {
+        let mut handle_guard = self.thread.lock().unwrap_or_else(|p| p.into_inner());
+        if handle_guard.is_some() {
+            return;
+        }
+        let shared = Arc::clone(self);
+        if let Ok(handle) = thread::Builder::new()
+            .name("photo-persist".to_string())
+            .spawn(move || persistence_worker_loop(shared))
+        {
+            *handle_guard = Some(handle);
+        }
+    }
+
+    fn enqueue_manifest(self: &Arc<Self>, manifest: ProjectManifest) {
+        self.ensure_started();
+        let mut st = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        if st.shutdown {
+            return;
+        }
+        st.pending_manifests.insert(manifest.id.clone(), manifest);
+        self.work_cv.notify_one();
+    }
+
+    fn enqueue_index(self: &Arc<Self>, entries: Vec<ProjectIndexEntry>) {
+        self.ensure_started();
+        let mut st = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        if st.shutdown {
+            return;
+        }
+        st.pending_index = Some(entries);
+        self.work_cv.notify_one();
+    }
+
+    fn cancel_project_and_wait(&self, project_id: &str) {
+        let mut st = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        st.pending_manifests.remove(project_id);
+        while st.in_flight > 0 {
+            st = self
+                .done_cv
+                .wait(st)
+                .unwrap_or_else(|p| p.into_inner());
+        }
+    }
+
+    /// Synchronously writes all queued manifests/index entries to disk and waits for any
+    /// in-flight background writes to complete.
+    fn flush(&self) {
+        let (manifests, index_opt) = {
+            let mut st = self.state.lock().unwrap_or_else(|p| p.into_inner());
+            let manifests: Vec<ProjectManifest> =
+                st.pending_manifests.drain().map(|(_, m)| m).collect();
+            let index_opt = st.pending_index.take();
+            (manifests, index_opt)
+        };
+
+        for manifest in &manifests {
+            let _ = write_manifest_to_disk(&self.data_dir, manifest, true);
+        }
+        if let Some(ref entries) = index_opt {
+            let _ = write_index_to_disk(&self.data_dir, entries, true);
+        }
+
+        let mut st = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        while st.in_flight > 0 {
+            st = self
+                .done_cv
+                .wait(st)
+                .unwrap_or_else(|p| p.into_inner());
+        }
+    }
+}
+
+impl Drop for PersistenceQueue {
+    fn drop(&mut self) {
+        {
+            let mut st = self.state.lock().unwrap_or_else(|p| p.into_inner());
+            st.shutdown = true;
+            self.work_cv.notify_all();
+        }
+        if let Some(handle) = self.thread.lock().unwrap_or_else(|p| p.into_inner()).take() {
+            let _ = handle.join();
+        }
+        // Safety fallback if the worker thread was never spawned.
+        let (manifests, index_opt) = {
+            let mut st = self.state.lock().unwrap_or_else(|p| p.into_inner());
+            let manifests: Vec<ProjectManifest> =
+                st.pending_manifests.drain().map(|(_, m)| m).collect();
+            let index_opt = st.pending_index.take();
+            (manifests, index_opt)
+        };
+        for manifest in &manifests {
+            let _ = write_manifest_to_disk(&self.data_dir, manifest, true);
+        }
+        if let Some(ref entries) = index_opt {
+            let _ = write_index_to_disk(&self.data_dir, entries, true);
+        }
+    }
+}
+
+fn persistence_worker_loop(queue: Arc<PersistenceQueue>) {
+    loop {
+        let (manifests, index_opt) = {
+            let mut st = queue.state.lock().unwrap_or_else(|p| p.into_inner());
+            while st.pending_manifests.is_empty() && st.pending_index.is_none() && !st.shutdown {
+                st = queue
+                    .work_cv
+                    .wait(st)
+                    .unwrap_or_else(|p| p.into_inner());
+            }
+            if st.pending_manifests.is_empty() && st.pending_index.is_none() && st.shutdown {
+                return;
+            }
+            let manifests: Vec<ProjectManifest> =
+                st.pending_manifests.drain().map(|(_, m)| m).collect();
+            let index_opt = st.pending_index.take();
+            st.in_flight += 1;
+            (manifests, index_opt)
+        };
+
+        let mut last_err: Option<String> = None;
+        for manifest in &manifests {
+            if let Err(err) = write_manifest_to_disk(&queue.data_dir, manifest, false) {
+                last_err = Some(err.to_string());
+            }
+        }
+        if let Some(ref entries) = index_opt {
+            if let Err(err) = write_index_to_disk(&queue.data_dir, entries, false) {
+                last_err = Some(err.to_string());
+            }
+        }
+
+        let mut st = queue.state.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(err) = last_err {
+            st.last_error = Some(err);
+        }
+        st.in_flight = st.in_flight.saturating_sub(1);
+        if st.in_flight == 0 {
+            queue.done_cv.notify_all();
+        }
+    }
+}
+
+fn write_manifest_to_disk(
+    data_dir: &Path,
+    manifest: &ProjectManifest,
+    sync: bool,
+) -> Result<(), CoreError> {
+    if data_dir.as_os_str().is_empty() {
+        return Ok(());
+    }
+    validate_project_id(&manifest.id)?;
+    let project_dir = data_dir.join("projects").join(&manifest.id);
+    std::fs::create_dir_all(&project_dir)?;
+    let path = project_dir.join("manifest.json");
+    atomic_write_json_impl(&path, manifest, false, sync)
+}
+
+fn write_index_to_disk(
+    data_dir: &Path,
+    entries: &[ProjectIndexEntry],
+    sync: bool,
+) -> Result<(), CoreError> {
+    if data_dir.as_os_str().is_empty() {
+        return Ok(());
+    }
+    let file = ProjectsIndexFile {
+        schema_version: PROJECT_SCHEMA_VERSION,
+        projects: entries.to_vec(),
+    };
+    let path = data_dir.join("projects_index.json");
+    atomic_write_json_impl(&path, &file, false, sync)
+}
+
 /// Manages atomic on-disk storage for projects under `data_dir`.
 #[derive(Debug, Clone)]
 pub struct ProjectStore {
     data_dir: PathBuf,
+    data_dir_key: PathBuf,
+    persistence: Arc<PersistenceQueue>,
 }
 
 impl ProjectStore {
     pub fn new(data_dir: PathBuf) -> Result<Self, CoreError> {
-        if !data_dir.as_os_str().is_empty() {
+        let data_dir_key = if !data_dir.as_os_str().is_empty() {
             std::fs::create_dir_all(data_dir.join("projects"))?;
+            let key = canonical_dir_key(&data_dir);
+            // Flush any other live ProjectStore writing to the same workspace directory so
+            // newly opened controllers always observe the latest persisted state.
+            flush_queues_for_dir(&key);
+            key
+        } else {
+            PathBuf::new()
+        };
+        let persistence = PersistenceQueue::new(data_dir.clone());
+        if !data_dir_key.as_os_str().is_empty() {
+            register_queue(&data_dir_key, &persistence);
         }
-        Ok(Self { data_dir })
+        Ok(Self {
+            data_dir,
+            data_dir_key,
+            persistence,
+        })
+    }
+
+    /// Flushes all queued background manifest/index writes to disk with `fsync`.
+    pub fn flush_durability(&self) {
+        self.persistence.flush();
     }
 
     pub fn data_dir(&self) -> &Path {
@@ -87,7 +362,7 @@ impl ProjectStore {
                 .map(|f| Some(f.presets))
                 .map_err(|err| CoreError::Serialization(format!("invalid export presets: {err}"))),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(err) => Err(CoreError::Io(err)),
+            Err(err) => Err(CoreError::from(err)),
         }
     }
 
@@ -108,13 +383,14 @@ impl ProjectStore {
         if self.data_dir.as_os_str().is_empty() {
             return Ok(Vec::new());
         }
+        flush_queues_for_dir(&self.data_dir_key);
 
         let mut entries: Vec<ProjectIndexEntry> = match std::fs::read_to_string(self.index_path()) {
             Ok(raw) => serde_json::from_str::<ProjectsIndexFile>(&raw)
                 .map(|idx| idx.projects)
                 .unwrap_or_default(),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-            Err(err) => return Err(CoreError::Io(err)),
+            Err(err) => return Err(CoreError::from(err)),
         };
 
         // Prune any entries whose manifest no longer exists on disk.
@@ -161,36 +437,41 @@ impl ProjectStore {
         Ok(entries)
     }
 
-    /// Atomically persists the recent-projects index.
+    /// Persists the recent-projects index asynchronously via the coalescing persistence queue.
     pub fn save_index(&self, entries: &[ProjectIndexEntry]) -> Result<(), CoreError> {
         if self.data_dir.as_os_str().is_empty() {
             return Ok(());
         }
-        let file = ProjectsIndexFile {
-            schema_version: PROJECT_SCHEMA_VERSION,
-            projects: entries.to_vec(),
-        };
-        atomic_write_json(&self.index_path(), &file)
+        self.persistence.enqueue_index(entries.to_vec());
+        Ok(())
     }
 
-    /// Saves a project's `manifest.json` atomically, creating the project directory if needed.
+    /// Persists a project's `manifest.json` asynchronously via the coalescing background queue
+    /// so interactive edit/tab/undo mutations execute zero blocking disk syscalls.
     pub fn save_manifest(&self, manifest: &ProjectManifest) -> Result<(), CoreError> {
         if self.data_dir.as_os_str().is_empty() {
             return Ok(());
         }
-        let project_dir = self.project_dir(&manifest.id)?;
-        std::fs::create_dir_all(&project_dir)?;
-        atomic_write_json(&project_dir.join("manifest.json"), manifest)
+        validate_project_id(&manifest.id)?;
+        self.persistence.enqueue_manifest(manifest.clone());
+        Ok(())
+    }
+
+    /// Synchronously writes a project's `manifest.json` to disk immediately (used on initial
+    /// project creation so the project directory exists immediately on disk).
+    pub fn save_manifest_sync(&self, manifest: &ProjectManifest) -> Result<(), CoreError> {
+        write_manifest_to_disk(&self.data_dir, manifest, false)
     }
 
     /// Loads and validates a project's `manifest.json` from disk.
     pub fn load_manifest(&self, project_id: &str) -> Result<ProjectManifest, CoreError> {
+        flush_queues_for_dir(&self.data_dir_key);
         let path = self.manifest_path(project_id)?;
         let raw = std::fs::read_to_string(&path).map_err(|err| {
             if err.kind() == std::io::ErrorKind::NotFound {
                 CoreError::NotFound(format!("project not found: {project_id}"))
             } else {
-                CoreError::Io(err)
+                CoreError::from(err)
             }
         })?;
         let manifest: ProjectManifest = serde_json::from_str(&raw)
@@ -210,11 +491,12 @@ impl ProjectStore {
         if self.data_dir.as_os_str().is_empty() {
             return Ok(());
         }
+        self.persistence.cancel_project_and_wait(project_id);
         let dir = self.project_dir(project_id)?;
         match std::fs::remove_dir_all(&dir) {
             Ok(()) => Ok(()),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(err) => Err(CoreError::Io(err)),
+            Err(err) => Err(CoreError::from(err)),
         }
     }
 
@@ -298,8 +580,23 @@ fn sanitize_file_name(name: &str) -> String {
     }
 }
 
-/// Atomically writes JSON to `path` via a sibling temporary file + `sync_all` + `rename`.
+/// Atomically writes pretty-printed JSON to `path` via a sibling temporary file + `sync_all` + `rename`.
 pub fn atomic_write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), CoreError> {
+    atomic_write_json_impl(path, value, true, true)
+}
+
+/// Atomically writes compact JSON to `path` via a sibling temporary file + `rename` without
+/// blocking the caller on `fsync` (pair with [`ProjectStore::flush_durability`]).
+pub fn atomic_write_json_fast<T: Serialize>(path: &Path, value: &T) -> Result<(), CoreError> {
+    atomic_write_json_impl(path, value, false, false)
+}
+
+fn atomic_write_json_impl<T: Serialize>(
+    path: &Path,
+    value: &T,
+    pretty: bool,
+    sync_immediately: bool,
+) -> Result<(), CoreError> {
     let parent = path
         .parent()
         .ok_or_else(|| CoreError::InvalidArgument(format!("invalid path: {}", path.display())))?;
@@ -311,24 +608,30 @@ pub fn atomic_write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), Cor
         .unwrap_or("data.json");
     let tmp_path = parent.join(format!(".{file_name}.{}.tmp", uuid::Uuid::new_v4()));
 
-    let serialized = serde_json::to_vec_pretty(value)
-        .map_err(|err| CoreError::Serialization(err.to_string()))?;
+    let serialized = if pretty {
+        serde_json::to_vec_pretty(value)
+    } else {
+        serde_json::to_vec(value)
+    }
+    .map_err(|err| CoreError::Serialization(err.to_string()))?;
 
     let write_result = (|| -> std::io::Result<()> {
         let mut file = File::create(&tmp_path)?;
         file.write_all(&serialized)?;
-        file.sync_all()?;
+        if sync_immediately {
+            file.sync_all()?;
+        }
         Ok(())
     })();
 
     if let Err(err) = write_result {
         let _ = std::fs::remove_file(&tmp_path);
-        return Err(CoreError::Io(err));
+        return Err(CoreError::from(err));
     }
 
     if let Err(err) = std::fs::rename(&tmp_path, path) {
         let _ = std::fs::remove_file(&tmp_path);
-        return Err(CoreError::Io(err));
+        return Err(CoreError::from(err));
     }
 
     Ok(())

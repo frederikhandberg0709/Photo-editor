@@ -297,10 +297,9 @@ impl ImageDecoder for DefaultImageDecoder {
     ) -> Result<DecodedImage, CoreError> {
         check_cancelled(cancel)?;
         if !path.is_file() {
-            return Err(CoreError::NotFound(format!(
-                "photo source file not found: {}",
-                path.display()
-            )));
+            return Err(CoreError::MissingSourceFile {
+                path: path.display().to_string(),
+            });
         }
 
         let format_hint = classify_photo_format(path);
@@ -345,10 +344,9 @@ impl ImageDecoder for DefaultImageDecoder {
 
     fn decode_linear_raw_file(&self, path: &Path) -> Result<DecodedLinearImage, CoreError> {
         if !path.is_file() {
-            return Err(CoreError::NotFound(format!(
-                "RAW source file not found: {}",
-                path.display()
-            )));
+            return Err(CoreError::MissingSourceFile {
+                path: path.display().to_string(),
+            });
         }
         let raw_source = open_raw_source(path)?;
         decode_linear_raw_source(&raw_source)
@@ -437,27 +435,38 @@ fn decode_jpeg_bytes(
     };
 
     // First decode headers to read coded dimensions, input colorspace, and ICC profile.
-    let mut header_decoder = JpegDecoder::new_with_options(
-        ZCursor::new(bytes),
-        DecoderOptions::default().jpeg_set_out_colorspace(out_colorspace),
-    );
-    attach_zune_cancel(&mut header_decoder, cancel);
-    header_decoder.decode_headers().map_err(map_zune_error)?;
+    const MAX_JPEG_EDGE: usize = 24_576;
+    const MAX_JPEG_PIXELS: u64 = 150_000_000;
+    let header_opts = DecoderOptions::default()
+        .set_max_width(MAX_JPEG_EDGE)
+        .set_max_height(MAX_JPEG_EDGE)
+        .jpeg_set_out_colorspace(out_colorspace);
+    let (coded_w, coded_h, input_cs, header_icc) =
+        panic::catch_unwind(AssertUnwindSafe(|| -> Result<_, CoreError> {
+            let mut header_decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), header_opts);
+            attach_zune_cancel(&mut header_decoder, cancel);
+            header_decoder.decode_headers().map_err(map_zune_error)?;
 
-    let info = header_decoder
-        .info()
-        .ok_or_else(|| CoreError::Decode("JPEG header decoded without dimensions".to_string()))?;
-    let coded_w = info.width as u32;
-    let coded_h = info.height as u32;
-    if coded_w == 0 || coded_h == 0 {
-        return Err(CoreError::Decode("JPEG has zero dimensions".to_string()));
-    }
+            let info = header_decoder.info().ok_or_else(|| {
+                CoreError::Decode("JPEG header decoded without dimensions".to_string())
+            })?;
+            let coded_w = info.width as u32;
+            let coded_h = info.height as u32;
+            if coded_w == 0 || coded_h == 0 {
+                return Err(CoreError::Decode("JPEG has zero dimensions".to_string()));
+            }
+            if (coded_w as u64).saturating_mul(coded_h as u64) > MAX_JPEG_PIXELS {
+                return Err(CoreError::Decode(format!(
+                    "JPEG dimensions {coded_w}x{coded_h} exceed maximum supported pixel limit"
+                )));
+            }
+            let input_cs = header_decoder.input_colorspace();
+            let icc = header_decoder.icc_profile().filter(|p| !p.is_empty());
+            Ok((coded_w, coded_h, input_cs, icc))
+        }))
+        .map_err(|_| CoreError::Decode("JPEG decoder encountered malformed header".to_string()))??;
 
-    let input_cs = header_decoder.input_colorspace();
-    let icc_profile = header_decoder
-        .icc_profile()
-        .filter(|p| !p.is_empty())
-        .or_else(|| extract_icc_profile_from_bytes(bytes));
+    let icc_profile = header_icc.or_else(|| extract_icc_profile_from_bytes(bytes));
 
     let (original_width, original_height) =
         oriented_dimensions(coded_w, coded_h, orientation, options.apply_exif_orientation);
@@ -555,21 +564,31 @@ fn decode_jpeg_with_scale(
         out_colorspace
     };
 
-    let mut dec_opts = DecoderOptions::default().jpeg_set_out_colorspace(request_cs);
+    let mut dec_opts = DecoderOptions::default()
+        .set_max_width(24_576)
+        .set_max_height(24_576)
+        .jpeg_set_out_colorspace(request_cs);
     if let Some(s) = scale {
         dec_opts = dec_opts.jpeg_set_scale(s);
     }
 
-    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), dec_opts);
-    attach_zune_cancel(&mut decoder, cancel);
-    decoder.decode_headers().map_err(map_zune_error)?;
+    let (out_w, out_h, raw_pixels) =
+        panic::catch_unwind(AssertUnwindSafe(|| -> Result<_, CoreError> {
+            let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), dec_opts);
+            attach_zune_cancel(&mut decoder, cancel);
+            decoder.decode_headers().map_err(map_zune_error)?;
 
-    let (out_w, out_h) = decoder
-        .output_dimensions()
-        .or_else(|| decoder.info().map(|i| (i.width as usize, i.height as usize)))
-        .ok_or_else(|| CoreError::Decode("unable to determine JPEG output dimensions".to_string()))?;
+            let (out_w, out_h) = decoder
+                .output_dimensions()
+                .or_else(|| decoder.info().map(|i| (i.width as usize, i.height as usize)))
+                .ok_or_else(|| {
+                    CoreError::Decode("unable to determine JPEG output dimensions".to_string())
+                })?;
 
-    let raw_pixels = decoder.decode().map_err(map_zune_error)?;
+            let raw_pixels = decoder.decode().map_err(map_zune_error)?;
+            Ok((out_w, out_h, raw_pixels))
+        }))
+        .map_err(|_| CoreError::Decode("JPEG decoder encountered malformed data".to_string()))??;
 
     let pixels = if is_cmyk {
         cmyk_to_rgb_or_rgba(&raw_pixels, out_colorspace == ColorSpace::RGBA)
@@ -651,16 +670,20 @@ fn decode_raw_source(
     cancel: Option<&Arc<AtomicBool>>,
 ) -> Result<DecodedImage, CoreError> {
     check_cancelled(cancel)?;
+    validate_tiff_ifd_acyclic(raw_source.buf())?;
 
     let container_orientation = read_exif_orientation_from_bytes(raw_source.buf(), PhotoFormat::Raw);
     let container_icc = extract_icc_profile_from_bytes(raw_source.buf());
+    let is_raw_container = sniff_photo_format(raw_source.buf()) == Some(PhotoFormat::Raw);
 
-    let decoder_result = catch_rawler_panic(|| rawler::get_decoder(raw_source));
+    let decoder_result = catch_rawler_panic(is_raw_container, || rawler::get_decoder(raw_source));
 
     match decoder_result {
         Ok(decoder) => {
             let params = RawDecodeParams::default();
-            let raw_meta = catch_rawler_panic(|| decoder.raw_metadata(raw_source, &params)).ok();
+            let raw_meta =
+                catch_rawler_panic(is_raw_container, || decoder.raw_metadata(raw_source, &params))
+                    .ok();
             let meta_orientation = raw_meta
                 .as_ref()
                 .and_then(|m| m.exif.orientation)
@@ -747,13 +770,13 @@ fn try_extract_rawler_preview(
     for step in probe_order {
         check_cancelled(cancel)?;
         let candidate = match step {
-            0 => catch_rawler_panic(|| decoder.full_image(raw_source, params))
+            0 => catch_rawler_panic(true, || decoder.full_image(raw_source, params))
                 .ok()
                 .flatten(),
-            1 => catch_rawler_panic(|| decoder.preview_image(raw_source, params))
+            1 => catch_rawler_panic(true, || decoder.preview_image(raw_source, params))
                 .ok()
                 .flatten(),
-            _ => catch_rawler_panic(|| decoder.thumbnail_image(raw_source, params))
+            _ => catch_rawler_panic(true, || decoder.thumbnail_image(raw_source, params))
                 .ok()
                 .flatten(),
         };
@@ -851,7 +874,7 @@ fn develop_raw_to_8bit(
     options: &DecodeOptions,
     cancel: Option<&Arc<AtomicBool>>,
 ) -> Result<DecodedImage, CoreError> {
-    let rawimage = catch_rawler_panic(|| decoder.raw_image(raw_source, params, false))?;
+    let rawimage = catch_rawler_panic(true, || decoder.raw_image(raw_source, params, false))?;
     check_cancelled(cancel)?;
 
     let raw_orient = rawimage.orientation.to_u16() as u8;
@@ -862,7 +885,7 @@ fn develop_raw_to_8bit(
     };
 
     let develop = RawDevelop::default();
-    let intermediate = catch_rawler_panic(|| develop.develop_intermediate(&rawimage))?;
+    let intermediate = catch_rawler_panic(true, || develop.develop_intermediate(&rawimage))?;
     check_cancelled(cancel)?;
 
     let (coded_w, coded_h, pixels) = intermediate_to_8bit(&intermediate, options.pixel_format);
@@ -914,12 +937,15 @@ fn develop_raw_to_8bit(
 }
 
 fn decode_linear_raw_source(raw_source: &RawSource) -> Result<DecodedLinearImage, CoreError> {
+    validate_tiff_ifd_acyclic(raw_source.buf())?;
     let container_orientation = read_exif_orientation_from_bytes(raw_source.buf(), PhotoFormat::Raw);
     let icc_profile = extract_icc_profile_from_bytes(raw_source.buf());
+    let is_raw_container = sniff_photo_format(raw_source.buf()) == Some(PhotoFormat::Raw);
 
-    let decoder = catch_rawler_panic(|| rawler::get_decoder(raw_source))?;
+    let decoder = catch_rawler_panic(is_raw_container, || rawler::get_decoder(raw_source))?;
     let params = RawDecodeParams::default();
-    let rawimage = catch_rawler_panic(|| decoder.raw_image(raw_source, &params, false))?;
+    let rawimage =
+        catch_rawler_panic(is_raw_container, || decoder.raw_image(raw_source, &params, false))?;
 
     let raw_orient = rawimage.orientation.to_u16() as u8;
     let orientation = if (1..=8).contains(&raw_orient) {
@@ -938,7 +964,8 @@ fn decode_linear_raw_source(raw_source: &RawSource) -> Result<DecodedLinearImage
         ProcessingStep::Calibrate,
         ProcessingStep::CropDefault,
     ]);
-    let intermediate = catch_rawler_panic(|| linear_develop.develop_intermediate(&rawimage))?;
+    let intermediate =
+        catch_rawler_panic(is_raw_container, || linear_develop.develop_intermediate(&rawimage))?;
 
     let (coded_w, coded_h, linear_rgb) = intermediate_to_linear_rgb_f32(&intermediate);
     let (width, height, pixels) = orient_buffer(&linear_rgb, coded_w, coded_h, 3, orientation);
@@ -1048,9 +1075,142 @@ fn sanitize_linear(v: f32) -> f32 {
     }
 }
 
-fn catch_rawler_panic<T>(f: impl FnOnce() -> rawler::Result<T>) -> Result<T, CoreError> {
+/// Pre-flight guard verifying that any TIFF/DNG/RAW container has an acyclic, bounded IFD graph
+/// before handing it to `rawler` (whose TIFF IFD walker does not guard against cyclic `next_ifd`
+/// or `SubIFDs` pointers).
+fn validate_tiff_ifd_acyclic(bytes: &[u8]) -> Result<(), CoreError> {
+    if bytes.len() < 8 {
+        return Ok(());
+    }
+    let is_le = bytes[0] == b'I'
+        && bytes[1] == b'I'
+        && matches!((bytes[2], bytes[3]), (42, 0) | (0x52, 0x4F) | (0x55, 0x00));
+    let is_be = bytes[0] == b'M' && bytes[1] == b'M' && bytes[2] == 0 && bytes[3] == 42;
+    if !is_le && !is_be {
+        return Ok(());
+    }
+    let read_u16 = |b: [u8; 2]| {
+        if is_le {
+            u16::from_le_bytes(b)
+        } else {
+            u16::from_be_bytes(b)
+        }
+    };
+    let read_u32 = |b: [u8; 4]| {
+        if is_le {
+            u32::from_le_bytes(b)
+        } else {
+            u32::from_be_bytes(b)
+        }
+    };
+
+    const MAX_IFDS: usize = 256;
+    let first_ifd = read_u32([bytes[4], bytes[5], bytes[6], bytes[7]]) as usize;
+    if first_ifd == 0 {
+        return Ok(());
+    }
+    let mut visited = std::collections::HashSet::with_capacity(16);
+    let mut stack = vec![first_ifd];
+    while let Some(ifd_off) = stack.pop() {
+        if ifd_off == 0 {
+            continue;
+        }
+        if !visited.insert(ifd_off) {
+            return Err(CoreError::Decode(
+                "corrupt TIFF/RAW container: cyclic IFD pointer".to_string(),
+            ));
+        }
+        if visited.len() > MAX_IFDS {
+            return Err(CoreError::Decode(
+                "corrupt TIFF/RAW container: excessive IFD chain length".to_string(),
+            ));
+        }
+        let Some(entries_start) = ifd_off.checked_add(2) else {
+            continue;
+        };
+        if entries_start > bytes.len() {
+            continue;
+        }
+        let count = read_u16([bytes[ifd_off], bytes[ifd_off + 1]]) as usize;
+        if count > 4096 {
+            return Err(CoreError::Decode(
+                "corrupt TIFF/RAW container: excessive IFD entry count".to_string(),
+            ));
+        }
+        let Some(entries_end) = count.checked_mul(12).and_then(|n| entries_start.checked_add(n))
+        else {
+            continue;
+        };
+        if entries_end > bytes.len() {
+            continue;
+        }
+        for chunk in bytes[entries_start..entries_end].chunks_exact(12) {
+            let tag = read_u16([chunk[0], chunk[1]]);
+            let field_type = read_u16([chunk[2], chunk[3]]);
+            let val_count = read_u32([chunk[4], chunk[5], chunk[6], chunk[7]]) as usize;
+            let val_bytes = [chunk[8], chunk[9], chunk[10], chunk[11]];
+            if matches!(tag, 0x014A | 0x8769 | 0x8825 | 0xA005)
+                && matches!(field_type, 4 | 13)
+                && val_count > 0
+            {
+                if val_count == 1 {
+                    let sub = read_u32(val_bytes) as usize;
+                    if sub > 0 {
+                        stack.push(sub);
+                    }
+                } else {
+                    let list_off = read_u32(val_bytes) as usize;
+                    let capped = val_count.min(64);
+                    if let Some(end) = list_off.checked_add(capped * 4) {
+                        if end <= bytes.len() {
+                            for item in bytes[list_off..end].chunks_exact(4) {
+                                let sub = read_u32([item[0], item[1], item[2], item[3]]) as usize;
+                                if sub > 0 {
+                                    stack.push(sub);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(next_end) = entries_end.checked_add(4) {
+            if next_end <= bytes.len() {
+                let next_ifd = read_u32([
+                    bytes[entries_end],
+                    bytes[entries_end + 1],
+                    bytes[entries_end + 2],
+                    bytes[entries_end + 3],
+                ]) as usize;
+                if next_ifd > 0 {
+                    stack.push(next_ifd);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn catch_rawler_panic<T>(
+    is_raw_container: bool,
+    f: impl FnOnce() -> rawler::Result<T>,
+) -> Result<T, CoreError> {
     match panic::catch_unwind(AssertUnwindSafe(f)) {
         Ok(Ok(val)) => Ok(val),
+        Ok(Err(rawler::RawlerError::Unsupported {
+            what,
+            model,
+            make,
+            mode,
+        })) => {
+            if is_raw_container || !make.is_empty() || !model.is_empty() {
+                Err(CoreError::UnsupportedRaw(format!(
+                    "{what} (make: '{make}', model: '{model}', mode: '{mode}')"
+                )))
+            } else {
+                Err(CoreError::Decode(format!("RAW decode failed: {what}")))
+            }
+        }
         Ok(Err(err)) => Err(CoreError::Decode(format!("RAW decode failed: {err}"))),
         Err(_) => Err(CoreError::Decode(
             "RAW decoder encountered malformed input".to_string(),
@@ -1068,12 +1228,21 @@ fn decode_generic_raster_bytes(
     cancel: Option<&Arc<AtomicBool>>,
 ) -> Result<DecodedImage, CoreError> {
     check_cancelled(cancel)?;
-    let reader = image::ImageReader::new(Cursor::new(bytes))
-        .with_guessed_format()
-        .map_err(|err| CoreError::Decode(format!("unable to inspect image format: {err}")))?;
-    let dyn_img = reader
-        .decode()
-        .map_err(|err| CoreError::Decode(format!("image decode failed: {err}")))?;
+    validate_tiff_ifd_acyclic(bytes)?;
+    let dyn_img = panic::catch_unwind(AssertUnwindSafe(|| -> Result<DynamicImage, CoreError> {
+        let mut reader = image::ImageReader::new(Cursor::new(bytes))
+            .with_guessed_format()
+            .map_err(|err| CoreError::Decode(format!("unable to inspect image format: {err}")))?;
+        let mut limits = image::Limits::default();
+        limits.max_image_width = Some(16_384);
+        limits.max_image_height = Some(16_384);
+        limits.max_alloc = Some(128 * 1024 * 1024);
+        reader.limits(limits);
+        reader
+            .decode()
+            .map_err(|err| CoreError::Decode(format!("image decode failed: {err}")))
+    }))
+    .map_err(|_| CoreError::Decode("image decoder encountered malformed data".to_string()))??;
     let icc_profile = extract_icc_profile_from_bytes(bytes);
     dynamic_image_to_decoded(dyn_img, 1, icc_profile, options, false, cancel)
 }
@@ -1174,7 +1343,14 @@ pub fn orient_buffer<T: Copy>(
 ) -> (u32, u32, Vec<T>) {
     let w = width as usize;
     let h = height as usize;
-    if w == 0 || h == 0 || orientation == 1 || !(1..=8).contains(&orientation) {
+    let required = w.saturating_mul(h).saturating_mul(channels);
+    if w == 0
+        || h == 0
+        || channels == 0
+        || src.len() < required
+        || orientation == 1
+        || !(1..=8).contains(&orientation)
+    {
         return (width, height, src.to_vec());
     }
 

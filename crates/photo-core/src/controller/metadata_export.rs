@@ -175,12 +175,12 @@ impl AppController {
         for mut preset in presets {
             preset.id = preset.id.trim().to_string();
             if preset.id.is_empty() {
-                return Err(CoreError::InvalidArgument(
+                return Err(CoreError::InvalidPreset(
                     "project export preset override id cannot be empty".to_string(),
                 ));
             }
             if !seen.insert(preset.id.clone()) {
-                return Err(CoreError::InvalidArgument(format!(
+                return Err(CoreError::InvalidPreset(format!(
                     "duplicate project export preset override id '{}'",
                     preset.id
                 )));
@@ -296,7 +296,7 @@ impl AppController {
     pub fn delete_export_preset(&mut self, preset_id: &str) -> Result<(), CoreError> {
         let existing = self.require_export_preset(preset_id)?;
         if existing.is_builtin {
-            return Err(CoreError::InvalidArgument(format!(
+            return Err(CoreError::InvalidPreset(format!(
                 "built-in export preset '{preset_id}' cannot be deleted"
             )));
         }
@@ -315,7 +315,7 @@ impl AppController {
             .into_iter()
             .find(|p| p.id == preset_id)
             .ok_or_else(|| {
-                CoreError::InvalidArgument(format!("'{preset_id}' is not a built-in export preset"))
+                CoreError::InvalidPreset(format!("'{preset_id}' is not a built-in export preset"))
             })?;
         self.update_export_preset(default)
     }

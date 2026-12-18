@@ -5,6 +5,7 @@ pub mod detection;
 pub mod edit;
 pub mod error;
 pub mod export;
+pub mod jobs;
 pub mod metadata;
 pub mod model;
 pub mod package;
@@ -19,9 +20,9 @@ pub use cache::{
     DEFAULT_THUMBNAIL_LONG_EDGE_PX,
 };
 pub use controller::{
-    default_newsroom_presets, merge_export_presets, render_source_photo_file,
-    render_source_photo_file_cancellable, AppController, ControllerRevisions,
-    DetectionProxyResolution,
+    default_newsroom_presets, import_project_asset_file, merge_export_presets,
+    render_source_photo_file, render_source_photo_file_cancellable, AppController,
+    ControllerRevisions, DetectionProxyResolution,
 };
 pub use decoder::{
     DecodeMode, DecodeOptions, DecodedImage, DecodedLinearImage, DefaultImageDecoder, ImageDecoder,
@@ -43,7 +44,12 @@ pub use edit::{
     SOURCE_LAYER_NAME, STRAIGHTEN_DEG_MAX, STRAIGHTEN_DEG_MIN, TEMPERATURE_MAX, TEMPERATURE_MIN,
     TINT_MAX, TINT_MIN,
 };
-pub use error::CoreError;
+pub use error::{is_disk_full_io_error, CoreError};
+pub use jobs::{
+    stage_photo_imports, ImportCommitFn, ImportEngine, ImportEvent, ImportEventKind,
+    ImportItemOutcome, ImportJobSummary, ImportPreparation, PackageEngine, PackageEvent,
+    PackageImportCommitFn, PackageJobKind, PackageJobOutcome, PackageJobSummary,
+};
 pub use export::{
     build_export_jpeg, export_file_stem, export_photo_jpeg, export_software_name,
     read_jpeg_metadata, write_export_atomically, AtomicWriteOutcome, EmbeddedJpegMetadata,

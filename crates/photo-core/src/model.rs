@@ -560,17 +560,17 @@ impl ExportPreset {
         use crate::error::CoreError;
         self.name = normalize_single_line(&self.name);
         if self.name.is_empty() {
-            return Err(CoreError::InvalidArgument(
+            return Err(CoreError::InvalidPreset(
                 "export preset name cannot be empty".to_string(),
             ));
         }
         if self.name.len() > EXPORT_PRESET_NAME_MAX_BYTES {
-            return Err(CoreError::InvalidArgument(format!(
+            return Err(CoreError::InvalidPreset(format!(
                 "export preset name is too long (max {EXPORT_PRESET_NAME_MAX_BYTES} bytes)"
             )));
         }
         if !(1..=100).contains(&self.jpeg_quality) {
-            return Err(CoreError::InvalidArgument(format!(
+            return Err(CoreError::InvalidPreset(format!(
                 "JPEG quality must be within 1..=100 (got {})",
                 self.jpeg_quality
             )));
@@ -578,7 +578,7 @@ impl ExportPreset {
         if self.max_long_edge_px != 0
             && !(EXPORT_MIN_LONG_EDGE_PX..=EXPORT_MAX_LONG_EDGE_PX).contains(&self.max_long_edge_px)
         {
-            return Err(CoreError::InvalidArgument(format!(
+            return Err(CoreError::InvalidPreset(format!(
                 "max long edge must be 0 (full resolution) or within \
                  {EXPORT_MIN_LONG_EDGE_PX}..={EXPORT_MAX_LONG_EDGE_PX} px (got {})",
                 self.max_long_edge_px

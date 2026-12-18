@@ -30,13 +30,28 @@ pub struct OverlayImage {
 impl OverlayImage {
     /// Decodes an overlay asset from raw PNG/JPEG/TIFF bytes into straight RGBA8.
     pub fn from_encoded_bytes(bytes: &[u8]) -> Result<Self, CoreError> {
-        let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
-            .with_guessed_format()
-            .map_err(|err| CoreError::Decode(format!("failed to inspect overlay asset: {err}")))?;
-        let img = reader
-            .decode()
-            .map_err(|err| CoreError::Decode(format!("failed to decode overlay asset: {err}")))?;
-        let rgba = img.to_rgba8();
+        if bytes.is_empty() {
+            return Err(CoreError::Decode("overlay asset is empty".to_string()));
+        }
+        let rgba = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+                .with_guessed_format()
+                .map_err(|err| {
+                    CoreError::Decode(format!("failed to inspect overlay asset: {err}"))
+                })?;
+            let mut limits = image::Limits::default();
+            limits.max_image_width = Some(16_384);
+            limits.max_image_height = Some(16_384);
+            limits.max_alloc = Some(128 * 1024 * 1024);
+            reader.limits(limits);
+            let img = reader.decode().map_err(|err| {
+                CoreError::Decode(format!("failed to decode overlay asset: {err}"))
+            })?;
+            Ok::<_, CoreError>(img.to_rgba8())
+        }))
+        .map_err(|_| {
+            CoreError::Decode("overlay asset decoder encountered malformed data".to_string())
+        })??;
         Ok(Self {
             width: rgba.width(),
             height: rgba.height(),
@@ -47,10 +62,9 @@ impl OverlayImage {
     /// Loads and decodes an overlay asset file (PNG/JPEG/TIFF) from disk into straight RGBA8.
     pub fn from_file(path: &Path) -> Result<Self, CoreError> {
         if !path.is_file() {
-            return Err(CoreError::NotFound(format!(
-                "overlay asset not found: {}",
-                path.display()
-            )));
+            return Err(CoreError::MissingOverlayAsset {
+                path: path.display().to_string(),
+            });
         }
         let bytes = std::fs::read(path)?;
         Self::from_encoded_bytes(&bytes)
@@ -114,7 +128,9 @@ impl MemoryOverlayAssetProvider {
 impl OverlayAssetProvider for MemoryOverlayAssetProvider {
     fn load_overlay(&self, asset_path: &str) -> Result<OverlayImage, CoreError> {
         self.assets.get(asset_path).cloned().ok_or_else(|| {
-            CoreError::NotFound(format!("overlay asset not registered: {asset_path}"))
+            CoreError::MissingOverlayAsset {
+                path: asset_path.to_string(),
+            }
         })
     }
 }

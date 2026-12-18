@@ -6,12 +6,13 @@ use std::path::Path;
 
 use super::{default_newsroom_presets, AppController};
 use crate::error::CoreError;
-use crate::model::ExportPreset;
+use crate::model::{ExportPreset, ProjectManifest};
 use crate::package::{
     import_project_package_into_store, inspect_project_package as inspect_package_on_disk,
     write_project_package, PackageExportInputs, PackageExportOptions, PackageExportReport,
     PackageImportOptions, PackageImportReport, PackageInspectionReport,
 };
+use crate::store::ProjectStore;
 
 impl AppController {
     /// Snapshots a project and its effective export preset overrides so packaging can run
@@ -104,26 +105,26 @@ impl AppController {
         inspect_package_on_disk(package_path.as_ref())
     }
 
-    /// Verifies and transactionally imports a `.photoproject` directory or `.photoproject.zip`
-    /// archive into this workspace.
-    pub fn import_project_package(
-        &mut self,
-        package_path: impl AsRef<Path>,
-        options: &PackageImportOptions,
-    ) -> Result<PackageImportReport, CoreError> {
+    /// Snapshots `(store, existing_project_ids)` so heavy ZIP extraction and SHA-256 verification
+    /// can execute completely outside controller locks before calling
+    /// [`Self::commit_imported_project_package`].
+    pub fn prepare_project_package_import(&self) -> (ProjectStore, HashSet<String>) {
         let existing_ids: HashSet<String> = self
             .project_index
             .iter()
             .map(|e| e.summary.id.clone())
             .collect();
+        (self.store.clone(), existing_ids)
+    }
 
-        let (imported_manifest, report) = import_project_package_into_store(
-            &self.store,
-            package_path.as_ref(),
-            options,
-            &existing_ids,
-        )?;
-
+    /// Commits a verified, staged project package into the workspace index (and optionally opens it
+    /// or imports its custom presets) under a brief write lock.
+    pub fn commit_imported_project_package(
+        &mut self,
+        imported_manifest: ProjectManifest,
+        report: PackageImportReport,
+        options: &PackageImportOptions,
+    ) -> Result<PackageImportReport, CoreError> {
         let (_, now_millis) = self.next_timestamps();
         let sort_millis = imported_manifest.last_edited_unix_millis.max(now_millis);
         self.upsert_index_entry(imported_manifest.summary(), sort_millis)?;
@@ -159,5 +160,22 @@ impl AppController {
         }
 
         Ok(report)
+    }
+
+    /// Verifies and transactionally imports a `.photoproject` directory or `.photoproject.zip`
+    /// archive into this workspace.
+    pub fn import_project_package(
+        &mut self,
+        package_path: impl AsRef<Path>,
+        options: &PackageImportOptions,
+    ) -> Result<PackageImportReport, CoreError> {
+        let (store, existing_ids) = self.prepare_project_package_import();
+        let (imported_manifest, report) = import_project_package_into_store(
+            &store,
+            package_path.as_ref(),
+            options,
+            &existing_ids,
+        )?;
+        self.commit_imported_project_package(imported_manifest, report, options)
     }
 }

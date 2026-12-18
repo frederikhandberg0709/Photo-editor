@@ -920,12 +920,12 @@ fn atomic_write_bytes(path: &Path, data: &[u8]) -> Result<(), CoreError> {
 
     if let Err(err) = write_res {
         let _ = std::fs::remove_file(&tmp_path);
-        return Err(CoreError::Io(err));
+        return Err(CoreError::from(err));
     }
 
     if let Err(err) = std::fs::rename(&tmp_path, path) {
         let _ = std::fs::remove_file(&tmp_path);
-        return Err(CoreError::Io(err));
+        return Err(CoreError::from(err));
     }
     Ok(())
 }

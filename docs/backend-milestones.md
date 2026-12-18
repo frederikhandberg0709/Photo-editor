@@ -29,7 +29,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 | 5 | IPTC Metadata & Newsroom JPEG Export | ✅ | Caption, byline, credit editing; IPTC/XMP embedding in exported JPEGs; newsroom presets; single & batch export with progress/cancellation |
 | 6 | Cross-Platform Project Sharing & Portable Bundles | ✅ | Self-contained `.photoproject` package export/import carrying source photos, placed assets, layer stacks, selects, and captions |
 | 7 | AI Detection Contract & Batch Blur Workflows | ✅ | Normalized detection model (faces, license plates), caching per photo, multi-select -> blur layer generation with shared radius/intensity |
-| 8 | FFI Hardening, Performance & Concurrency | ⬜ | Non-blocking background job queue (import, thumbnailing, export), lock contention audit, corrupt-file resilience, cross-platform golden render tests |
+| 8 | FFI Hardening, Performance & Concurrency | ✅ | Non-blocking background job queue (import, thumbnailing, export, packaging), lock contention audit, typed FFI errors, corrupt-file resilience, cross-platform CI & binding drift checks |
 
 ---
 
@@ -170,7 +170,7 @@ Detection schema, cache keying, callback/ingestion APIs, and crop/straighten pro
 
 ---
 
-### Milestone 8 — FFI Hardening, Concurrency & Release Readiness
+### Milestone 8 — FFI Hardening, Concurrency & Release Readiness (✅ Done)
 
 **Deliverables**
 - **Fine-grained locking & async job separation:** Ensure heavy background operations (RAW decoding, thumbnail generation, batch JPEG export, bundle zipping) never block interactive main-thread edit/tab/undo calls across `photo-ffi`.
@@ -181,3 +181,5 @@ Detection schema, cache keying, callback/ingestion APIs, and crop/straighten pro
 **Exit Criteria**
 - Stress benchmark confirms interactive edit mutations remain `< 2 ms` even while a 50-photo batch export runs concurrently.
 - Zero panics across corrupt-file test suite.
+
+Lock hierarchy, coalescing background persistence, background job engines, typed error taxonomy, and CI/drift verification are documented in `crates/photo-core/CONCURRENCY_AND_HARDENING.md`.

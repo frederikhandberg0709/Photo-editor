@@ -136,6 +136,11 @@ pub fn read_capture_exif_from_bytes(bytes: &[u8]) -> CaptureExif {
 
 /// Reads camera capture EXIF from a source photo file strictly read-only.
 pub fn read_capture_exif_from_file(path: &Path) -> Result<CaptureExif, CoreError> {
+    if !path.is_file() {
+        return Err(CoreError::MissingSourceFile {
+            path: path.display().to_string(),
+        });
+    }
     let format = classify_photo_format(path).unwrap_or(PhotoFormat::Raw);
     let mut file = File::open(path)?;
     let len = file.metadata()?.len();
@@ -838,12 +843,21 @@ fn parse_ifd<R: Read + Seek>(
     visited: &mut Vec<u64>,
     out: &mut ParsedHeader,
 ) {
-    if depth > 4 || ifd_offset == 0 || ifd_offset + 2 > len || visited.contains(&ifd_offset) {
+    if depth > 4 || ifd_offset == 0 || visited.contains(&ifd_offset) {
+        return;
+    }
+    let Some(entries_start_rel) = ifd_offset.checked_add(2) else {
+        return;
+    };
+    if entries_start_rel > len {
         return;
     }
     visited.push(ifd_offset);
 
-    if reader.seek(SeekFrom::Start(base + ifd_offset)).is_err() {
+    let Some(seek_pos) = base.checked_add(ifd_offset) else {
+        return;
+    };
+    if reader.seek(SeekFrom::Start(seek_pos)).is_err() {
         return;
     }
     let mut count_bytes = [0u8; 2];
@@ -852,7 +866,10 @@ fn parse_ifd<R: Read + Seek>(
     }
     let entry_count = endian.u16(count_bytes).min(256) as usize;
     let entries_byte_len = (entry_count as u64) * 12;
-    if ifd_offset + 2 + entries_byte_len > len {
+    let Some(entries_end_rel) = entries_start_rel.checked_add(entries_byte_len) else {
+        return;
+    };
+    if entries_end_rel > len {
         return;
     }
 

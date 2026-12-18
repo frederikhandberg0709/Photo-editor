@@ -14,23 +14,22 @@ use crate::edit::{
     BeforeAfterSnapshot, GestureUpdate, HistoryState, PhotoEditGraph, PhotoHistory, ResizeAnchor,
 };
 use crate::error::CoreError;
-use crate::metadata::{classify_photo_format, inspect_photo_file};
+use crate::export::ExportEngine;
+use crate::jobs::{stage_photo_imports, ImportEngine, ImportPreparation, PackageEngine};
 use crate::model::{
-    AspectRatioLock, BlurRegionLayer, CatalogCounts, CropAndStraighten, ExportPreset,
-    ImportFailure, ImportMode, ImportReport, IptcMetadata, Layer, LightAndColor, PhotoAdjustments,
-    PhotoFilter, PhotoFormat, PhotoItem, PlacedImageLayer, ProjectManifest, ProjectSummary,
-    TabItem, TabViewState, WorkspaceSummary,
+    AspectRatioLock, BlurRegionLayer, CatalogCounts, CropAndStraighten, ExportPreset, ImportMode,
+    ImportReport, Layer, LightAndColor, PhotoAdjustments, PhotoFilter, PhotoFormat, PhotoItem,
+    PlacedImageLayer, ProjectManifest, ProjectSummary, TabItem, TabViewState, WorkspaceSummary,
 };
 use crate::render::{
     compute_safe_crop_transform, render_decoded_image_cancellable, render_linear_image,
-    sha256_hex,
-    FileOverlayAssetProvider, OverlayImage, RenderOptions, RenderedImage, SafeCropTransform,
+    sha256_hex, FileOverlayAssetProvider, OverlayImage, RenderOptions, RenderedImage,
+    SafeCropTransform,
 };
 use crate::store::{sort_index_entries, ProjectIndexEntry, ProjectStore};
 use crate::worker::{
     DecodeEvent, DecodePriority, DecodeQueueStats, DecodeRequest, DecodeWorker,
 };
-use crate::export::ExportEngine;
 use crate::{core_version, PROJECT_SCHEMA_VERSION};
 
 mod detection;
@@ -60,11 +59,16 @@ pub struct AppController {
     project_index: Vec<ProjectIndexEntry>,
     project_summaries: Vec<ProjectSummary>,
     active_project: Option<ProjectManifest>,
+    /// O(1) lookup from `photo_id` -> index into `active_project.photos`.
+    photo_index_by_id: HashMap<String, usize>,
     edit_histories: HashMap<String, PhotoHistory>,
     detection_selections: HashMap<String, HashSet<String>>,
     export_presets: Vec<ExportPreset>,
     export_engine: Arc<ExportEngine>,
+    import_engine: Arc<ImportEngine>,
+    package_engine: Arc<PackageEngine>,
     last_timestamp_millis: i64,
+    index_dirty: bool,
 }
 
 impl AppController {
@@ -102,16 +106,45 @@ impl AppController {
             project_index,
             project_summaries,
             active_project: None,
+            photo_index_by_id: HashMap::new(),
             edit_histories: HashMap::new(),
             detection_selections: HashMap::new(),
             export_presets,
             export_engine: Arc::new(ExportEngine::new()),
+            import_engine: Arc::new(ImportEngine::new()),
+            package_engine: Arc::new(PackageEngine::new()),
             last_timestamp_millis,
+            index_dirty: false,
         })
     }
 
     pub fn data_dir(&self) -> &Path {
         self.store.data_dir()
+    }
+
+    /// Returns a clone of the underlying `ProjectStore` handle (usable outside controller locks).
+    pub fn project_store(&self) -> ProjectStore {
+        self.store.clone()
+    }
+
+    /// Returns a shared handle to the background photo import engine.
+    pub fn import_engine(&self) -> Arc<ImportEngine> {
+        Arc::clone(&self.import_engine)
+    }
+
+    /// Returns a shared handle to the background portable package engine.
+    pub fn package_engine(&self) -> Arc<PackageEngine> {
+        Arc::clone(&self.package_engine)
+    }
+
+    /// Flushes any deferred index writes and background durability `fsync`s to disk.
+    pub fn flush_persistence(&mut self) -> Result<(), CoreError> {
+        if self.index_dirty {
+            self.store.save_index(&self.project_index)?;
+            self.index_dirty = false;
+        }
+        self.store.flush_durability();
+        Ok(())
     }
 
     pub fn revisions(&self) -> ControllerRevisions {
@@ -182,10 +215,11 @@ impl AppController {
         };
 
         let summary = manifest.summary();
-        self.store.save_manifest(&manifest)?;
+        self.store.save_manifest_sync(&manifest)?;
         self.upsert_index_entry(summary.clone(), now_millis)?;
         self.worker.cancel_all();
         self.active_project = Some(manifest);
+        self.photo_index_by_id.clear();
         self.edit_histories.clear();
         self.detection_selections.clear();
 
@@ -343,6 +377,7 @@ impl AppController {
         self.upsert_index_entry(summary.clone(), millis)?;
         self.worker.cancel_all();
         self.active_project = Some(manifest);
+        self.rebuild_photo_index();
         self.edit_histories.clear();
         self.detection_selections.clear();
 
@@ -357,6 +392,8 @@ impl AppController {
     pub fn close_project(&mut self) {
         if self.active_project.take().is_some() {
             self.worker.cancel_all();
+            let _ = self.flush_persistence();
+            self.photo_index_by_id.clear();
             self.edit_histories.clear();
             self.detection_selections.clear();
             self.revisions.catalog += 1;
@@ -436,6 +473,7 @@ impl AppController {
             .is_some_and(|p| p.id == project_id)
         {
             self.active_project = None;
+            self.photo_index_by_id.clear();
             self.edit_histories.clear();
             self.detection_selections.clear();
             self.revisions.catalog += 1;
@@ -450,6 +488,149 @@ impl AppController {
     // Photo catalog & import
     // -------------------------------------------------------------------------
 
+    /// Snapshots active-project state so photo inspection, SHA-256 hashing, and managed copies
+    /// can execute completely outside controller locks (sync or via [`ImportEngine`]).
+    pub fn prepare_photo_import(&self) -> Result<ImportPreparation, CoreError> {
+        let manifest = self
+            .active_project
+            .as_ref()
+            .ok_or(CoreError::NoActiveProject)?;
+        let existing_source_paths: HashSet<String> = manifest
+            .photos
+            .iter()
+            .map(|p| p.source_path.clone())
+            .collect();
+        let imported_unix_secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        Ok(ImportPreparation {
+            project_id: manifest.id.clone(),
+            store: self.store.clone(),
+            existing_source_paths,
+            imported_unix_secs,
+        })
+    }
+
+    /// Commits previously staged [`PhotoItem`]s (from [`stage_photo_imports`] or [`ImportEngine`])
+    /// into `project_id` under a brief write lock, deduplicating against concurrent imports.
+    pub fn commit_staged_imports(
+        &mut self,
+        project_id: &str,
+        items: &[PhotoItem],
+    ) -> Result<u32, CoreError> {
+        if items.is_empty() {
+            return Ok(0);
+        }
+
+        let (now_secs, now_millis) = self.next_timestamps();
+
+        let is_active = self
+            .active_project
+            .as_ref()
+            .is_some_and(|p| p.id == project_id);
+
+        if is_active {
+            let (added, summary, millis) = {
+                let manifest = self
+                    .active_project
+                    .as_mut()
+                    .expect("active project checked");
+                let existing_paths: HashSet<String> = manifest
+                    .photos
+                    .iter()
+                    .filter(|p| !p.is_managed_copy)
+                    .map(|p| p.source_path.clone())
+                    .collect();
+                let existing_ids: HashSet<String> =
+                    manifest.photos.iter().map(|p| p.id.clone()).collect();
+
+                let mut added = 0u32;
+                for item in items {
+                    if existing_ids.contains(&item.id) {
+                        continue;
+                    }
+                    if !item.is_managed_copy && existing_paths.contains(&item.source_path) {
+                        continue;
+                    }
+                    let idx = manifest.photos.len();
+                    if manifest.cover_photo_id.is_none() {
+                        manifest.cover_photo_id = Some(item.id.clone());
+                    }
+                    self.photo_index_by_id.insert(item.id.clone(), idx);
+                    manifest.photos.push(item.clone());
+                    added += 1;
+                }
+                if added == 0 {
+                    return Ok(0);
+                }
+                manifest.last_edited_unix_secs = now_secs;
+                manifest.last_edited_unix_millis = now_millis;
+                self.store.save_manifest(manifest)?;
+                (added, manifest.summary(), manifest.last_edited_unix_millis)
+            };
+
+            self.upsert_index_entry(summary, millis)?;
+            self.revisions.catalog += 1;
+            self.revisions.projects += 1;
+            return Ok(added);
+        }
+
+        // If the user switched away from `project_id` while background import was running,
+        // still commit safely to its on-disk manifest if the project still exists.
+        let mut manifest = self.store.load_manifest(project_id)?;
+        let existing_paths: HashSet<String> = manifest
+            .photos
+            .iter()
+            .filter(|p| !p.is_managed_copy)
+            .map(|p| p.source_path.clone())
+            .collect();
+        let existing_ids: HashSet<String> = manifest.photos.iter().map(|p| p.id.clone()).collect();
+        let mut added = 0u32;
+        for item in items {
+            if existing_ids.contains(&item.id)
+                || (!item.is_managed_copy && existing_paths.contains(&item.source_path))
+            {
+                continue;
+            }
+            if manifest.cover_photo_id.is_none() {
+                manifest.cover_photo_id = Some(item.id.clone());
+            }
+            manifest.photos.push(item.clone());
+            added += 1;
+        }
+        if added > 0 {
+            manifest.last_edited_unix_secs = now_secs;
+            manifest.last_edited_unix_millis = now_millis;
+            self.store.save_manifest(&manifest)?;
+            let summary = manifest.summary();
+            self.upsert_index_entry(summary, now_millis)?;
+            self.revisions.projects += 1;
+        }
+        Ok(added)
+    }
+
+    /// Starts a non-blocking background photo import job on [`ImportEngine`].
+    /// Call [`Self::commit_import_job`] after completion when using `AppController` directly
+    /// (the FFI `PhotoController` commits automatically upon completion).
+    pub fn start_import_photos<P: AsRef<Path>>(
+        &self,
+        paths: &[P],
+        mode: ImportMode,
+    ) -> Result<u64, CoreError> {
+        let prep = self.prepare_photo_import()?;
+        let path_bufs: Vec<PathBuf> = paths.iter().map(|p| p.as_ref().to_path_buf()).collect();
+        self.import_engine.start_import(prep, path_bufs, mode, None)
+    }
+
+    /// Commits staged items from a finished [`ImportEngine`] job into its project catalog.
+    pub fn commit_import_job(&mut self, job_id: u64) -> Result<u32, CoreError> {
+        let Some((project_id, items)) = self.import_engine.take_staged_items(job_id) else {
+            return Ok(0);
+        };
+        self.commit_staged_imports(&project_id, &items)
+    }
+
     /// Registers imported RAW/JPEG photos into the active project.
     ///
     /// In [`ImportMode::ReferenceInPlace`], originals are inspected read-only and never copied or altered.
@@ -460,150 +641,13 @@ impl AppController {
         paths: &[P],
         mode: ImportMode,
     ) -> Result<ImportReport, CoreError> {
-        let project_id = self
-            .active_project
-            .as_ref()
-            .ok_or(CoreError::NoActiveProject)?
-            .id
-            .clone();
-
-        let mut existing_paths: HashSet<String> = self
-            .active_project
-            .as_ref()
-            .expect("active project checked")
-            .photos
-            .iter()
-            .map(|p| p.source_path.clone())
-            .collect();
-
-        let (now_secs, now_millis) = self.next_timestamps();
-        let mut report = ImportReport::default();
-
-        for raw_path in paths {
-            let input_path = raw_path.as_ref();
-            let raw_display = input_path.to_string_lossy().into_owned();
-
-            if !input_path.exists() {
-                report.failed.push(ImportFailure {
-                    path: raw_display,
-                    reason: "file does not exist".to_string(),
-                });
-                continue;
-            }
-            if !input_path.is_file() {
-                report.failed.push(ImportFailure {
-                    path: raw_display,
-                    reason: "path is not a regular file".to_string(),
-                });
-                continue;
-            }
-
-            if classify_photo_format(input_path).is_none() {
-                report.skipped_unsupported.push(raw_display);
-                continue;
-            }
-
-            let canonical = std::fs::canonicalize(input_path)
-                .unwrap_or_else(|_| input_path.to_path_buf());
-            let canonical_str = canonical.to_string_lossy().into_owned();
-
-            if mode == ImportMode::ReferenceInPlace && existing_paths.contains(&canonical_str) {
-                report.skipped_duplicates.push(raw_display);
-                continue;
-            }
-
-            let inspected = match inspect_photo_file(&canonical) {
-                Ok(Some(info)) => info,
-                Ok(None) => {
-                    report.skipped_unsupported.push(raw_display);
-                    continue;
-                }
-                Err(err) => {
-                    report.failed.push(ImportFailure {
-                        path: raw_display,
-                        reason: err.to_string(),
-                    });
-                    continue;
-                }
-            };
-
-            let file_name = canonical
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("photo")
-                .to_string();
-
-            let photo_id = uuid::Uuid::new_v4().to_string();
-
-            let (source_path, is_managed_copy) = match mode {
-                ImportMode::ReferenceInPlace => {
-                    existing_paths.insert(canonical_str.clone());
-                    (canonical_str, false)
-                }
-                ImportMode::CopyToProject => {
-                    match self
-                        .store
-                        .copy_into_managed_sources(&project_id, &photo_id, &canonical, &file_name)
-                    {
-                        Ok(copied_path) => {
-                            let copied_canon =
-                                std::fs::canonicalize(&copied_path).unwrap_or(copied_path);
-                            (copied_canon.to_string_lossy().into_owned(), true)
-                        }
-                        Err(err) => {
-                            report.failed.push(ImportFailure {
-                                path: raw_display,
-                                reason: err.to_string(),
-                            });
-                            continue;
-                        }
-                    }
-                }
-            };
-
-            let item = PhotoItem {
-                id: photo_id,
-                file_name,
-                source_path,
-                is_managed_copy,
-                format: inspected.format,
-                width: inspected.width,
-                height: inspected.height,
-                exif_orientation: inspected.exif_orientation,
-                file_size_bytes: inspected.file_size_bytes,
-                content_hash: inspected.content_hash,
-                captured_unix_secs: inspected.captured_unix_secs,
-                imported_unix_secs: now_secs,
-                is_flagged: false,
-                is_missing: false,
-                has_edits: false,
-                metadata: IptcMetadata::default(),
-            };
-
-            report.imported.push(item);
-        }
-
+        let mut prep = self.prepare_photo_import()?;
+        let (now_secs, _) = self.next_timestamps();
+        prep.imported_unix_secs = now_secs;
+        let report = stage_photo_imports(&prep, paths, mode, None, |_, _| {});
         if !report.imported.is_empty() {
-            let (summary, millis) = {
-                let manifest = self
-                    .active_project
-                    .as_mut()
-                    .expect("active project checked");
-                if manifest.cover_photo_id.is_none() {
-                    manifest.cover_photo_id = Some(report.imported[0].id.clone());
-                }
-                manifest.photos.extend(report.imported.iter().cloned());
-                manifest.last_edited_unix_secs = now_secs;
-                manifest.last_edited_unix_millis = now_millis;
-                self.store.save_manifest(manifest)?;
-                (manifest.summary(), manifest.last_edited_unix_millis)
-            };
-
-            self.upsert_index_entry(summary, millis)?;
-            self.revisions.catalog += 1;
-            self.revisions.projects += 1;
+            self.commit_staged_imports(&prep.project_id, &report.imported)?;
         }
-
         Ok(report)
     }
 
@@ -632,11 +676,15 @@ impl AppController {
     }
 
     pub fn get_photo(&self, photo_id: &str) -> Option<&PhotoItem> {
-        self.active_project
-            .as_ref()?
-            .photos
-            .iter()
-            .find(|p| p.id == photo_id)
+        let manifest = self.active_project.as_ref()?;
+        if let Some(&idx) = self.photo_index_by_id.get(photo_id) {
+            if let Some(photo) = manifest.photos.get(idx) {
+                if photo.id == photo_id {
+                    return Some(photo);
+                }
+            }
+        }
+        manifest.photos.iter().find(|p| p.id == photo_id)
     }
 
     pub fn catalog_counts(&self) -> CatalogCounts {
@@ -660,33 +708,68 @@ impl AppController {
         }
     }
 
-    /// Re-checks filesystem availability of all photos in the active project without modifying originals.
-    /// Returns the number of currently missing photos.
-    pub fn refresh_missing_status(&mut self) -> Result<u32, CoreError> {
+    /// Snapshots `(project_id, [(photo_id, source_path, current_is_missing)])` so filesystem
+    /// availability checks can run outside controller locks.
+    #[allow(clippy::type_complexity)]
+    pub fn snapshot_missing_status_paths(
+        &self,
+    ) -> Result<(String, Vec<(String, String, bool)>), CoreError> {
+        let manifest = self
+            .active_project
+            .as_ref()
+            .ok_or(CoreError::NoActiveProject)?;
+        let entries = manifest
+            .photos
+            .iter()
+            .map(|p| (p.id.clone(), p.source_path.clone(), p.is_missing))
+            .collect();
+        Ok((manifest.id.clone(), entries))
+    }
+
+    /// Applies filesystem missing-status results computed outside controller locks.
+    pub fn apply_missing_status_updates(
+        &mut self,
+        project_id: &str,
+        updates: &[(String, bool)],
+    ) -> Result<u32, CoreError> {
         let manifest = self
             .active_project
             .as_mut()
             .ok_or(CoreError::NoActiveProject)?;
-
+        if manifest.id != project_id {
+            return Ok(0);
+        }
         let mut changed = false;
-        let mut missing_count = 0u32;
-        for photo in &mut manifest.photos {
-            let is_missing = !Path::new(&photo.source_path).is_file();
-            if is_missing {
-                missing_count += 1;
-            }
-            if photo.is_missing != is_missing {
-                photo.is_missing = is_missing;
-                changed = true;
+        for (photo_id, is_missing) in updates {
+            if let Some(&idx) = self.photo_index_by_id.get(photo_id.as_str()) {
+                if let Some(photo) = manifest.photos.get_mut(idx) {
+                    if photo.id == *photo_id && photo.is_missing != *is_missing {
+                        photo.is_missing = *is_missing;
+                        changed = true;
+                    }
+                }
             }
         }
-
+        let missing_count = manifest.photos.iter().filter(|p| p.is_missing).count() as u32;
         if changed {
             self.store.save_manifest(manifest)?;
             self.revisions.catalog += 1;
         }
-
         Ok(missing_count)
+    }
+
+    /// Re-checks filesystem availability of all photos in the active project without modifying originals.
+    /// Returns the number of currently missing photos.
+    pub fn refresh_missing_status(&mut self) -> Result<u32, CoreError> {
+        let (project_id, snapshot) = self.snapshot_missing_status_paths()?;
+        let mut updates = Vec::new();
+        for (photo_id, source_path, prev_missing) in snapshot {
+            let is_missing = !Path::new(&source_path).is_file();
+            if is_missing != prev_missing {
+                updates.push((photo_id, is_missing));
+            }
+        }
+        self.apply_missing_status_updates(&project_id, &updates)
     }
 
     /// Removes photos from the active project catalog.
@@ -776,6 +859,7 @@ impl AppController {
             )
         };
 
+        self.rebuild_photo_index();
         self.upsert_index_entry(summary_and_millis.0, summary_and_millis.1)?;
         for id in photo_ids {
             self.edit_histories.remove(id);
@@ -944,10 +1028,6 @@ impl AppController {
         };
 
         self.upsert_index_entry(summary_and_millis.0, summary_and_millis.1)?;
-        for id in photo_ids {
-            self.edit_histories.remove(id);
-            self.detection_selections.remove(id);
-        }
         self.revisions.catalog += 1;
         self.revisions.projects += 1;
         if tabs_touched {
@@ -1714,10 +1794,12 @@ impl AppController {
                 .active_project
                 .as_ref()
                 .ok_or(CoreError::NoActiveProject)?;
-            let photo = manifest
-                .photos
-                .iter()
-                .find(|p| p.id == photo_id)
+            let photo = self
+                .photo_index_by_id
+                .get(photo_id)
+                .and_then(|&idx| manifest.photos.get(idx))
+                .filter(|p| p.id == photo_id)
+                .or_else(|| manifest.photos.iter().find(|p| p.id == photo_id))
                 .ok_or_else(|| CoreError::NotFound(format!("photo not found: {photo_id}")))?;
             let graph = manifest
                 .photo_edits
@@ -1769,7 +1851,14 @@ impl AppController {
 
             let has_edits = !is_unedited;
             let mut has_edits_changed = false;
-            if let Some(photo) = manifest.photos.iter_mut().find(|p| p.id == photo_id) {
+            let photo_idx = self
+                .photo_index_by_id
+                .get(photo_id)
+                .copied()
+                .filter(|&idx| manifest.photos.get(idx).is_some_and(|p| p.id == photo_id))
+                .or_else(|| manifest.photos.iter().position(|p| p.id == photo_id));
+            if let Some(idx) = photo_idx {
+                let photo = &mut manifest.photos[idx];
                 if photo.has_edits != has_edits {
                     photo.has_edits = has_edits;
                     has_edits_changed = true;
@@ -1879,14 +1968,11 @@ impl AppController {
 
     /// Resolves `(source_path, content_hash)` for a photo in the active project.
     pub fn resolve_photo_source(&self, photo_id: &str) -> Result<(PathBuf, String), CoreError> {
-        let manifest = self
-            .active_project
-            .as_ref()
-            .ok_or(CoreError::NoActiveProject)?;
-        let photo = manifest
-            .photos
-            .iter()
-            .find(|p| p.id == photo_id)
+        if self.active_project.is_none() {
+            return Err(CoreError::NoActiveProject);
+        }
+        let photo = self
+            .get_photo(photo_id)
             .ok_or_else(|| CoreError::NotFound(format!("photo not found: {photo_id}")))?;
         let hash = if photo.content_hash.is_empty() {
             photo.id.clone()
@@ -2062,6 +2148,18 @@ impl AppController {
         Ok(Some(self.store.project_dir(&manifest.id)?))
     }
 
+    /// Returns `(active_project_id, store)` so overlay asset validation and copying can run
+    /// completely outside controller locks.
+    pub fn prepare_asset_import(&self) -> Result<(String, ProjectStore), CoreError> {
+        let project_id = self
+            .active_project
+            .as_ref()
+            .ok_or(CoreError::NoActiveProject)?
+            .id
+            .clone();
+        Ok((project_id, self.store.clone()))
+    }
+
     /// Validates and copies a placed-image asset (e.g. transparent PNG logo) into the active
     /// project's `assets/` directory (deduplicated by content hash) without altering the original.
     /// Returns the portable relative asset path (`assets/<hash>_<name>`).
@@ -2069,25 +2167,23 @@ impl AppController {
         &mut self,
         source_path: impl AsRef<Path>,
     ) -> Result<String, CoreError> {
-        let project_id = self
-            .active_project
-            .as_ref()
-            .ok_or(CoreError::NoActiveProject)?
-            .id
-            .clone();
-        let path = source_path.as_ref();
-        if !path.is_file() {
-            return Err(CoreError::NotFound(format!(
-                "overlay asset file not found: {}",
-                path.display()
-            )));
+        let (project_id, store) = self.prepare_asset_import()?;
+        import_project_asset_file(&store, &project_id, source_path.as_ref())
+    }
+
+    /// Resolves `(source_path, width, height)` for `photo_id` so fallback dimension decoding can
+    /// run outside controller locks when header dimensions were not available during import.
+    pub fn resolve_crop_bounds_inputs(
+        &self,
+        photo_id: &str,
+    ) -> Result<(PathBuf, u32, u32), CoreError> {
+        if self.active_project.is_none() {
+            return Err(CoreError::NoActiveProject);
         }
-        let bytes = std::fs::read(path)?;
-        // Verify the overlay asset decodes cleanly (PNG/JPEG/TIFF).
-        let _ = OverlayImage::from_encoded_bytes(&bytes)?;
-        let hash_prefix = &sha256_hex(&bytes)[..16];
-        self.store
-            .copy_into_project_assets(&project_id, path, hash_prefix)
+        let photo = self
+            .get_photo(photo_id)
+            .ok_or_else(|| CoreError::NotFound(format!("photo not found: {photo_id}")))?;
+        Ok((PathBuf::from(&photo.source_path), photo.width, photo.height))
     }
 
     /// Computes exact safe-bounds crop & straighten geometry for a catalog photo so frontends
@@ -2097,20 +2193,12 @@ impl AppController {
         photo_id: &str,
         geometry: CropAndStraighten,
     ) -> Result<SafeCropTransform, CoreError> {
-        let manifest = self
-            .active_project
-            .as_ref()
-            .ok_or(CoreError::NoActiveProject)?;
-        let photo = manifest
-            .photos
-            .iter()
-            .find(|p| p.id == photo_id)
-            .ok_or_else(|| CoreError::NotFound(format!("photo not found: {photo_id}")))?;
-        let (w, h) = if photo.width > 0 && photo.height > 0 {
-            (photo.width, photo.height)
+        let (source_path, width, height) = self.resolve_crop_bounds_inputs(photo_id)?;
+        let (w, h) = if width > 0 && height > 0 {
+            (width, height)
         } else {
             let decoded = DefaultImageDecoder::new().decode_file(
-                Path::new(&photo.source_path),
+                &source_path,
                 &DecodeOptions::full_quality(PixelFormat::Rgb8),
             )?;
             (decoded.original_width, decoded.original_height)
@@ -2128,10 +2216,8 @@ impl AppController {
             .active_project
             .as_ref()
             .ok_or(CoreError::NoActiveProject)?;
-        let photo = manifest
-            .photos
-            .iter()
-            .find(|p| p.id == photo_id)
+        let photo = self
+            .get_photo(photo_id)
             .ok_or_else(|| CoreError::NotFound(format!("photo not found: {photo_id}")))?;
         let graph = manifest
             .photo_edits
@@ -2173,6 +2259,17 @@ impl AppController {
         summary: ProjectSummary,
         last_edited_unix_millis: i64,
     ) -> Result<(), CoreError> {
+        let already_top_unchanged = self
+            .project_index
+            .first()
+            .is_some_and(|top| top.summary == summary);
+
+        if already_top_unchanged {
+            self.project_index[0].last_edited_unix_millis = last_edited_unix_millis;
+            self.index_dirty = true;
+            return Ok(());
+        }
+
         if let Some(existing) = self
             .project_index
             .iter_mut()
@@ -2188,7 +2285,9 @@ impl AppController {
         }
         sort_index_entries(&mut self.project_index);
         self.rebuild_summaries();
-        self.store.save_index(&self.project_index)
+        self.store.save_index(&self.project_index)?;
+        self.index_dirty = false;
+        Ok(())
     }
 
     fn rebuild_summaries(&mut self) {
@@ -2198,6 +2297,35 @@ impl AppController {
             .map(|e| e.summary.clone())
             .collect();
     }
+
+    fn rebuild_photo_index(&mut self) {
+        self.photo_index_by_id.clear();
+        if let Some(ref manifest) = self.active_project {
+            self.photo_index_by_id.reserve(manifest.photos.len());
+            for (idx, photo) in manifest.photos.iter().enumerate() {
+                self.photo_index_by_id.insert(photo.id.clone(), idx);
+            }
+        }
+    }
+}
+
+/// Validates and copies a placed-image overlay asset into `project_id`'s `assets/` folder
+/// completely outside any `AppController` lock. Never modifies the original file.
+pub fn import_project_asset_file(
+    store: &ProjectStore,
+    project_id: &str,
+    source_path: &Path,
+) -> Result<String, CoreError> {
+    if !source_path.is_file() {
+        return Err(CoreError::MissingOverlayAsset {
+            path: source_path.display().to_string(),
+        });
+    }
+    let bytes = std::fs::read(source_path)?;
+    // Verify the overlay asset decodes cleanly (PNG/JPEG/TIFF).
+    let _ = OverlayImage::from_encoded_bytes(&bytes)?;
+    let hash_prefix = &sha256_hex(&bytes)[..16];
+    store.copy_into_project_assets(project_id, source_path, hash_prefix)
 }
 
 /// Authoritatively decodes `source_path` and renders it through `edit_graph`.

@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 use zip::ZipArchive;
@@ -127,7 +129,9 @@ impl BundleContainer {
         rel_path: &str,
         expected_size: u64,
         dest_path: Option<&Path>,
+        cancel: Option<&Arc<AtomicBool>>,
     ) -> Result<Option<(String, u64, bool)>, CoreError> {
+        check_cancelled(cancel)?;
         if !self.contains(rel_path) {
             return Ok(None);
         }
@@ -142,7 +146,7 @@ impl BundleContainer {
                     )));
                 }
                 let file = File::open(&src_path)?;
-                let res = stream_hash_and_maybe_write(file, read_cap, dest_path)?;
+                let res = stream_hash_and_maybe_write(file, read_cap, dest_path, cancel)?;
                 Ok(Some(res))
             }
             Self::Zip {
@@ -154,7 +158,7 @@ impl BundleContainer {
                 };
                 let entry = archive.by_index(idx).map_err(map_zip_err)?;
                 ensure_zip_entry_not_symlink(&entry)?;
-                let res = stream_hash_and_maybe_write(entry, read_cap, dest_path)?;
+                let res = stream_hash_and_maybe_write(entry, read_cap, dest_path, cancel)?;
                 Ok(Some(res))
             }
         }
@@ -172,7 +176,7 @@ pub fn inspect_project_package(
 ) -> Result<PackageInspectionReport, CoreError> {
     let (mut container, format, total_bytes) = BundleContainer::open(package_path)?;
     let validated = read_and_validate_manifest(&mut container)?;
-    let issues = verify_container_entries(&mut container, &validated, None)?;
+    let issues = verify_container_entries(&mut container, &validated, None, None)?;
 
     let select_count = validated
         .manifest
@@ -200,6 +204,14 @@ pub fn inspect_project_package(
     })
 }
 
+fn check_cancelled(cancel: Option<&Arc<AtomicBool>>) -> Result<(), CoreError> {
+    if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+        Err(CoreError::Cancelled)
+    } else {
+        Ok(())
+    }
+}
+
 /// Verifies and transactionally imports a `.photoproject` directory or `.photoproject.zip` archive
 /// into `store`.
 ///
@@ -211,6 +223,25 @@ pub fn import_project_package_into_store(
     options: &PackageImportOptions,
     existing_project_ids: &HashSet<String>,
 ) -> Result<(ProjectManifest, PackageImportReport), CoreError> {
+    import_project_package_into_store_cancellable(
+        store,
+        package_path,
+        options,
+        existing_project_ids,
+        None,
+    )
+}
+
+/// Cancellable variant of [`import_project_package_into_store`]. On cancellation, the `.partial`
+/// staging directory is deleted automatically before returning [`CoreError::Cancelled`].
+pub fn import_project_package_into_store_cancellable(
+    store: &ProjectStore,
+    package_path: &Path,
+    options: &PackageImportOptions,
+    existing_project_ids: &HashSet<String>,
+    cancel: Option<&Arc<AtomicBool>>,
+) -> Result<(ProjectManifest, PackageImportReport), CoreError> {
+    check_cancelled(cancel)?;
     if store.data_dir().as_os_str().is_empty() {
         return Err(CoreError::InvalidArgument(
             "cannot import a project package into an in-memory workspace".to_string(),
@@ -252,7 +283,8 @@ pub fn import_project_package_into_store(
     std::fs::create_dir_all(&staging_dir)?;
     let mut guard = TempPathGuard::dir(staging_dir.clone());
 
-    let issues = verify_container_entries(&mut container, &validated, Some(&staging_dir))?;
+    let issues = verify_container_entries(&mut container, &validated, Some(&staging_dir), cancel)?;
+    check_cancelled(cancel)?;
 
     if !issues.is_empty() && options.integrity_policy == PackageIntegrityPolicy::Strict {
         let summary_lines: Vec<String> = issues
@@ -494,6 +526,7 @@ fn verify_container_entries(
     container: &mut BundleContainer,
     validated: &ValidatedBundleManifest,
     extract_root: Option<&Path>,
+    cancel: Option<&Arc<AtomicBool>>,
 ) -> Result<Vec<PackageIntegrityIssue>, CoreError> {
     let mut issues: Vec<PackageIntegrityIssue> = Vec::new();
 
@@ -530,6 +563,7 @@ fn verify_container_entries(
             &entry.relative_path,
             entry.size_bytes,
             dest_path.as_deref(),
+            cancel,
         )? {
             None => {
                 issues.push(PackageIntegrityIssue {
@@ -612,6 +646,7 @@ fn verify_container_entries(
             &entry.relative_path,
             entry.size_bytes,
             dest_path.as_deref(),
+            cancel,
         )? {
             None => {
                 issues.push(PackageIntegrityIssue {
@@ -959,7 +994,9 @@ fn stream_hash_and_maybe_write<R: Read>(
     reader: R,
     read_cap: u64,
     dest_path: Option<&Path>,
+    cancel: Option<&Arc<AtomicBool>>,
 ) -> Result<(String, u64, bool), CoreError> {
+    check_cancelled(cancel)?;
     let mut limited = reader.take(read_cap);
     let mut out_file = match dest_path {
         Some(path) => {
@@ -976,6 +1013,7 @@ fn stream_hash_and_maybe_write<R: Read>(
     let mut total: u64 = 0;
 
     loop {
+        check_cancelled(cancel)?;
         let n = limited.read(&mut buf)?;
         if n == 0 {
             break;
@@ -997,7 +1035,7 @@ fn stream_hash_and_maybe_write<R: Read>(
 
 fn map_zip_err(err: zip::result::ZipError) -> CoreError {
     match err {
-        zip::result::ZipError::Io(io_err) => CoreError::Io(io_err),
+        zip::result::ZipError::Io(io_err) => CoreError::from(io_err),
         other => CoreError::InvalidPackage(format!("invalid ZIP project package: {other}")),
     }
 }

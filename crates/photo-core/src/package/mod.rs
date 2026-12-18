@@ -245,5 +245,8 @@ pub struct PackageExportInputs {
     pub export_preset_overrides: Vec<ExportPreset>,
 }
 
-pub use reader::{import_project_package_into_store, inspect_project_package};
-pub use writer::write_project_package;
+pub use reader::{
+    import_project_package_into_store, import_project_package_into_store_cancellable,
+    inspect_project_package,
+};
+pub use writer::{write_project_package, write_project_package_cancellable};

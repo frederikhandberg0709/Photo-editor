@@ -121,6 +121,39 @@ impl AppController {
             .load_or_generate_proxy()
     }
 
+    /// Reconciles in-memory detection selections and bumps `active_photo` revision after
+    /// `DetectionCache::put` or `DetectionCache::clear_photo` ran outside controller locks.
+    pub fn sync_detection_selections_for_photo(
+        &mut self,
+        photo_id: &str,
+        content_hash: &str,
+        bump_revision: bool,
+    ) {
+        let valid_ids: HashSet<String> = self
+            .detection_cache
+            .get_all_for_photo(content_hash)
+            .into_iter()
+            .map(|d| d.id)
+            .collect();
+        if let Some(sel) = self.detection_selections.get_mut(photo_id) {
+            sel.retain(|id| valid_ids.contains(id));
+            if sel.is_empty() {
+                self.detection_selections.remove(photo_id);
+            }
+        }
+        if bump_revision {
+            self.bump_active_photo_revision_if_matches(photo_id);
+        }
+    }
+
+    /// Clears all in-memory detection selections (used after lock-free `DetectionCache::clear_all`).
+    pub fn clear_all_detection_selections(&mut self) {
+        self.detection_selections.clear();
+        if self.active_project.is_some() {
+            self.revisions.active_photo += 1;
+        }
+    }
+
     /// Ingests detected objects produced by a platform detector on the oriented proxy image,
     /// caching them by `(photo.content_hash, detector_id, detector_version)` and returning all
     /// projected detections for `photo_id`.
@@ -134,22 +167,7 @@ impl AppController {
         let (_, hash) = self.resolve_photo_source(photo_id)?;
         let sig = DetectorSignature::new(detector_id, detector_version)?;
         let _ = self.detection_cache.put(&hash, &sig, detections)?;
-
-        // Prune any selected IDs that are no longer present in the photo's cached detections.
-        let valid_ids: HashSet<String> = self
-            .detection_cache
-            .get_all_for_photo(&hash)
-            .into_iter()
-            .map(|d| d.id)
-            .collect();
-        if let Some(sel) = self.detection_selections.get_mut(photo_id) {
-            sel.retain(|id| valid_ids.contains(id));
-            if sel.is_empty() {
-                self.detection_selections.remove(photo_id);
-            }
-        }
-
-        self.bump_active_photo_revision_if_matches(photo_id);
+        self.sync_detection_selections_for_photo(photo_id, &hash, true);
         self.projected_detections(photo_id)
     }
 

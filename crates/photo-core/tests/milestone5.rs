@@ -281,12 +281,12 @@ fn export_presets_builtins_custom_and_persistence_across_restart() {
     ] {
         assert!(matches!(
             ctrl.update_export_preset(bad),
-            Err(CoreError::InvalidArgument(_))
+            Err(CoreError::InvalidPreset(_))
         ));
     }
     assert!(matches!(
         ctrl.delete_export_preset("wire-standard"),
-        Err(CoreError::InvalidArgument(_))
+        Err(CoreError::InvalidPreset(_))
     ));
     assert!(matches!(
         ctrl.delete_export_preset("nope"),

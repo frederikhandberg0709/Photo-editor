@@ -4,6 +4,8 @@ use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
@@ -76,6 +78,14 @@ impl Drop for TempPathGuard {
     }
 }
 
+fn check_cancelled(cancel: Option<&Arc<AtomicBool>>) -> Result<(), CoreError> {
+    if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+        Err(CoreError::Cancelled)
+    } else {
+        Ok(())
+    }
+}
+
 /// Packages `inputs` into a self-contained `.photoproject` directory or `.photoproject.zip` archive.
 ///
 /// Runs completely outside any controller locks and never modifies any original source photo or
@@ -85,6 +95,18 @@ pub fn write_project_package(
     destination: &Path,
     options: &PackageExportOptions,
 ) -> Result<PackageExportReport, CoreError> {
+    write_project_package_cancellable(inputs, destination, options, None)
+}
+
+/// Cancellable variant of [`write_project_package`]. On cancellation, all `.partial` staging
+/// artifacts are removed automatically before returning [`CoreError::Cancelled`].
+pub fn write_project_package_cancellable(
+    inputs: &PackageExportInputs,
+    destination: &Path,
+    options: &PackageExportOptions,
+    cancel: Option<&Arc<AtomicBool>>,
+) -> Result<PackageExportReport, CoreError> {
+    check_cancelled(cancel)?;
     if destination.as_os_str().is_empty() {
         return Err(CoreError::InvalidArgument(
             "package destination path cannot be empty".to_string(),
@@ -318,6 +340,7 @@ pub fn write_project_package(
             &planned_sources,
             &planned_assets,
             options,
+            cancel,
         )?,
         PackageFormat::ZipArchive => write_zip_package(
             destination,
@@ -325,6 +348,7 @@ pub fn write_project_package(
             &planned_sources,
             &planned_assets,
             options,
+            cancel,
         )?,
     };
 
@@ -350,7 +374,9 @@ fn write_directory_package(
     sources: &[PlannedFile],
     assets: &[PlannedFile],
     options: &PackageExportOptions,
+    cancel: Option<&Arc<AtomicBool>>,
 ) -> Result<u64, CoreError> {
+    check_cancelled(cancel)?;
     let parent = destination
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -373,30 +399,40 @@ fn write_directory_package(
     }
 
     for src in sources {
+        check_cancelled(cancel)?;
         let dst = staging_path.join(&src.relative_path);
         match options.staging_mode {
             SourceStagingMode::HardlinkOrCopy => {
                 if std::fs::hard_link(&src.disk_path, &dst).is_err() {
-                    copy_file_verified(&src.disk_path, &dst, &src.sha256, src.size_bytes)?;
+                    copy_file_verified(&src.disk_path, &dst, &src.sha256, src.size_bytes, cancel)?;
                 }
             }
             SourceStagingMode::Copy => {
-                copy_file_verified(&src.disk_path, &dst, &src.sha256, src.size_bytes)?;
+                copy_file_verified(&src.disk_path, &dst, &src.sha256, src.size_bytes, cancel)?;
             }
         }
         total_bytes = total_bytes.saturating_add(src.size_bytes);
     }
 
     for asset in assets {
+        check_cancelled(cancel)?;
         let dst = staging_path.join(&asset.relative_path);
-        copy_file_verified(&asset.disk_path, &dst, &asset.sha256, asset.size_bytes)?;
+        copy_file_verified(
+            &asset.disk_path,
+            &dst,
+            &asset.sha256,
+            asset.size_bytes,
+            cancel,
+        )?;
         total_bytes = total_bytes.saturating_add(asset.size_bytes);
     }
 
+    check_cancelled(cancel)?;
     let manifest_path = staging_path.join(PACKAGE_MANIFEST_FILE);
     atomic_write_json(&manifest_path, manifest)?;
     total_bytes = total_bytes.saturating_add(std::fs::metadata(&manifest_path)?.len());
 
+    check_cancelled(cancel)?;
     publish_staged_path(&staging_path, destination, options.overwrite_existing)?;
     guard.disarm();
     Ok(total_bytes)
@@ -408,7 +444,9 @@ fn write_zip_package(
     sources: &[PlannedFile],
     assets: &[PlannedFile],
     options: &PackageExportOptions,
+    cancel: Option<&Arc<AtomicBool>>,
 ) -> Result<u64, CoreError> {
+    check_cancelled(cancel)?;
     let parent = destination
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -440,6 +478,7 @@ fn write_zip_package(
     };
 
     for entry in sources.iter().chain(assets.iter()) {
+        check_cancelled(cancel)?;
         let entry_opts = SimpleFileOptions::default()
             .compression_method(media_method)
             .unix_permissions(0o644)
@@ -451,9 +490,11 @@ fn write_zip_package(
             &mut zip,
             &entry.sha256,
             entry.size_bytes,
+            cancel,
         )?;
     }
 
+    check_cancelled(cancel)?;
     let finished_file = zip.finish().map_err(map_zip_err)?;
     finished_file.sync_all()?;
     drop(finished_file);
@@ -496,7 +537,7 @@ pub(crate) fn publish_staged_path(
     std::fs::rename(destination, &backup)?;
     if let Err(err) = std::fs::rename(staged, destination) {
         let _ = std::fs::rename(&backup, destination);
-        return Err(CoreError::Io(err));
+        return Err(CoreError::from(err));
     }
 
     if existing_meta.is_some_and(|m| m.is_dir()) {
@@ -528,9 +569,10 @@ fn copy_file_verified(
     dst: &Path,
     expected_sha256: &str,
     expected_size: u64,
+    cancel: Option<&Arc<AtomicBool>>,
 ) -> Result<(), CoreError> {
     let mut out = File::create(dst)?;
-    stream_file_into_writer_verified(src, &mut out, expected_sha256, expected_size)?;
+    stream_file_into_writer_verified(src, &mut out, expected_sha256, expected_size, cancel)?;
     out.sync_all()?;
     Ok(())
 }
@@ -540,12 +582,14 @@ fn stream_file_into_writer_verified<W: Write>(
     writer: &mut W,
     expected_sha256: &str,
     expected_size: u64,
+    cancel: Option<&Arc<AtomicBool>>,
 ) -> Result<(), CoreError> {
     let mut input = File::open(src)?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; STREAM_BUF_SIZE];
     let mut total: u64 = 0;
     loop {
+        check_cancelled(cancel)?;
         let n = input.read(&mut buf)?;
         if n == 0 {
             break;
@@ -580,7 +624,7 @@ pub(crate) fn hex_lower(bytes: &[u8]) -> String {
 
 fn map_zip_err(err: zip::result::ZipError) -> CoreError {
     match err {
-        zip::result::ZipError::Io(io_err) => CoreError::Io(io_err),
+        zip::result::ZipError::Io(io_err) => CoreError::from(io_err),
         other => CoreError::InvalidPackage(format!("ZIP archive error: {other}")),
     }
 }

@@ -294,7 +294,9 @@ pub fn xmp_date_from_exif(date_time: &str, offset: Option<&str>) -> Option<Strin
     if y.len() != 4 || mo.len() != 2 || d.len() != 2 || y == "0000" {
         return None;
     }
-    let time = time.get(..8).filter(|t| t.as_bytes()[2] == b':')?;
+    let time = time
+        .get(..8)
+        .filter(|t| t.is_ascii() && t.as_bytes()[2] == b':' && t.as_bytes()[5] == b':')?;
     let zone = offset
         .map(str::trim)
         .filter(|o| o.len() == 6 && (o.starts_with('+') || o.starts_with('-')) || *o == "Z")

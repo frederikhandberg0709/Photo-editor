@@ -216,7 +216,7 @@ impl ExportEngine {
             }
             Err(err) => {
                 self.shared.lock().jobs.remove(&job_id);
-                Err(CoreError::Io(err))
+                Err(CoreError::from(err))
             }
         }
     }

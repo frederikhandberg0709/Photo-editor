@@ -87,7 +87,7 @@ final class EditWorkspaceViewController: UIViewController {
     let brushPreview = UIView()
     private let selectionUndo = Glass.makeButton(title: nil, systemImage: "arrow.uturn.backward")
     let selectionButton = Glass.makeButton(title: "Select", systemImage: "rectangle.dashed")
-    private let selectionDone = Glass.makeButton(title: "Done", systemImage: nil, prominent: true)
+    private let selectionDone = Glass.makeButton(title: nil, systemImage: "checkmark", prominent: true)
     private let selectBlurButton = EditChrome.iconButton(systemImage: "rectangle.dashed", accessibilityLabel: "Select to Blur")
     private let backButton = Glass.makeButton(title: nil, systemImage: "chevron.left")
     private lazy var tabStrip = EditTabStripView(pipeline: store.renditions)
@@ -309,6 +309,7 @@ final class EditWorkspaceViewController: UIViewController {
         selectBlurButton.menu = selectionMenu()
         selectionUndo.accessibilityLabel = "Undo"
         selectionUndo.addAction(UIAction { [weak self] _ in self?.undo() }, for: .primaryActionTriggered)
+        selectionDone.accessibilityLabel = "Done"
         selectionDone.addAction(UIAction { [weak self] _ in self?.setDrawBlurArmed(false) }, for: .primaryActionTriggered)
         selectionButton.showsMenuAsPrimaryAction = true
         selectionButton.accessibilityHint = "Draw with one finger. Pan or zoom with two fingers."
@@ -406,6 +407,7 @@ final class EditWorkspaceViewController: UIViewController {
             selectionBar.leadingAnchor.constraint(equalTo: topBar.leadingAnchor),
             selectionBar.trailingAnchor.constraint(equalTo: topBar.trailingAnchor),
             selectionUndo.widthAnchor.constraint(equalToConstant: EditChrome.barHeight),
+            selectionDone.widthAnchor.constraint(equalTo: selectionUndo.widthAnchor),
             backButton.leadingAnchor.constraint(equalTo: topBar.leadingAnchor),
             backButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             backButton.widthAnchor.constraint(equalToConstant: EditChrome.barHeight),

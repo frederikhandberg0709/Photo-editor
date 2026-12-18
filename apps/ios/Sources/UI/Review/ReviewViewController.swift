@@ -385,8 +385,9 @@ final class ReviewViewController: UIViewController {
         for direction: UISwipeGestureRecognizer.Direction in [.left, .right] {
             let swipe = UISwipeGestureRecognizer(target: self, action: #selector(handleFilterSwipe(_:)))
             swipe.direction = direction
-            swipe.delegate = self
             collectionView.addGestureRecognizer(swipe)
+            // Resolve horizontal swipes before a diagonal drag can move the grid vertically.
+            collectionView.panGestureRecognizer.require(toFail: swipe)
         }
     }
 
@@ -1166,13 +1167,6 @@ extension ReviewViewController: UICollectionViewDelegate {
             UIMenu(options: .displayInline, children: [export]),
             UIMenu(options: .displayInline, children: [remove]),
         ])
-    }
-}
-
-extension ReviewViewController: UIGestureRecognizerDelegate {
-    /// Filter swipes ride alongside the grid's vertical scrolling instead of blocking it.
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-        other === collectionView.panGestureRecognizer
     }
 }
 

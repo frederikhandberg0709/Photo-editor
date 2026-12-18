@@ -71,11 +71,6 @@ final class ProjectsViewController: UIViewController {
         collectionView.alwaysBounceVertical = true
         collectionView.delegate = self
         collectionView.register(ProjectCardCell.self, forCellWithReuseIdentifier: ProjectCardCell.reuseIdentifier)
-        collectionView.register(
-            FooterLabelView.self,
-            forSupplementaryViewOfKind: UICollectionView.elementKindSectionFooter,
-            withReuseIdentifier: FooterLabelView.reuseIdentifier
-        )
         view.addSubview(collectionView)
 
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { [weak self] collectionView, indexPath, projectId in
@@ -88,14 +83,6 @@ final class ProjectsViewController: UIViewController {
                 menu: self.makeMenu(for: projectId, sourceView: cell)
             )
             return cell
-        }
-        dataSource.supplementaryViewProvider = { [weak self] collectionView, kind, indexPath in
-            let footer = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: FooterLabelView.reuseIdentifier, for: indexPath) as! FooterLabelView
-            if let self {
-                let summary = self.store.workspaceSummary()
-                footer.label.text = "photo-core v\(summary?.coreVersion ?? self.store.coreVersion)  ·  schema v\(summary?.schemaVersion ?? 0)"
-            }
-            return footer
         }
     }
 
@@ -120,12 +107,6 @@ final class ProjectsViewController: UIViewController {
             let section = NSCollectionLayoutSection(group: group)
             section.interGroupSpacing = spacing
             section.contentInsets = NSDirectionalEdgeInsets(top: AppTheme.Spacing.s, leading: inset, bottom: 96, trailing: inset)
-            let footer = NSCollectionLayoutBoundarySupplementaryItem(
-                layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(32)),
-                elementKind: UICollectionView.elementKindSectionFooter,
-                alignment: .bottom
-            )
-            section.boundarySupplementaryItems = [footer]
             return section
         }
     }
@@ -169,14 +150,7 @@ final class ProjectsViewController: UIViewController {
 
     private func updateEmptyState(isEmpty: Bool) {
         if isEmpty, emptyState == nil {
-            let button = Glass.makeButton(title: "New Project", systemImage: "plus", prominent: true)
-            button.addAction(UIAction { [weak self] _ in self?.newProject() }, for: .primaryActionTriggered)
-            let empty = EmptyStateView(
-                systemImage: "photo.stack",
-                title: "No projects yet",
-                message: "Create a project for each assignment, then import photos from a memory card, USB-C drive, Files, or your Photos library.",
-                action: button
-            )
+            let empty = EmptyStateView(systemImage: "photo.stack", title: "No projects yet")
             collectionView.backgroundView = empty
             emptyState = empty
         } else if !isEmpty, emptyState != nil {

@@ -152,7 +152,7 @@ final class StatusCapsuleView: UIView {
 
 /// Centered empty-state message with an optional action.
 final class EmptyStateView: UIView {
-    init(systemImage: String, title: String, message: String, action: UIButton? = nil) {
+    init(systemImage: String, title: String, message: String? = nil, action: UIButton? = nil) {
         super.init(frame: .zero)
         let imageView = UIImageView(image: UIImage(systemName: systemImage))
         imageView.tintColor = AppTheme.textMuted
@@ -175,14 +175,15 @@ final class EmptyStateView: UIView {
         messageLabel.textAlignment = .center
         messageLabel.numberOfLines = 0
 
-        var views: [UIView] = [imageView, titleLabel, messageLabel]
+        var views: [UIView] = [imageView, titleLabel]
+        if message != nil { views.append(messageLabel) }
         if let action { views.append(action) }
         let stack = UIStackView(arrangedSubviews: views)
         stack.axis = .vertical
         stack.alignment = .center
         stack.spacing = AppTheme.Spacing.s
         stack.setCustomSpacing(AppTheme.Spacing.l, after: imageView)
-        stack.setCustomSpacing(AppTheme.Spacing.xl, after: messageLabel)
+        stack.setCustomSpacing(AppTheme.Spacing.xl, after: views.last!)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([

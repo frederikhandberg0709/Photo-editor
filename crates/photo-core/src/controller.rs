@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -20,14 +21,19 @@ use crate::model::{
     TabItem, TabViewState, WorkspaceSummary,
 };
 use crate::render::{
-    compute_safe_crop_transform, render_decoded_image, render_linear_image, sha256_hex,
+    compute_safe_crop_transform, render_decoded_image_cancellable, render_linear_image,
+    sha256_hex,
     FileOverlayAssetProvider, OverlayImage, RenderOptions, RenderedImage, SafeCropTransform,
 };
 use crate::store::{sort_index_entries, ProjectIndexEntry, ProjectStore};
 use crate::worker::{
     DecodeEvent, DecodePriority, DecodeQueueStats, DecodeRequest, DecodeWorker,
 };
+use crate::export::ExportEngine;
 use crate::{core_version, PROJECT_SCHEMA_VERSION};
+
+mod metadata_export;
+pub use metadata_export::merge_export_presets;
 
 /// Monotonic revision counters so frontends refresh only changed slices.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -51,6 +57,7 @@ pub struct AppController {
     active_project: Option<ProjectManifest>,
     edit_histories: HashMap<String, PhotoHistory>,
     export_presets: Vec<ExportPreset>,
+    export_engine: Arc<ExportEngine>,
     last_timestamp_millis: i64,
 }
 
@@ -74,6 +81,10 @@ impl AppController {
             .max()
             .unwrap_or(0);
 
+        // A corrupt presets file falls back to the built-ins rather than blocking startup.
+        let export_presets =
+            merge_export_presets(store.load_export_presets().ok().flatten().unwrap_or_default());
+
         Ok(Self {
             store,
             cache,
@@ -83,7 +94,8 @@ impl AppController {
             project_summaries,
             active_project: None,
             edit_histories: HashMap::new(),
-            export_presets: default_newsroom_presets(),
+            export_presets,
+            export_engine: Arc::new(ExportEngine::new()),
             last_timestamp_millis,
         })
     }
@@ -2156,20 +2168,40 @@ pub fn render_source_photo_file(
     project_dir: Option<PathBuf>,
     options: &RenderOptions,
 ) -> Result<RenderedImage, CoreError> {
+    render_source_photo_file_cancellable(source_path, format, edit_graph, project_dir, options, None)
+}
+
+/// Cancellable variant of [`render_source_photo_file`] (checked between decode and each
+/// render stage) used by the export engine.
+pub fn render_source_photo_file_cancellable(
+    source_path: &Path,
+    format: PhotoFormat,
+    edit_graph: &PhotoEditGraph,
+    project_dir: Option<PathBuf>,
+    options: &RenderOptions,
+    cancel: Option<&Arc<AtomicBool>>,
+) -> Result<RenderedImage, CoreError> {
+    let is_cancelled = || cancel.is_some_and(|c| c.load(AtomicOrdering::Acquire));
     let provider = FileOverlayAssetProvider::new(project_dir);
     let decoder = DefaultImageDecoder::new();
 
     if format == PhotoFormat::Raw && options.apply_edits {
         if let Ok(linear) = decoder.decode_linear_raw_file(source_path) {
+            if is_cancelled() {
+                return Err(CoreError::Cancelled);
+            }
             return render_linear_image(&linear, edit_graph, options, Some(&provider));
         }
+    }
+    if is_cancelled() {
+        return Err(CoreError::Cancelled);
     }
 
     let decoded = decoder.decode_file(
         source_path,
         &DecodeOptions::full_quality(options.pixel_format),
     )?;
-    render_decoded_image(&decoded, edit_graph, options, Some(&provider))
+    render_decoded_image_cancellable(&decoded, edit_graph, options, Some(&provider), cancel)
 }
 
 fn ensure_photo_exists(manifest: &ProjectManifest, photo_id: &str) -> Result<(), CoreError> {
@@ -2190,29 +2222,23 @@ fn active_photo_id_in_manifest(manifest: &ProjectManifest) -> Option<String> {
 }
 
 /// Built-in newsroom JPEG export presets available out of the box.
+///
+/// Built-ins can be edited (overrides persist across restarts) and reset, but not deleted.
 pub fn default_newsroom_presets() -> Vec<ExportPreset> {
+    let builtin = |id: &str, name: &str, max_long_edge_px: u32, jpeg_quality: u8| ExportPreset {
+        id: id.to_string(),
+        name: name.to_string(),
+        max_long_edge_px,
+        jpeg_quality,
+        embed_iptc: true,
+        allow_upscale: false,
+        preserve_camera_exif: true,
+        is_builtin: true,
+    };
     vec![
-        ExportPreset {
-            id: "wire-standard".to_string(),
-            name: "Wire Standard (2048px)".to_string(),
-            max_long_edge_px: 2048,
-            jpeg_quality: 85,
-            embed_iptc: true,
-        },
-        ExportPreset {
-            id: "web-fast".to_string(),
-            name: "Web Fast (1600px)".to_string(),
-            max_long_edge_px: 1600,
-            jpeg_quality: 80,
-            embed_iptc: true,
-        },
-        ExportPreset {
-            id: "full-res".to_string(),
-            name: "Full Resolution (92%)".to_string(),
-            max_long_edge_px: 0,
-            jpeg_quality: 92,
-            embed_iptc: true,
-        },
+        builtin("wire-standard", "Wire Standard (2048px / Q85)", 2048, 85),
+        builtin("fast-field", "Fast Field (1600px / Q80)", 1600, 80),
+        builtin("full-res", "Full Resolution (Q92)", 0, 92),
     ]
 }
 

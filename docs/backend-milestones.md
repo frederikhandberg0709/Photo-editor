@@ -26,7 +26,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 | 2 | Non-Destructive Edit Graph, Layer Stack & Undo | ✅ | Source adjustments, Crop/Straighten, Blur regions, Placed images, layer reorder/visibility, transactional undo/redo |
 | 3 | RAW & JPEG Decoding, Proxy & Thumbnail Pipeline | ✅ | Fast EXIF orientation, JPEG + RAW decoding, disk/memory thumbnail & preview proxy cache |
 | 4 | Authoritative Rendering & Blur/Overlay Compositing | ✅ | Deterministic light/color math, crop/straighten resampling, rounded blur regions with configurable radius/intensity, PNG logo alpha compositing |
-| 5 | IPTC Metadata & Newsroom JPEG Export | ⬜ | Caption, byline, credit editing; IPTC/XMP embedding in exported JPEGs; newsroom presets; single & batch export with progress/cancellation |
+| 5 | IPTC Metadata & Newsroom JPEG Export | ✅ | Caption, byline, credit editing; IPTC/XMP embedding in exported JPEGs; newsroom presets; single & batch export with progress/cancellation |
 | 6 | Cross-Platform Project Sharing & Portable Bundles | ⬜ | Self-contained `.photoproject` package export/import carrying source photos, placed assets, layer stacks, selects, and captions |
 | 7 | AI Detection Contract & Batch Blur Workflows | ⬜ | Normalized detection model (faces, license plates), caching per photo, multi-select -> blur layer generation with shared radius/intensity |
 | 8 | FFI Hardening, Performance & Concurrency | ⬜ | Non-blocking background job queue (import, thumbnailing, export), lock contention audit, corrupt-file resilience, cross-platform golden render tests |
@@ -117,7 +117,7 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 
 ---
 
-### Milestone 5 — IPTC Metadata & Newsroom JPEG Export
+### Milestone 5 — IPTC Metadata & Newsroom JPEG Export (✅ Done)
 
 **Deliverables**
 - **IPTC metadata model per photo:** `caption` (Description / Abstract), `byline` (Creator), `credit` (Credit Line), plus optional headline/city/country/keywords extension fields. Support batch-applying byline/credit across selected photos.
@@ -128,6 +128,8 @@ Legend: ✅ implemented · 🟡 in progress · ⬜ not started
 **Exit Criteria**
 - Exported JPEGs pass round-trip verification with standard IPTC/XMP readers (including Unicode / accented journalist names and multi-line captions).
 - Batch exporting 25 photos reports accurate progress, handles filename collisions safely, and leaves partial files cleaned up on cancellation.
+
+Export pipeline, IIM/XMP/EXIF field mapping, collision policies, and cancellation semantics are documented in `crates/photo-core/EXPORT_METADATA.md`.
 
 ---
 

@@ -3,6 +3,7 @@ use std::io::{BufReader, Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::error::CoreError;
@@ -20,6 +21,35 @@ pub struct InspectedPhoto {
     pub captured_unix_secs: Option<i64>,
 }
 
+/// Camera capture EXIF carried from a source photo into exported JPEGs.
+///
+/// Rationals are stored as `(numerator, denominator)` exactly as recorded by the camera.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct CaptureExif {
+    pub make: Option<String>,
+    pub model: Option<String>,
+    pub lens_make: Option<String>,
+    pub lens_model: Option<String>,
+    /// EXIF `DateTime` (`YYYY:MM:DD HH:MM:SS`).
+    pub date_time: Option<String>,
+    /// EXIF `DateTimeOriginal` (`YYYY:MM:DD HH:MM:SS`).
+    pub date_time_original: Option<String>,
+    /// EXIF `DateTimeDigitized` (`YYYY:MM:DD HH:MM:SS`).
+    pub date_time_digitized: Option<String>,
+    /// EXIF `OffsetTimeOriginal` (e.g. `+02:00`).
+    pub offset_time_original: Option<String>,
+    pub exposure_time: Option<(u32, u32)>,
+    pub f_number: Option<(u32, u32)>,
+    pub iso: Option<u32>,
+    pub focal_length: Option<(u32, u32)>,
+}
+
+impl CaptureExif {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 #[derive(Debug, Default)]
 struct ParsedHeader {
     width: u32,
@@ -31,6 +61,88 @@ struct ParsedHeader {
     date_time_digitized: Option<String>,
     date_time: Option<String>,
     offset_time_original: Option<String>,
+    make: Option<String>,
+    model: Option<String>,
+    lens_make: Option<String>,
+    lens_model: Option<String>,
+    exposure_time: Option<(u32, u32)>,
+    f_number: Option<(u32, u32)>,
+    iso: Option<u32>,
+    focal_length: Option<(u32, u32)>,
+}
+
+impl ParsedHeader {
+    fn capture_exif(&self) -> CaptureExif {
+        CaptureExif {
+            make: self.make.clone(),
+            model: self.model.clone(),
+            lens_make: self.lens_make.clone(),
+            lens_model: self.lens_model.clone(),
+            date_time: self.date_time.clone(),
+            date_time_original: self.date_time_original.clone(),
+            date_time_digitized: self.date_time_digitized.clone(),
+            offset_time_original: self.offset_time_original.clone(),
+            exposure_time: self.exposure_time,
+            f_number: self.f_number,
+            iso: self.iso,
+            focal_length: self.focal_length,
+        }
+    }
+
+    /// Fills any unset field from `other` (first value wins).
+    fn merge_missing(&mut self, other: ParsedHeader) {
+        if self.orientation == 0 && other.orientation != 0 {
+            self.orientation = other.orientation;
+        }
+        if self.exif_width == 0 {
+            self.exif_width = other.exif_width;
+        }
+        if self.exif_height == 0 {
+            self.exif_height = other.exif_height;
+        }
+        macro_rules! fill {
+            ($($f:ident),*) => { $( if self.$f.is_none() { self.$f = other.$f; } )* };
+        }
+        fill!(
+            date_time_original,
+            date_time_digitized,
+            date_time,
+            offset_time_original,
+            make,
+            model,
+            lens_make,
+            lens_model,
+            exposure_time,
+            f_number,
+            iso,
+            focal_length
+        );
+    }
+}
+
+/// Reads camera capture EXIF (make/model/lens/dates/exposure) from an in-memory JPEG or
+/// TIFF-based RAW buffer. Missing or malformed EXIF yields an empty [`CaptureExif`].
+pub fn read_capture_exif_from_bytes(bytes: &[u8]) -> CaptureExif {
+    let format = if bytes.starts_with(&[0xFF, 0xD8]) {
+        PhotoFormat::Jpeg
+    } else {
+        PhotoFormat::Raw
+    };
+    let mut cursor = Cursor::new(bytes);
+    parse_image_header(&mut cursor, bytes.len() as u64, format)
+        .map(|h| h.capture_exif())
+        .unwrap_or_default()
+}
+
+/// Reads camera capture EXIF from a source photo file strictly read-only.
+pub fn read_capture_exif_from_file(path: &Path) -> Result<CaptureExif, CoreError> {
+    let format = classify_photo_format(path).unwrap_or(PhotoFormat::Raw);
+    let mut file = File::open(path)?;
+    let len = file.metadata()?.len();
+    let mut reader = BufReader::with_capacity(64 * 1024, &mut file);
+    Ok(parse_image_header(&mut reader, len, format)
+        .map(|h| h.capture_exif())
+        .unwrap_or_default())
 }
 
 /// Classifies a path's photo format from its file extension (case-insensitive).
@@ -646,27 +758,7 @@ fn parse_jpeg_header<R: Read + Seek>(
                 let tiff_base = payload_start + 6;
                 let tiff_len = payload_len - 6;
                 if let Some(exif_data) = parse_tiff_container(reader, tiff_base, tiff_len) {
-                    if exif_data.orientation != 0 {
-                        out.orientation = exif_data.orientation;
-                    }
-                    if exif_data.exif_width > 0 && out.exif_width == 0 {
-                        out.exif_width = exif_data.exif_width;
-                    }
-                    if exif_data.exif_height > 0 && out.exif_height == 0 {
-                        out.exif_height = exif_data.exif_height;
-                    }
-                    if exif_data.date_time_original.is_some() {
-                        out.date_time_original = exif_data.date_time_original;
-                    }
-                    if exif_data.date_time_digitized.is_some() {
-                        out.date_time_digitized = exif_data.date_time_digitized;
-                    }
-                    if exif_data.date_time.is_some() {
-                        out.date_time = exif_data.date_time;
-                    }
-                    if exif_data.offset_time_original.is_some() {
-                        out.offset_time_original = exif_data.offset_time_original;
-                    }
+                    out.merge_missing(exif_data);
                     parsed_exif = true;
                 }
             }
@@ -808,6 +900,61 @@ fn parse_ifd<R: Read + Seek>(
                     }
                 }
             }
+            // Make
+            0x010F => {
+                if out.make.is_none() {
+                    out.make =
+                        read_tiff_ascii(reader, base, len, endian, field_type, count, value_bytes);
+                }
+            }
+            // Model
+            0x0110 => {
+                if out.model.is_none() {
+                    out.model =
+                        read_tiff_ascii(reader, base, len, endian, field_type, count, value_bytes);
+                }
+            }
+            // ExposureTime
+            0x829A => {
+                if out.exposure_time.is_none() {
+                    out.exposure_time =
+                        read_tiff_rational(reader, base, len, endian, field_type, count, value_bytes);
+                }
+            }
+            // FNumber
+            0x829D => {
+                if out.f_number.is_none() {
+                    out.f_number =
+                        read_tiff_rational(reader, base, len, endian, field_type, count, value_bytes);
+                }
+            }
+            // ISO (PhotographicSensitivity)
+            0x8827 => {
+                if out.iso.is_none() {
+                    out.iso = read_tiff_u32(endian, field_type, count, value_bytes);
+                }
+            }
+            // FocalLength
+            0x920A => {
+                if out.focal_length.is_none() {
+                    out.focal_length =
+                        read_tiff_rational(reader, base, len, endian, field_type, count, value_bytes);
+                }
+            }
+            // LensMake
+            0xA433 => {
+                if out.lens_make.is_none() {
+                    out.lens_make =
+                        read_tiff_ascii(reader, base, len, endian, field_type, count, value_bytes);
+                }
+            }
+            // LensModel
+            0xA434 => {
+                if out.lens_model.is_none() {
+                    out.lens_model =
+                        read_tiff_ascii(reader, base, len, endian, field_type, count, value_bytes);
+                }
+            }
             // DateTime
             0x0132 => {
                 if out.date_time.is_none() {
@@ -927,6 +1074,31 @@ fn read_tiff_u32(endian: Endian, field_type: u16, count: u32, value_bytes: [u8; 
         1 => Some(value_bytes[0] as u32),
         _ => None,
     }
+}
+
+/// Reads the first unsigned RATIONAL (type 5) value at the entry's offset.
+fn read_tiff_rational<R: Read + Seek>(
+    reader: &mut R,
+    base: u64,
+    len: u64,
+    endian: Endian,
+    field_type: u16,
+    count: u32,
+    value_bytes: [u8; 4],
+) -> Option<(u32, u32)> {
+    if field_type != 5 || count == 0 {
+        return None;
+    }
+    let offset = endian.u32(value_bytes) as u64;
+    if offset.checked_add(8)? > len {
+        return None;
+    }
+    reader.seek(SeekFrom::Start(base + offset)).ok()?;
+    let mut buf = [0u8; 8];
+    reader.read_exact(&mut buf).ok()?;
+    let num = endian.u32([buf[0], buf[1], buf[2], buf[3]]);
+    let den = endian.u32([buf[4], buf[5], buf[6], buf[7]]);
+    (den != 0).then_some((num, den))
 }
 
 #[allow(clippy::too_many_arguments)]

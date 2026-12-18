@@ -3,6 +3,7 @@ pub mod controller;
 pub mod decoder;
 pub mod edit;
 pub mod error;
+pub mod export;
 pub mod metadata;
 pub mod model;
 pub mod render;
@@ -16,7 +17,8 @@ pub use cache::{
     DEFAULT_THUMBNAIL_LONG_EDGE_PX,
 };
 pub use controller::{
-    default_newsroom_presets, render_source_photo_file, AppController, ControllerRevisions,
+    default_newsroom_presets, merge_export_presets, render_source_photo_file, render_source_photo_file_cancellable,
+    AppController, ControllerRevisions,
 };
 pub use decoder::{
     DecodeMode, DecodeOptions, DecodedImage, DecodedLinearImage, DefaultImageDecoder, ImageDecoder,
@@ -32,12 +34,22 @@ pub use edit::{
     TINT_MAX, TINT_MIN,
 };
 pub use error::CoreError;
+pub use export::{
+    build_export_jpeg, export_file_stem, export_photo_jpeg, export_software_name,
+    read_jpeg_metadata, write_export_atomically, AtomicWriteOutcome, EmbeddedJpegMetadata,
+    EncodedExport, ExportEngine, ExportEvent, ExportEventKind, ExportItemResult, ExportItemStatus,
+    ExportJobSummary, ExportOutcome, ExportSettings, ExportSource, ExportedFile, ProtectedPaths,
+    EXPORT_FILE_EXTENSION, EXPORT_PARTIAL_SUFFIX,
+};
+pub use metadata::{read_capture_exif_from_bytes, read_capture_exif_from_file, CaptureExif};
 pub use model::{
     AspectRatioLock, BlurRegionLayer, CatalogCounts, CropAndStraighten, DetectedObject,
-    DetectedObjectKind, EditTool, ExportPreset, ImportFailure, ImportMode, ImportReport,
-    IptcMetadata, Layer, LayerKind, LightAndColor, NormalizedRect, PhotoAdjustments, PhotoFilter,
+    DetectedObjectKind, EditTool, ExportCollisionPolicy, ExportPreset, ImportFailure, ImportMode,
+    ImportReport, IptcMetadata, IptcMetadataPatch, Layer, LayerKind, LightAndColor, NormalizedRect, PhotoAdjustments, PhotoFilter,
     PhotoFormat, PhotoItem, PlacedImageLayer, ProjectManifest, ProjectSummary, TabItem,
-    TabViewState, WorkspaceSummary,
+    TabViewState, WorkspaceSummary, EXPORT_MAX_LONG_EDGE_PX, EXPORT_MIN_LONG_EDGE_PX,
+    EXPORT_PRESET_NAME_MAX_BYTES, IPTC_CAPTION_MAX_BYTES, IPTC_FIELD_MAX_BYTES,
+    IPTC_KEYWORD_MAX_BYTES, IPTC_MAX_KEYWORDS,
 };
 pub use render::{
     apply_blur_region, apply_light_and_color_buffer, apply_light_and_color_linear,

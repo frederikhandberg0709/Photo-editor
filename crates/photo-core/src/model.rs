@@ -163,12 +163,181 @@ pub struct Layer {
     pub kind: LayerKind,
 }
 
-/// IPTC editorial metadata embedded in exported JPEGs.
+/// Maximum UTF-8 byte length of an IPTC caption (Description / Caption-Abstract).
+pub const IPTC_CAPTION_MAX_BYTES: usize = 8_000;
+/// Maximum UTF-8 byte length of single-line IPTC fields (byline, credit, headline, city, country).
+pub const IPTC_FIELD_MAX_BYTES: usize = 256;
+/// Maximum UTF-8 byte length of a single IPTC keyword.
+pub const IPTC_KEYWORD_MAX_BYTES: usize = 128;
+/// Maximum number of IPTC keywords per photo.
+pub const IPTC_MAX_KEYWORDS: usize = 64;
+
+/// IPTC editorial metadata embedded in exported JPEGs (IIM + synchronized XMP).
+///
+/// Empty strings / empty keyword lists mean "not set" and are omitted from exported files.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct IptcMetadata {
+    /// Description / Caption-Abstract (IIM 2:120, `dc:description`). May span multiple lines.
     pub caption: String,
+    /// Creator / By-line (IIM 2:80, `dc:creator`).
     pub byline: String,
+    /// Credit Line (IIM 2:110, `photoshop:Credit`).
     pub credit: String,
+    /// Headline (IIM 2:105, `photoshop:Headline`).
+    #[serde(default)]
+    pub headline: String,
+    /// City (IIM 2:90, `photoshop:City`).
+    #[serde(default)]
+    pub city: String,
+    /// Country (IIM 2:101, `photoshop:Country`).
+    #[serde(default)]
+    pub country: String,
+    /// Keywords (IIM 2:25 repeated, `dc:subject`).
+    #[serde(default)]
+    pub keywords: Vec<String>,
+}
+
+impl IptcMetadata {
+    /// `true` when no editorial field is set.
+    pub fn is_empty(&self) -> bool {
+        self.caption.is_empty()
+            && self.byline.is_empty()
+            && self.credit.is_empty()
+            && self.headline.is_empty()
+            && self.city.is_empty()
+            && self.country.is_empty()
+            && self.keywords.is_empty()
+    }
+
+    /// Normalizes and validates every field:
+    /// - line endings become `\n` (caption only keeps line breaks; other fields become one line),
+    /// - control characters are removed and surrounding whitespace is trimmed,
+    /// - keywords are trimmed, empty ones dropped, and duplicates (case-insensitive) removed,
+    /// - byte lengths are checked against the `IPTC_*_MAX_*` limits.
+    pub fn normalized(self) -> Result<Self, crate::error::CoreError> {
+        let caption = normalize_multiline(&self.caption);
+        let byline = normalize_single_line(&self.byline);
+        let credit = normalize_single_line(&self.credit);
+        let headline = normalize_single_line(&self.headline);
+        let city = normalize_single_line(&self.city);
+        let country = normalize_single_line(&self.country);
+
+        let mut keywords: Vec<String> = Vec::with_capacity(self.keywords.len());
+        let mut seen = std::collections::HashSet::new();
+        for raw in &self.keywords {
+            let kw = normalize_single_line(raw);
+            if kw.is_empty() || !seen.insert(kw.to_lowercase()) {
+                continue;
+            }
+            keywords.push(kw);
+        }
+
+        check_len("caption", &caption, IPTC_CAPTION_MAX_BYTES)?;
+        for (name, value) in [
+            ("byline", &byline),
+            ("credit", &credit),
+            ("headline", &headline),
+            ("city", &city),
+            ("country", &country),
+        ] {
+            check_len(name, value, IPTC_FIELD_MAX_BYTES)?;
+        }
+        if keywords.len() > IPTC_MAX_KEYWORDS {
+            return Err(crate::error::CoreError::InvalidArgument(format!(
+                "too many keywords: {} (max {IPTC_MAX_KEYWORDS})",
+                keywords.len()
+            )));
+        }
+        for kw in &keywords {
+            check_len("keyword", kw, IPTC_KEYWORD_MAX_BYTES)?;
+        }
+
+        Ok(Self {
+            caption,
+            byline,
+            credit,
+            headline,
+            city,
+            country,
+            keywords,
+        })
+    }
+
+    /// Applies a batch patch, returning the patched (not yet normalized) metadata.
+    pub fn patched(&self, patch: &IptcMetadataPatch) -> Self {
+        let mut out = self.clone();
+        let set = |field: &mut String, value: &Option<String>| {
+            if let Some(v) = value {
+                field.clone_from(v);
+            }
+        };
+        set(&mut out.caption, &patch.caption);
+        set(&mut out.byline, &patch.byline);
+        set(&mut out.credit, &patch.credit);
+        set(&mut out.headline, &patch.headline);
+        set(&mut out.city, &patch.city);
+        set(&mut out.country, &patch.country);
+        if let Some(keywords) = &patch.keywords {
+            if patch.append_keywords {
+                out.keywords.extend(keywords.iter().cloned());
+            } else {
+                out.keywords.clone_from(keywords);
+            }
+        }
+        out
+    }
+}
+
+/// Partial IPTC update applied to many photos at once (e.g. batch byline/credit for selects).
+/// `None` leaves a field untouched; `Some("")` clears it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct IptcMetadataPatch {
+    pub caption: Option<String>,
+    pub byline: Option<String>,
+    pub credit: Option<String>,
+    pub headline: Option<String>,
+    pub city: Option<String>,
+    pub country: Option<String>,
+    pub keywords: Option<Vec<String>>,
+    /// When `true`, `keywords` are merged into each photo's existing keywords instead of
+    /// replacing them.
+    #[serde(default)]
+    pub append_keywords: bool,
+}
+
+fn strip_controls(s: &str, keep_newlines: bool) -> String {
+    let unified = s.replace("\r\n", "\n").replace('\r', "\n");
+    unified
+        .chars()
+        .filter_map(|c| match c {
+            '\n' if keep_newlines => Some('\n'),
+            '\n' | '\t' => Some(' '),
+            c if c.is_control() => None,
+            // Unicode line/paragraph separators.
+            '\u{2028}' | '\u{2029}' => Some(if keep_newlines { '\n' } else { ' ' }),
+            c => Some(c),
+        })
+        .collect()
+}
+
+fn normalize_single_line(s: &str) -> String {
+    strip_controls(s, false).trim().to_string()
+}
+
+fn normalize_multiline(s: &str) -> String {
+    let stripped = strip_controls(s, true);
+    let lines: Vec<&str> = stripped.split('\n').map(str::trim_end).collect();
+    lines.join("\n").trim().to_string()
+}
+
+fn check_len(field: &str, value: &str, max: usize) -> Result<(), crate::error::CoreError> {
+    if value.len() > max {
+        return Err(crate::error::CoreError::InvalidArgument(format!(
+            "IPTC {field} is {} bytes (max {max})",
+            value.len()
+        )));
+    }
+    Ok(())
 }
 
 /// Classification of an AI-detected sensitive object.
@@ -326,14 +495,82 @@ pub struct TabItem {
     pub view_state: TabViewState,
 }
 
+/// Smallest accepted non-zero `ExportPreset::max_long_edge_px`.
+pub const EXPORT_MIN_LONG_EDGE_PX: u32 = 16;
+/// Largest accepted `ExportPreset::max_long_edge_px` (JPEG dimension limit).
+pub const EXPORT_MAX_LONG_EDGE_PX: u32 = 65_500;
+/// Maximum length (bytes) of an export preset name.
+pub const EXPORT_PRESET_NAME_MAX_BYTES: usize = 128;
+
 /// Newsroom JPEG export preset.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExportPreset {
     pub id: String,
     pub name: String,
+    /// Target maximum long edge in pixels (`0` = keep the full cropped resolution).
     pub max_long_edge_px: u32,
+    /// JPEG quality (`1..=100`).
     pub jpeg_quality: u8,
+    /// Embed IPTC IIM + XMP editorial metadata (caption, byline, credit, ...).
     pub embed_iptc: bool,
+    /// Allow enlarging photos whose cropped long edge is smaller than `max_long_edge_px`.
+    #[serde(default)]
+    pub allow_upscale: bool,
+    /// Carry camera EXIF (capture date, make/model, lens, exposure) into the exported JPEG.
+    #[serde(default = "default_true")]
+    pub preserve_camera_exif: bool,
+    /// `true` for presets shipped with the app (editable and resettable, but not deletable).
+    #[serde(default)]
+    pub is_builtin: bool,
+}
+
+impl ExportPreset {
+    /// Trims the name and validates numeric bounds.
+    pub fn validated(mut self) -> Result<Self, crate::error::CoreError> {
+        use crate::error::CoreError;
+        self.name = normalize_single_line(&self.name);
+        if self.name.is_empty() {
+            return Err(CoreError::InvalidArgument(
+                "export preset name cannot be empty".to_string(),
+            ));
+        }
+        if self.name.len() > EXPORT_PRESET_NAME_MAX_BYTES {
+            return Err(CoreError::InvalidArgument(format!(
+                "export preset name is too long (max {EXPORT_PRESET_NAME_MAX_BYTES} bytes)"
+            )));
+        }
+        if !(1..=100).contains(&self.jpeg_quality) {
+            return Err(CoreError::InvalidArgument(format!(
+                "JPEG quality must be within 1..=100 (got {})",
+                self.jpeg_quality
+            )));
+        }
+        if self.max_long_edge_px != 0
+            && !(EXPORT_MIN_LONG_EDGE_PX..=EXPORT_MAX_LONG_EDGE_PX).contains(&self.max_long_edge_px)
+        {
+            return Err(CoreError::InvalidArgument(format!(
+                "max long edge must be 0 (full resolution) or within \
+                 {EXPORT_MIN_LONG_EDGE_PX}..={EXPORT_MAX_LONG_EDGE_PX} px (got {})",
+                self.max_long_edge_px
+            )));
+        }
+        if self.max_long_edge_px == 0 {
+            self.allow_upscale = false;
+        }
+        Ok(self)
+    }
+}
+
+/// How the exporter resolves an output file name that already exists at the destination.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ExportCollisionPolicy {
+    /// Pick the next free name (`name.jpg`, `name-2.jpg`, `name-3.jpg`, ...). Never overwrites.
+    #[default]
+    Uniquify,
+    /// Atomically replace the existing file (catalog source photos are never replaced).
+    Overwrite,
+    /// Leave the existing file untouched and report the photo as skipped.
+    Skip,
 }
 
 /// Summary card for a project shown on the Projects screen.

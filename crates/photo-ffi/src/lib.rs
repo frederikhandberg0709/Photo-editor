@@ -7,7 +7,9 @@ use photo_core::{
     AppController, AspectRatioLock, BeforeAfterSnapshot, BlurRegionLayer, CacheConfig, CacheStats,
     CachedImageInfo, CatalogCounts, ControllerRevisions, CoreError, CropAndStraighten, DecodeEvent,
     DecodeJobStatus, DecodeMode, DecodeOptions, DecodePriority, DecodeQueueStats, DecodedImage,
-    DefaultImageDecoder, EditTool, ExportPreset, GestureUpdate, HistoryState, ImageDecoder,
+    DefaultImageDecoder, EditTool, EmbeddedJpegMetadata, ExportCollisionPolicy, ExportEvent,
+    ExportEventKind, ExportItemResult, ExportItemStatus, ExportJobSummary, ExportOutcome,
+    ExportPreset, ExportedFile, CaptureExif, IptcMetadataPatch, GestureUpdate, HistoryState, ImageDecoder,
     ImageParityMetrics, ImageTier, ImportFailure, ImportMode, ImportReport, IptcMetadata, Layer,
     LayerKind, LightAndColor, NormalizedRect, PhotoAdjustments, PhotoEditGraph, PhotoFilter,
     PhotoFormat, PhotoItem, PixelFormat, PlacedImageLayer, ProjectSummary, RenderOptions,
@@ -106,9 +108,13 @@ impl From<WorkspaceSummary> for WorkspaceSummaryDto {
 pub struct ExportPresetDto {
     pub id: String,
     pub name: String,
+    /// Target max long edge in pixels (`0` = full cropped resolution).
     pub max_long_edge_px: u32,
     pub jpeg_quality: u8,
     pub embed_iptc: bool,
+    pub allow_upscale: bool,
+    pub preserve_camera_exif: bool,
+    pub is_builtin: bool,
 }
 
 impl From<&ExportPreset> for ExportPresetDto {
@@ -119,6 +125,30 @@ impl From<&ExportPreset> for ExportPresetDto {
             max_long_edge_px: value.max_long_edge_px,
             jpeg_quality: value.jpeg_quality,
             embed_iptc: value.embed_iptc,
+            allow_upscale: value.allow_upscale,
+            preserve_camera_exif: value.preserve_camera_exif,
+            is_builtin: value.is_builtin,
+        }
+    }
+}
+
+impl From<ExportPreset> for ExportPresetDto {
+    fn from(value: ExportPreset) -> Self {
+        (&value).into()
+    }
+}
+
+impl From<ExportPresetDto> for ExportPreset {
+    fn from(value: ExportPresetDto) -> Self {
+        Self {
+            id: value.id,
+            name: value.name,
+            max_long_edge_px: value.max_long_edge_px,
+            jpeg_quality: value.jpeg_quality,
+            embed_iptc: value.embed_iptc,
+            allow_upscale: value.allow_upscale,
+            preserve_camera_exif: value.preserve_camera_exif,
+            is_builtin: value.is_builtin,
         }
     }
 }
@@ -204,6 +234,10 @@ pub struct IptcMetadataDto {
     pub caption: String,
     pub byline: String,
     pub credit: String,
+    pub headline: String,
+    pub city: String,
+    pub country: String,
+    pub keywords: Vec<String>,
 }
 
 impl From<IptcMetadata> for IptcMetadataDto {
@@ -212,6 +246,52 @@ impl From<IptcMetadata> for IptcMetadataDto {
             caption: value.caption,
             byline: value.byline,
             credit: value.credit,
+            headline: value.headline,
+            city: value.city,
+            country: value.country,
+            keywords: value.keywords,
+        }
+    }
+}
+
+impl From<IptcMetadataDto> for IptcMetadata {
+    fn from(value: IptcMetadataDto) -> Self {
+        Self {
+            caption: value.caption,
+            byline: value.byline,
+            credit: value.credit,
+            headline: value.headline,
+            city: value.city,
+            country: value.country,
+            keywords: value.keywords,
+        }
+    }
+}
+
+/// Batch IPTC update: `None` leaves a field untouched, `Some("")` clears it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
+pub struct IptcMetadataPatchDto {
+    pub caption: Option<String>,
+    pub byline: Option<String>,
+    pub credit: Option<String>,
+    pub headline: Option<String>,
+    pub city: Option<String>,
+    pub country: Option<String>,
+    pub keywords: Option<Vec<String>>,
+    pub append_keywords: bool,
+}
+
+impl From<IptcMetadataPatchDto> for IptcMetadataPatch {
+    fn from(value: IptcMetadataPatchDto) -> Self {
+        Self {
+            caption: value.caption,
+            byline: value.byline,
+            credit: value.credit,
+            headline: value.headline,
+            city: value.city,
+            country: value.country,
+            keywords: value.keywords,
+            append_keywords: value.append_keywords,
         }
     }
 }
@@ -1330,6 +1410,282 @@ pub fn compare_image_buffers(
     .into())
 }
 
+// -----------------------------------------------------------------------------
+// IPTC Metadata & Newsroom JPEG Export (Milestone 5)
+// -----------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ExportCollisionPolicyDto {
+    /// `name.jpg`, `name-2.jpg`, ... — never overwrites.
+    Uniquify,
+    /// Atomically replace existing exports (catalog originals are never replaced).
+    Overwrite,
+    /// Leave existing files untouched and report the photo as skipped.
+    Skip,
+}
+
+impl From<ExportCollisionPolicyDto> for ExportCollisionPolicy {
+    fn from(value: ExportCollisionPolicyDto) -> Self {
+        match value {
+            ExportCollisionPolicyDto::Uniquify => Self::Uniquify,
+            ExportCollisionPolicyDto::Overwrite => Self::Overwrite,
+            ExportCollisionPolicyDto::Skip => Self::Skip,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ExportedFileDto {
+    pub photo_id: String,
+    pub output_path: String,
+    pub file_name: String,
+    pub width: u32,
+    pub height: u32,
+    pub byte_len: u64,
+    pub renamed_for_collision: bool,
+    pub replaced_existing: bool,
+}
+
+impl From<ExportedFile> for ExportedFileDto {
+    fn from(value: ExportedFile) -> Self {
+        Self {
+            photo_id: value.photo_id,
+            output_path: value.output_path,
+            file_name: value.file_name,
+            width: value.width,
+            height: value.height,
+            byte_len: value.byte_len,
+            renamed_for_collision: value.renamed_for_collision,
+            replaced_existing: value.replaced_existing,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum ExportOutcomeDto {
+    Written { file: ExportedFileDto },
+    Skipped { existing_path: String },
+}
+
+impl From<ExportOutcome> for ExportOutcomeDto {
+    fn from(value: ExportOutcome) -> Self {
+        match value {
+            ExportOutcome::Written(file) => Self::Written { file: file.into() },
+            ExportOutcome::Skipped { existing_path } => Self::Skipped { existing_path },
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum ExportItemStatusDto {
+    Completed { file: ExportedFileDto },
+    Skipped { existing_path: String },
+    Failed { reason: String },
+    Cancelled,
+}
+
+impl From<ExportItemStatus> for ExportItemStatusDto {
+    fn from(value: ExportItemStatus) -> Self {
+        match value {
+            ExportItemStatus::Completed(file) => Self::Completed { file: file.into() },
+            ExportItemStatus::Skipped { existing_path } => Self::Skipped { existing_path },
+            ExportItemStatus::Failed { reason } => Self::Failed { reason },
+            ExportItemStatus::Cancelled => Self::Cancelled,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum ExportEventKindDto {
+    JobStarted,
+    PhotoStarted { index: u32, photo_id: String },
+    PhotoFinished { index: u32, photo_id: String, status: ExportItemStatusDto },
+    JobFinished { was_cancelled: bool },
+}
+
+impl From<ExportEventKind> for ExportEventKindDto {
+    fn from(value: ExportEventKind) -> Self {
+        match value {
+            ExportEventKind::JobStarted => Self::JobStarted,
+            ExportEventKind::PhotoStarted { index, photo_id } => Self::PhotoStarted { index, photo_id },
+            ExportEventKind::PhotoFinished {
+                index,
+                photo_id,
+                status,
+            } => Self::PhotoFinished {
+                index,
+                photo_id,
+                status: status.into(),
+            },
+            ExportEventKind::JobFinished { was_cancelled } => Self::JobFinished { was_cancelled },
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ExportEventDto {
+    pub job_id: u64,
+    pub kind: ExportEventKindDto,
+    /// Photos that reached a terminal status so far.
+    pub processed: u32,
+    pub total: u32,
+    /// `processed / total` (`0.0..=1.0`).
+    pub fraction: f32,
+}
+
+impl From<ExportEvent> for ExportEventDto {
+    fn from(value: ExportEvent) -> Self {
+        Self {
+            fraction: value.fraction(),
+            job_id: value.job_id,
+            kind: value.kind.into(),
+            processed: value.processed,
+            total: value.total,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ExportItemResultDto {
+    pub index: u32,
+    pub photo_id: String,
+    pub status: ExportItemStatusDto,
+}
+
+impl From<ExportItemResult> for ExportItemResultDto {
+    fn from(value: ExportItemResult) -> Self {
+        Self {
+            index: value.index,
+            photo_id: value.photo_id,
+            status: value.status.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ExportJobSummaryDto {
+    pub job_id: u64,
+    pub total: u32,
+    pub completed: u32,
+    pub skipped: u32,
+    pub failed: u32,
+    pub cancelled: u32,
+    pub is_finished: bool,
+    pub was_cancelled: bool,
+    pub results: Vec<ExportItemResultDto>,
+}
+
+impl From<ExportJobSummary> for ExportJobSummaryDto {
+    fn from(value: ExportJobSummary) -> Self {
+        Self {
+            job_id: value.job_id,
+            total: value.total,
+            completed: value.completed,
+            skipped: value.skipped,
+            failed: value.failed,
+            cancelled: value.cancelled,
+            is_finished: value.is_finished,
+            was_cancelled: value.was_cancelled,
+            results: value.results.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct ExifRationalDto {
+    pub numerator: u32,
+    pub denominator: u32,
+}
+
+fn rational_dto(value: Option<(u32, u32)>) -> Option<ExifRationalDto> {
+    value.map(|(numerator, denominator)| ExifRationalDto {
+        numerator,
+        denominator,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CaptureExifDto {
+    pub make: Option<String>,
+    pub model: Option<String>,
+    pub lens_make: Option<String>,
+    pub lens_model: Option<String>,
+    pub date_time: Option<String>,
+    pub date_time_original: Option<String>,
+    pub date_time_digitized: Option<String>,
+    pub offset_time_original: Option<String>,
+    pub exposure_time: Option<ExifRationalDto>,
+    pub f_number: Option<ExifRationalDto>,
+    pub iso: Option<u32>,
+    pub focal_length: Option<ExifRationalDto>,
+}
+
+impl From<CaptureExif> for CaptureExifDto {
+    fn from(value: CaptureExif) -> Self {
+        Self {
+            make: value.make,
+            model: value.model,
+            lens_make: value.lens_make,
+            lens_model: value.lens_model,
+            date_time: value.date_time,
+            date_time_original: value.date_time_original,
+            date_time_digitized: value.date_time_digitized,
+            offset_time_original: value.offset_time_original,
+            exposure_time: rational_dto(value.exposure_time),
+            f_number: rational_dto(value.f_number),
+            iso: value.iso,
+            focal_length: rational_dto(value.focal_length),
+        }
+    }
+}
+
+/// Metadata embedded in a JPEG (IPTC IIM, XMP, EXIF, ICC) for verification and display.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EmbeddedJpegMetadataDto {
+    pub width: u32,
+    pub height: u32,
+    pub iptc: Option<IptcMetadataDto>,
+    pub iptc_date_created: Option<String>,
+    pub iptc_time_created: Option<String>,
+    pub iptc_declares_utf8: bool,
+    pub iptc_digest_matches: Option<bool>,
+    pub xmp: Option<IptcMetadataDto>,
+    pub xmp_date_created: Option<String>,
+    pub xmp_creator_tool: Option<String>,
+    pub exif: CaptureExifDto,
+    pub has_exif: bool,
+    pub exif_orientation: u8,
+    pub icc_profile_len: u32,
+}
+
+impl From<EmbeddedJpegMetadata> for EmbeddedJpegMetadataDto {
+    fn from(value: EmbeddedJpegMetadata) -> Self {
+        Self {
+            width: value.width,
+            height: value.height,
+            iptc: value.iptc.map(Into::into),
+            iptc_date_created: value.iptc_date_created,
+            iptc_time_created: value.iptc_time_created,
+            iptc_declares_utf8: value.iptc_declares_utf8,
+            iptc_digest_matches: value.iptc_digest_matches,
+            xmp: value.xmp.map(Into::into),
+            xmp_date_created: value.xmp_date_created,
+            xmp_creator_tool: value.xmp_creator_tool,
+            exif: value.exif.into(),
+            has_exif: value.has_exif,
+            exif_orientation: value.exif_orientation,
+            icc_profile_len: value.icc_profile_len,
+        }
+    }
+}
+
+/// Reads IPTC/XMP/EXIF/ICC metadata embedded in a JPEG file (e.g. to verify an export).
+#[uniffi::export]
+pub fn read_jpeg_file_metadata(path: String) -> Result<EmbeddedJpegMetadataDto, PhotoFfiError> {
+    let bytes = std::fs::read(&path).map_err(CoreError::from)?;
+    Ok(photo_core::read_jpeg_metadata(&bytes)?.into())
+}
+
 /// Thread-safe UniFFI facade over `photo_core::AppController`.
 #[derive(uniffi::Object)]
 pub struct PhotoController {
@@ -2078,6 +2434,146 @@ impl PhotoController {
         )?;
         Ok(rendered.into())
     }
+
+    // -------------------------------------------------------------------------
+    // IPTC Metadata & Newsroom JPEG Export (Milestone 5)
+    // -------------------------------------------------------------------------
+
+    pub fn photo_metadata(&self, photo_id: String) -> Result<IptcMetadataDto, PhotoFfiError> {
+        let guard = self.lock()?;
+        Ok(guard.photo_metadata(&photo_id)?.into())
+    }
+
+    /// Replaces a photo's caption/byline/credit/... (normalized + validated) and persists it.
+    pub fn update_photo_metadata(
+        &self,
+        photo_id: String,
+        metadata: IptcMetadataDto,
+    ) -> Result<PhotoItemDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.update_photo_metadata(&photo_id, metadata.into())?.into())
+    }
+
+    /// Batch-applies a patch (e.g. byline + credit) to many photos. Returns how many changed.
+    pub fn apply_metadata_to_photos(
+        &self,
+        photo_ids: Vec<String>,
+        patch: IptcMetadataPatchDto,
+    ) -> Result<u32, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.apply_metadata_to_photos(&photo_ids, &patch.into())?)
+    }
+
+    pub fn get_export_preset(
+        &self,
+        preset_id: String,
+    ) -> Result<Option<ExportPresetDto>, PhotoFfiError> {
+        let guard = self.lock()?;
+        Ok(guard.get_export_preset(&preset_id).map(Into::into))
+    }
+
+    /// Creates a custom preset (`id` / `is_builtin` of the draft are ignored).
+    pub fn create_export_preset(
+        &self,
+        draft: ExportPresetDto,
+    ) -> Result<ExportPresetDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.create_export_preset(draft.into())?.into())
+    }
+
+    pub fn update_export_preset(
+        &self,
+        preset: ExportPresetDto,
+    ) -> Result<ExportPresetDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.update_export_preset(preset.into())?.into())
+    }
+
+    pub fn delete_export_preset(&self, preset_id: String) -> Result<(), PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.delete_export_preset(&preset_id)?)
+    }
+
+    pub fn reset_export_preset(&self, preset_id: String) -> Result<ExportPresetDto, PhotoFfiError> {
+        let mut guard = self.lock()?;
+        Ok(guard.reset_export_preset(&preset_id)?.into())
+    }
+
+    /// Exports one photo on the calling thread (call from a background queue). The controller
+    /// mutex is only held while resolving inputs, never while rendering or writing.
+    pub fn export_photo(
+        &self,
+        photo_id: String,
+        preset_id: String,
+        destination_dir: String,
+        collision_policy: ExportCollisionPolicyDto,
+    ) -> Result<ExportOutcomeDto, PhotoFfiError> {
+        let (source, settings) = {
+            let guard = self.lock()?;
+            let source = guard.prepare_export_sources(&[photo_id])?.remove(0);
+            let settings =
+                guard.prepare_export_settings(&preset_id, &destination_dir, collision_policy.into())?;
+            (source, settings)
+        };
+        Ok(photo_core::export_photo_jpeg(&source, &settings, None)?.into())
+    }
+
+    /// Starts a background batch export; poll `drain_export_events` for per-photo progress.
+    /// `max_parallel = 0` picks an automatic, memory-friendly concurrency.
+    pub fn start_export(
+        &self,
+        photo_ids: Vec<String>,
+        preset_id: String,
+        destination_dir: String,
+        collision_policy: ExportCollisionPolicyDto,
+        max_parallel: u32,
+    ) -> Result<u64, PhotoFfiError> {
+        let (engine, sources, mut settings) = {
+            let guard = self.lock()?;
+            (
+                guard.export_engine(),
+                guard.prepare_export_sources(&photo_ids)?,
+                guard.prepare_export_settings(&preset_id, &destination_dir, collision_policy.into())?,
+            )
+        };
+        settings.max_parallel = max_parallel;
+        Ok(engine.start_batch(sources, settings)?)
+    }
+
+    pub fn cancel_export(&self, job_id: u64) -> Result<bool, PhotoFfiError> {
+        let engine = self.lock()?.export_engine();
+        Ok(engine.cancel_job(job_id))
+    }
+
+    pub fn cancel_all_exports(&self) -> Result<u32, PhotoFfiError> {
+        let engine = self.lock()?.export_engine();
+        Ok(engine.cancel_all() as u32)
+    }
+
+    pub fn drain_export_events(&self) -> Result<Vec<ExportEventDto>, PhotoFfiError> {
+        let engine = self.lock()?.export_engine();
+        Ok(engine.drain_events().into_iter().map(Into::into).collect())
+    }
+
+    pub fn export_job_summary(
+        &self,
+        job_id: u64,
+    ) -> Result<Option<ExportJobSummaryDto>, PhotoFfiError> {
+        let engine = self.lock()?.export_engine();
+        Ok(engine.job_summary(job_id).map(Into::into))
+    }
+
+    /// Blocks (without holding the controller mutex) until the job finishes or times out.
+    pub fn wait_for_export_job(
+        &self,
+        job_id: u64,
+        timeout_ms: u64,
+    ) -> Result<Option<ExportJobSummaryDto>, PhotoFfiError> {
+        let engine = self.lock()?.export_engine();
+        Ok(engine
+            .wait_for_job(job_id, Duration::from_millis(timeout_ms))
+            .map(Into::into))
+    }
 }
 
 impl PhotoController {
@@ -2640,5 +3136,121 @@ mod tests {
         push_chunk(&mut png, b"IDAT", &zlib);
         push_chunk(&mut png, b"IEND", &[]);
         png
+    }
+
+    #[test]
+    fn ffi_milestone5_iptc_presets_batch_export_and_metadata_readback() {
+        let root = std::env::temp_dir().join(format!("photo-ffi-m5-{}", uuid::Uuid::new_v4()));
+        let src_dir = root.join("card");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        let mut paths = Vec::new();
+        for i in 0..3u32 {
+            let (w, h) = (120 + i * 10, 80);
+            let jpeg = DecodedImage {
+                width: w,
+                height: h,
+                pixel_format: PixelFormat::Rgb8,
+                pixels: vec![(40 * i) as u8; (w * h * 3) as usize],
+                original_width: w,
+                original_height: h,
+                exif_orientation: 1,
+                icc_profile: None,
+                used_embedded_preview: false,
+            }
+            .encode_jpeg(90)
+            .unwrap();
+            let p = src_dir.join(format!("FFI_{i}.jpg"));
+            std::fs::write(&p, jpeg).unwrap();
+            paths.push(p.to_string_lossy().into_owned());
+        }
+
+        let ctrl = PhotoController::new(root.join("data").to_string_lossy().into_owned()).unwrap();
+        ctrl.create_project("FFI Export".into()).unwrap();
+        let report = ctrl.import_photos(paths, ImportModeDto::ReferenceInPlace).unwrap();
+        let ids: Vec<String> = report.imported.iter().map(|p| p.id.clone()).collect();
+        assert_eq!(ids.len(), 3);
+
+        let updated = ctrl
+            .update_photo_metadata(
+                ids[0].clone(),
+                IptcMetadataDto {
+                    caption: "Første linje\r\nAndra raden".into(),
+                    byline: "Jürgen Kühn".into(),
+                    credit: "dpa".into(),
+                    headline: String::new(),
+                    city: "Hamburg".into(),
+                    country: String::new(),
+                    keywords: vec!["hafen".into()],
+                },
+            )
+            .unwrap();
+        assert_eq!(updated.metadata.caption, "Første linje\nAndra raden");
+        let changed = ctrl
+            .apply_metadata_to_photos(
+                ids.clone(),
+                IptcMetadataPatchDto {
+                    credit: Some("dpa / Picture Alliance".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(changed, 3);
+
+        let rev = ctrl.revisions().unwrap().export_presets;
+        let presets = ctrl.export_presets().unwrap();
+        assert_eq!(presets.len(), 3);
+        let custom = ctrl
+            .create_export_preset(ExportPresetDto {
+                id: String::new(),
+                name: "Thumb 64".into(),
+                max_long_edge_px: 64,
+                ..presets[0].clone()
+            })
+            .unwrap();
+        assert!(!custom.is_builtin);
+        assert!(ctrl.revisions().unwrap().export_presets > rev);
+        assert!(matches!(
+            ctrl.update_export_preset(ExportPresetDto { jpeg_quality: 0, ..custom.clone() }),
+            Err(PhotoFfiError::InvalidArgument { .. })
+        ));
+
+        let dest = root.join("out").to_string_lossy().into_owned();
+        let job = ctrl
+            .start_export(ids.clone(), custom.id.clone(), dest.clone(), ExportCollisionPolicyDto::Uniquify, 0)
+            .unwrap();
+        let summary = ctrl.wait_for_export_job(job, 60_000).unwrap().expect("finished");
+        assert_eq!((summary.completed, summary.total), (3, 3));
+        let events = ctrl.drain_export_events().unwrap();
+        let last = events.last().unwrap();
+        assert!(matches!(last.kind, ExportEventKindDto::JobFinished { was_cancelled: false }));
+        assert_eq!(last.fraction, 1.0);
+
+        let ExportItemStatusDto::Completed { file } = &summary.results[0].status else {
+            panic!("{:?}", summary.results[0].status)
+        };
+        assert_eq!((file.width, file.height), (64, 43));
+        let meta = read_jpeg_file_metadata(file.output_path.clone()).unwrap();
+        let iptc = meta.iptc.unwrap();
+        assert_eq!(iptc.byline, "Jürgen Kühn");
+        assert_eq!(iptc.credit, "dpa / Picture Alliance");
+        assert_eq!(iptc.caption, "Første linje\nAndra raden");
+        assert_eq!(meta.xmp.unwrap(), iptc);
+        assert_eq!(meta.iptc_digest_matches, Some(true));
+        assert_eq!(meta.exif_orientation, 1);
+
+        let single = ctrl
+            .export_photo(ids[1].clone(), custom.id.clone(), dest.clone(), ExportCollisionPolicyDto::Skip)
+            .unwrap();
+        assert!(matches!(single, ExportOutcomeDto::Skipped { .. }));
+        let single = ctrl
+            .export_photo(ids[1].clone(), "full-res".into(), dest, ExportCollisionPolicyDto::Uniquify)
+            .unwrap();
+        let ExportOutcomeDto::Written { file } = single else { panic!() };
+        assert_eq!((file.file_name.as_str(), file.width), ("FFI_1-2.jpg", 130));
+
+        assert!(!ctrl.cancel_export(9_999).unwrap());
+        ctrl.delete_export_preset(custom.id).unwrap();
+        assert!(ctrl.reset_export_preset("wire-standard".into()).unwrap().is_builtin);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

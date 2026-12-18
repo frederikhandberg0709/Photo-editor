@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::error::CoreError;
-use crate::model::{ProjectManifest, ProjectSummary};
+use crate::model::{ExportPreset, ProjectManifest, ProjectSummary};
 use crate::PROJECT_SCHEMA_VERSION;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -14,6 +14,12 @@ pub struct ProjectIndexEntry {
     pub summary: ProjectSummary,
     #[serde(default)]
     pub last_edited_unix_millis: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct ExportPresetsFile {
+    schema_version: u32,
+    presets: Vec<ExportPreset>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -63,6 +69,38 @@ impl ProjectStore {
 
     fn index_path(&self) -> PathBuf {
         self.data_dir.join("projects_index.json")
+    }
+
+    /// Workspace-wide export presets file (`<data_dir>/export_presets.json`).
+    pub fn export_presets_path(&self) -> PathBuf {
+        self.data_dir.join("export_presets.json")
+    }
+
+    /// Loads persisted export presets. Returns `None` when none were saved yet (or the data dir
+    /// is in-memory); a corrupt file is reported as a serialization error.
+    pub fn load_export_presets(&self) -> Result<Option<Vec<ExportPreset>>, CoreError> {
+        if self.data_dir.as_os_str().is_empty() {
+            return Ok(None);
+        }
+        match std::fs::read_to_string(self.export_presets_path()) {
+            Ok(raw) => serde_json::from_str::<ExportPresetsFile>(&raw)
+                .map(|f| Some(f.presets))
+                .map_err(|err| CoreError::Serialization(format!("invalid export presets: {err}"))),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(err) => Err(CoreError::Io(err)),
+        }
+    }
+
+    /// Atomically persists export presets (built-in overrides + custom presets).
+    pub fn save_export_presets(&self, presets: &[ExportPreset]) -> Result<(), CoreError> {
+        if self.data_dir.as_os_str().is_empty() {
+            return Ok(());
+        }
+        let file = ExportPresetsFile {
+            schema_version: PROJECT_SCHEMA_VERSION,
+            presets: presets.to_vec(),
+        };
+        atomic_write_json(&self.export_presets_path(), &file)
     }
 
     /// Loads the recent-projects index and reconciles it with project directories on disk.

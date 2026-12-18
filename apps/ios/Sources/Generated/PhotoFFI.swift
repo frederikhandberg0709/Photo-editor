@@ -690,6 +690,11 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func addPlacedImage(photoId: String, name: String?, placed: PlacedImageLayerDto) throws  -> LayerDto
     
+    /**
+     * Batch-applies a patch (e.g. byline + credit) to many photos. Returns how many changed.
+     */
+    func applyMetadataToPhotos(photoIds: [String], patch: IptcMetadataPatchDto) throws  -> UInt32
+    
     func beginGesture(photoId: String, label: String) throws  -> String
     
     func cacheConfig() throws  -> CacheConfigDto
@@ -698,9 +703,13 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func cancelAllDecodes() throws  -> UInt32
     
+    func cancelAllExports() throws  -> UInt32
+    
     func cancelDecodeBatch(batchTag: String) throws  -> UInt32
     
     func cancelDecodeJob(jobId: UInt64) throws  -> Bool
+    
+    func cancelExport(jobId: UInt64) throws  -> Bool
     
     func cancelGesture(photoId: String) throws  -> PhotoEditGraphDto
     
@@ -723,6 +732,11 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
      */
     func computeSafeCropBounds(photoId: String, geometry: CropAndStraightenDto) throws  -> SafeCropTransformDto
     
+    /**
+     * Creates a custom preset (`id` / `is_builtin` of the draft are ignored).
+     */
+    func createExportPreset(draft: ExportPresetDto) throws  -> ExportPresetDto
+    
     func createProject(name: String) throws  -> ProjectSummaryDto
     
     /**
@@ -732,11 +746,15 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func decodeQueueStats() throws  -> DecodeQueueStatsDto
     
+    func deleteExportPreset(presetId: String) throws 
+    
     func deleteLayer(photoId: String, layerId: String) throws  -> PhotoEditGraphDto
     
     func deleteProject(projectId: String) throws 
     
     func drainDecodeEvents() throws  -> [DecodeEventDto]
+    
+    func drainExportEvents() throws  -> [ExportEventDto]
     
     func duplicateLayer(photoId: String, layerId: String) throws  -> LayerDto
     
@@ -744,11 +762,21 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func enqueueRenditionBatch(photoIds: [String], tier: ImageTierDto, priority: DecodePriorityDto, batchTag: String?) throws  -> [UInt64]
     
+    func exportJobSummary(jobId: UInt64) throws  -> ExportJobSummaryDto?
+    
+    /**
+     * Exports one photo on the calling thread (call from a background queue). The controller
+     * mutex is only held while resolving inputs, never while rendering or writing.
+     */
+    func exportPhoto(photoId: String, presetId: String, destinationDir: String, collisionPolicy: ExportCollisionPolicyDto) throws  -> ExportOutcomeDto
+    
     func exportPresets() throws  -> [ExportPresetDto]
     
     func getBeforeAfterSnapshot(photoId: String) throws  -> BeforeAfterSnapshotDto
     
     func getEditGraph(photoId: String) throws  -> PhotoEditGraphDto
+    
+    func getExportPreset(presetId: String) throws  -> ExportPresetDto?
     
     /**
      * Returns a cached thumbnail/proxy info, generating and caching it if missing (off controller lock).
@@ -791,6 +819,8 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func openTab(photoId: String) throws  -> TabItemDto
     
+    func photoMetadata(photoId: String) throws  -> IptcMetadataDto
+    
     func redo(photoId: String) throws  -> PhotoEditGraphDto?
     
     func refreshMissingStatus() throws  -> UInt32
@@ -819,6 +849,8 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func reprioritizeDecodeJob(jobId: UInt64, priority: DecodePriorityDto) throws  -> Bool
     
+    func resetExportPreset(presetId: String) throws  -> ExportPresetDto
+    
     func resetPhotoEdits(photoId: String) throws  -> PhotoEditGraphDto
     
     func resizeCrop(photoId: String, targetWidth: Float, targetHeight: Float, anchor: ResizeAnchorDto) throws  -> PhotoEditGraphDto
@@ -841,6 +873,12 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func setTabDirty(tabId: String, isDirty: Bool) throws  -> TabItemDto
     
+    /**
+     * Starts a background batch export; poll `drain_export_events` for per-photo progress.
+     * `max_parallel = 0` picks an automatic, memory-friendly concurrency.
+     */
+    func startExport(photoIds: [String], presetId: String, destinationDir: String, collisionPolicy: ExportCollisionPolicyDto, maxParallel: UInt32) throws  -> UInt64
+    
     func toggleFlag(photoId: String) throws  -> Bool
     
     func toggleFlags(photoIds: [String]) throws  -> [PhotoItemDto]
@@ -853,9 +891,16 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     
     func updateCropAndStraighten(photoId: String, geometry: CropAndStraightenDto) throws  -> PhotoEditGraphDto
     
+    func updateExportPreset(preset: ExportPresetDto) throws  -> ExportPresetDto
+    
     func updateGesture(photoId: String, update: GestureUpdateDto) throws  -> PhotoEditGraphDto
     
     func updateLightAndColor(photoId: String, lightAndColor: LightAndColorDto) throws  -> PhotoEditGraphDto
+    
+    /**
+     * Replaces a photo's caption/byline/credit/... (normalized + validated) and persists it.
+     */
+    func updatePhotoMetadata(photoId: String, metadata: IptcMetadataDto) throws  -> PhotoItemDto
     
     func updatePlacedImage(photoId: String, layerId: String, placed: PlacedImageLayerDto) throws  -> LayerDto
     
@@ -866,6 +911,11 @@ public protocol PhotoControllerProtocol: AnyObject, Sendable {
     func waitForDecodeIdle(timeoutMs: UInt64) throws  -> Bool
     
     func waitForDecodeJob(jobId: UInt64, timeoutMs: UInt64) throws  -> DecodeEventDto?
+    
+    /**
+     * Blocks (without holding the controller mutex) until the job finishes or times out.
+     */
+    func waitForExportJob(jobId: UInt64, timeoutMs: UInt64) throws  -> ExportJobSummaryDto?
     
     func workspaceSummary() throws  -> WorkspaceSummaryDto
     
@@ -1005,6 +1055,20 @@ open func addPlacedImage(photoId: String, name: String?, placed: PlacedImageLaye
 })
 }
     
+    /**
+     * Batch-applies a patch (e.g. byline + credit) to many photos. Returns how many changed.
+     */
+open func applyMetadataToPhotos(photoIds: [String], patch: IptcMetadataPatchDto)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_apply_metadata_to_photos(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(photoIds),
+        FfiConverterTypeIptcMetadataPatchDto_lower(patch),uniffiCallStatus
+    )
+})
+}
+    
 open func beginGesture(photoId: String, label: String)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -1043,6 +1107,15 @@ open func cancelAllDecodes()throws  -> UInt32  {
 })
 }
     
+open func cancelAllExports()throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_cancel_all_exports(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 open func cancelDecodeBatch(batchTag: String)throws  -> UInt32  {
     return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -1057,6 +1130,16 @@ open func cancelDecodeJob(jobId: UInt64)throws  -> Bool  {
     return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
     uniffi_photo_ffi_fn_method_photocontroller_cancel_decode_job(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(jobId),uniffiCallStatus
+    )
+})
+}
+    
+open func cancelExport(jobId: UInt64)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_cancel_export(
             self.uniffiCloneHandle(),
         FfiConverterUInt64.lower(jobId),uniffiCallStatus
     )
@@ -1148,6 +1231,19 @@ open func computeSafeCropBounds(photoId: String, geometry: CropAndStraightenDto)
 })
 }
     
+    /**
+     * Creates a custom preset (`id` / `is_builtin` of the draft are ignored).
+     */
+open func createExportPreset(draft: ExportPresetDto)throws  -> ExportPresetDto  {
+    return try  FfiConverterTypeExportPresetDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_create_export_preset(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeExportPresetDto_lower(draft),uniffiCallStatus
+    )
+})
+}
+    
 open func createProject(name: String)throws  -> ProjectSummaryDto  {
     return try  FfiConverterTypeProjectSummaryDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -1183,6 +1279,15 @@ open func decodeQueueStats()throws  -> DecodeQueueStatsDto  {
 })
 }
     
+open func deleteExportPreset(presetId: String)throws   {try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_delete_export_preset(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(presetId),uniffiCallStatus
+    )
+}
+}
+    
 open func deleteLayer(photoId: String, layerId: String)throws  -> PhotoEditGraphDto  {
     return try  FfiConverterTypePhotoEditGraphDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -1207,6 +1312,15 @@ open func drainDecodeEvents()throws  -> [DecodeEventDto]  {
     return try  FfiConverterSequenceTypeDecodeEventDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
     uniffi_photo_ffi_fn_method_photocontroller_drain_decode_events(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func drainExportEvents()throws  -> [ExportEventDto]  {
+    return try  FfiConverterSequenceTypeExportEventDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_drain_export_events(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -1249,6 +1363,33 @@ open func enqueueRenditionBatch(photoIds: [String], tier: ImageTierDto, priority
 })
 }
     
+open func exportJobSummary(jobId: UInt64)throws  -> ExportJobSummaryDto?  {
+    return try  FfiConverterOptionTypeExportJobSummaryDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_export_job_summary(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(jobId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Exports one photo on the calling thread (call from a background queue). The controller
+     * mutex is only held while resolving inputs, never while rendering or writing.
+     */
+open func exportPhoto(photoId: String, presetId: String, destinationDir: String, collisionPolicy: ExportCollisionPolicyDto)throws  -> ExportOutcomeDto  {
+    return try  FfiConverterTypeExportOutcomeDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_export_photo(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterString.lower(presetId),
+        FfiConverterString.lower(destinationDir),
+        FfiConverterTypeExportCollisionPolicyDto_lower(collisionPolicy),uniffiCallStatus
+    )
+})
+}
+    
 open func exportPresets()throws  -> [ExportPresetDto]  {
     return try  FfiConverterSequenceTypeExportPresetDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -1274,6 +1415,16 @@ open func getEditGraph(photoId: String)throws  -> PhotoEditGraphDto  {
     uniffi_photo_ffi_fn_method_photocontroller_get_edit_graph(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
+}
+    
+open func getExportPreset(presetId: String)throws  -> ExportPresetDto?  {
+    return try  FfiConverterOptionTypeExportPresetDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_get_export_preset(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(presetId),uniffiCallStatus
     )
 })
 }
@@ -1436,6 +1587,16 @@ open func openTab(photoId: String)throws  -> TabItemDto  {
 })
 }
     
+open func photoMetadata(photoId: String)throws  -> IptcMetadataDto  {
+    return try  FfiConverterTypeIptcMetadataDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_photo_metadata(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),uniffiCallStatus
+    )
+})
+}
+    
 open func redo(photoId: String)throws  -> PhotoEditGraphDto?  {
     return try  FfiConverterOptionTypePhotoEditGraphDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -1548,6 +1709,16 @@ open func reprioritizeDecodeJob(jobId: UInt64, priority: DecodePriorityDto)throw
             self.uniffiCloneHandle(),
         FfiConverterUInt64.lower(jobId),
         FfiConverterTypeDecodePriorityDto_lower(priority),uniffiCallStatus
+    )
+})
+}
+    
+open func resetExportPreset(presetId: String)throws  -> ExportPresetDto  {
+    return try  FfiConverterTypeExportPresetDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_reset_export_preset(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(presetId),uniffiCallStatus
     )
 })
 }
@@ -1672,6 +1843,24 @@ open func setTabDirty(tabId: String, isDirty: Bool)throws  -> TabItemDto  {
 })
 }
     
+    /**
+     * Starts a background batch export; poll `drain_export_events` for per-photo progress.
+     * `max_parallel = 0` picks an automatic, memory-friendly concurrency.
+     */
+open func startExport(photoIds: [String], presetId: String, destinationDir: String, collisionPolicy: ExportCollisionPolicyDto, maxParallel: UInt32)throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_start_export(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(photoIds),
+        FfiConverterString.lower(presetId),
+        FfiConverterString.lower(destinationDir),
+        FfiConverterTypeExportCollisionPolicyDto_lower(collisionPolicy),
+        FfiConverterUInt32.lower(maxParallel),uniffiCallStatus
+    )
+})
+}
+    
 open func toggleFlag(photoId: String)throws  -> Bool  {
     return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -1736,6 +1925,16 @@ open func updateCropAndStraighten(photoId: String, geometry: CropAndStraightenDt
 })
 }
     
+open func updateExportPreset(preset: ExportPresetDto)throws  -> ExportPresetDto  {
+    return try  FfiConverterTypeExportPresetDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_update_export_preset(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeExportPresetDto_lower(preset),uniffiCallStatus
+    )
+})
+}
+    
 open func updateGesture(photoId: String, update: GestureUpdateDto)throws  -> PhotoEditGraphDto  {
     return try  FfiConverterTypePhotoEditGraphDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
@@ -1754,6 +1953,20 @@ open func updateLightAndColor(photoId: String, lightAndColor: LightAndColorDto)t
             self.uniffiCloneHandle(),
         FfiConverterString.lower(photoId),
         FfiConverterTypeLightAndColorDto_lower(lightAndColor),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Replaces a photo's caption/byline/credit/... (normalized + validated) and persists it.
+     */
+open func updatePhotoMetadata(photoId: String, metadata: IptcMetadataDto)throws  -> PhotoItemDto  {
+    return try  FfiConverterTypePhotoItemDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_update_photo_metadata(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(photoId),
+        FfiConverterTypeIptcMetadataDto_lower(metadata),uniffiCallStatus
     )
 })
 }
@@ -1806,6 +2019,20 @@ open func waitForDecodeJob(jobId: UInt64, timeoutMs: UInt64)throws  -> DecodeEve
     return try  FfiConverterOptionTypeDecodeEventDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
         uniffiCallStatus in
     uniffi_photo_ffi_fn_method_photocontroller_wait_for_decode_job(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(jobId),
+        FfiConverterUInt64.lower(timeoutMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Blocks (without holding the controller mutex) until the job finishes or times out.
+     */
+open func waitForExportJob(jobId: UInt64, timeoutMs: UInt64)throws  -> ExportJobSummaryDto?  {
+    return try  FfiConverterOptionTypeExportJobSummaryDto.lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_method_photocontroller_wait_for_export_job(
             self.uniffiCloneHandle(),
         FfiConverterUInt64.lower(jobId),
         FfiConverterUInt64.lower(timeoutMs),uniffiCallStatus
@@ -2248,6 +2475,100 @@ public func FfiConverterTypeCachedImageInfoDto_lift(_ buf: RustBuffer) throws ->
 }
 
 
+public struct CaptureExifDto: Equatable, Hashable {
+    public var make: String?
+    public var model: String?
+    public var lensMake: String?
+    public var lensModel: String?
+    public var dateTime: String?
+    public var dateTimeOriginal: String?
+    public var dateTimeDigitized: String?
+    public var offsetTimeOriginal: String?
+    public var exposureTime: ExifRationalDto?
+    public var fNumber: ExifRationalDto?
+    public var iso: UInt32?
+    public var focalLength: ExifRationalDto?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(make: String?, model: String?, lensMake: String?, lensModel: String?, dateTime: String?, dateTimeOriginal: String?, dateTimeDigitized: String?, offsetTimeOriginal: String?, exposureTime: ExifRationalDto?, fNumber: ExifRationalDto?, iso: UInt32?, focalLength: ExifRationalDto?) {
+        self.make = make
+        self.model = model
+        self.lensMake = lensMake
+        self.lensModel = lensModel
+        self.dateTime = dateTime
+        self.dateTimeOriginal = dateTimeOriginal
+        self.dateTimeDigitized = dateTimeDigitized
+        self.offsetTimeOriginal = offsetTimeOriginal
+        self.exposureTime = exposureTime
+        self.fNumber = fNumber
+        self.iso = iso
+        self.focalLength = focalLength
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CaptureExifDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCaptureExifDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CaptureExifDto {
+        return
+            try CaptureExifDto(
+                make: FfiConverterOptionString.read(from: &buf), 
+                model: FfiConverterOptionString.read(from: &buf), 
+                lensMake: FfiConverterOptionString.read(from: &buf), 
+                lensModel: FfiConverterOptionString.read(from: &buf), 
+                dateTime: FfiConverterOptionString.read(from: &buf), 
+                dateTimeOriginal: FfiConverterOptionString.read(from: &buf), 
+                dateTimeDigitized: FfiConverterOptionString.read(from: &buf), 
+                offsetTimeOriginal: FfiConverterOptionString.read(from: &buf), 
+                exposureTime: FfiConverterOptionTypeExifRationalDto.read(from: &buf), 
+                fNumber: FfiConverterOptionTypeExifRationalDto.read(from: &buf), 
+                iso: FfiConverterOptionUInt32.read(from: &buf), 
+                focalLength: FfiConverterOptionTypeExifRationalDto.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CaptureExifDto, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.make, into: &buf)
+        FfiConverterOptionString.write(value.model, into: &buf)
+        FfiConverterOptionString.write(value.lensMake, into: &buf)
+        FfiConverterOptionString.write(value.lensModel, into: &buf)
+        FfiConverterOptionString.write(value.dateTime, into: &buf)
+        FfiConverterOptionString.write(value.dateTimeOriginal, into: &buf)
+        FfiConverterOptionString.write(value.dateTimeDigitized, into: &buf)
+        FfiConverterOptionString.write(value.offsetTimeOriginal, into: &buf)
+        FfiConverterOptionTypeExifRationalDto.write(value.exposureTime, into: &buf)
+        FfiConverterOptionTypeExifRationalDto.write(value.fNumber, into: &buf)
+        FfiConverterOptionUInt32.write(value.iso, into: &buf)
+        FfiConverterOptionTypeExifRationalDto.write(value.focalLength, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCaptureExifDto_lift(_ buf: RustBuffer) throws -> CaptureExifDto {
+    return try FfiConverterTypeCaptureExifDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCaptureExifDto_lower(_ value: CaptureExifDto) -> RustBuffer {
+    return FfiConverterTypeCaptureExifDto.lower(value)
+}
+
+
 public struct CatalogCountsDto: Equatable, Hashable {
     public var total: UInt32
     public var selects: UInt32
@@ -2660,21 +2981,410 @@ public func FfiConverterTypeDecodedImageDto_lift(_ buf: RustBuffer) throws -> De
 }
 
 
-public struct ExportPresetDto: Equatable, Hashable {
-    public var id: String
-    public var name: String
-    public var maxLongEdgePx: UInt32
-    public var jpegQuality: UInt8
-    public var embedIptc: Bool
+/**
+ * Metadata embedded in a JPEG (IPTC IIM, XMP, EXIF, ICC) for verification and display.
+ */
+public struct EmbeddedJpegMetadataDto: Equatable, Hashable {
+    public var width: UInt32
+    public var height: UInt32
+    public var iptc: IptcMetadataDto?
+    public var iptcDateCreated: String?
+    public var iptcTimeCreated: String?
+    public var iptcDeclaresUtf8: Bool
+    public var iptcDigestMatches: Bool?
+    public var xmp: IptcMetadataDto?
+    public var xmpDateCreated: String?
+    public var xmpCreatorTool: String?
+    public var exif: CaptureExifDto
+    public var hasExif: Bool
+    public var exifOrientation: UInt8
+    public var iccProfileLen: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, name: String, maxLongEdgePx: UInt32, jpegQuality: UInt8, embedIptc: Bool) {
+    public init(width: UInt32, height: UInt32, iptc: IptcMetadataDto?, iptcDateCreated: String?, iptcTimeCreated: String?, iptcDeclaresUtf8: Bool, iptcDigestMatches: Bool?, xmp: IptcMetadataDto?, xmpDateCreated: String?, xmpCreatorTool: String?, exif: CaptureExifDto, hasExif: Bool, exifOrientation: UInt8, iccProfileLen: UInt32) {
+        self.width = width
+        self.height = height
+        self.iptc = iptc
+        self.iptcDateCreated = iptcDateCreated
+        self.iptcTimeCreated = iptcTimeCreated
+        self.iptcDeclaresUtf8 = iptcDeclaresUtf8
+        self.iptcDigestMatches = iptcDigestMatches
+        self.xmp = xmp
+        self.xmpDateCreated = xmpDateCreated
+        self.xmpCreatorTool = xmpCreatorTool
+        self.exif = exif
+        self.hasExif = hasExif
+        self.exifOrientation = exifOrientation
+        self.iccProfileLen = iccProfileLen
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EmbeddedJpegMetadataDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEmbeddedJpegMetadataDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EmbeddedJpegMetadataDto {
+        return
+            try EmbeddedJpegMetadataDto(
+                width: FfiConverterUInt32.read(from: &buf), 
+                height: FfiConverterUInt32.read(from: &buf), 
+                iptc: FfiConverterOptionTypeIptcMetadataDto.read(from: &buf), 
+                iptcDateCreated: FfiConverterOptionString.read(from: &buf), 
+                iptcTimeCreated: FfiConverterOptionString.read(from: &buf), 
+                iptcDeclaresUtf8: FfiConverterBool.read(from: &buf), 
+                iptcDigestMatches: FfiConverterOptionBool.read(from: &buf), 
+                xmp: FfiConverterOptionTypeIptcMetadataDto.read(from: &buf), 
+                xmpDateCreated: FfiConverterOptionString.read(from: &buf), 
+                xmpCreatorTool: FfiConverterOptionString.read(from: &buf), 
+                exif: FfiConverterTypeCaptureExifDto.read(from: &buf), 
+                hasExif: FfiConverterBool.read(from: &buf), 
+                exifOrientation: FfiConverterUInt8.read(from: &buf), 
+                iccProfileLen: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EmbeddedJpegMetadataDto, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.width, into: &buf)
+        FfiConverterUInt32.write(value.height, into: &buf)
+        FfiConverterOptionTypeIptcMetadataDto.write(value.iptc, into: &buf)
+        FfiConverterOptionString.write(value.iptcDateCreated, into: &buf)
+        FfiConverterOptionString.write(value.iptcTimeCreated, into: &buf)
+        FfiConverterBool.write(value.iptcDeclaresUtf8, into: &buf)
+        FfiConverterOptionBool.write(value.iptcDigestMatches, into: &buf)
+        FfiConverterOptionTypeIptcMetadataDto.write(value.xmp, into: &buf)
+        FfiConverterOptionString.write(value.xmpDateCreated, into: &buf)
+        FfiConverterOptionString.write(value.xmpCreatorTool, into: &buf)
+        FfiConverterTypeCaptureExifDto.write(value.exif, into: &buf)
+        FfiConverterBool.write(value.hasExif, into: &buf)
+        FfiConverterUInt8.write(value.exifOrientation, into: &buf)
+        FfiConverterUInt32.write(value.iccProfileLen, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEmbeddedJpegMetadataDto_lift(_ buf: RustBuffer) throws -> EmbeddedJpegMetadataDto {
+    return try FfiConverterTypeEmbeddedJpegMetadataDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeEmbeddedJpegMetadataDto_lower(_ value: EmbeddedJpegMetadataDto) -> RustBuffer {
+    return FfiConverterTypeEmbeddedJpegMetadataDto.lower(value)
+}
+
+
+public struct ExifRationalDto: Equatable, Hashable {
+    public var numerator: UInt32
+    public var denominator: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(numerator: UInt32, denominator: UInt32) {
+        self.numerator = numerator
+        self.denominator = denominator
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ExifRationalDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExifRationalDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExifRationalDto {
+        return
+            try ExifRationalDto(
+                numerator: FfiConverterUInt32.read(from: &buf), 
+                denominator: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ExifRationalDto, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.numerator, into: &buf)
+        FfiConverterUInt32.write(value.denominator, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExifRationalDto_lift(_ buf: RustBuffer) throws -> ExifRationalDto {
+    return try FfiConverterTypeExifRationalDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeExifRationalDto_lower(_ value: ExifRationalDto) -> RustBuffer {
+    return FfiConverterTypeExifRationalDto.lower(value)
+}
+
+
+public struct ExportEventDto: Equatable, Hashable {
+    public var jobId: UInt64
+    public var kind: ExportEventKindDto
+    /**
+     * Photos that reached a terminal status so far.
+     */
+    public var processed: UInt32
+    public var total: UInt32
+    /**
+     * `processed / total` (`0.0..=1.0`).
+     */
+    public var fraction: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(jobId: UInt64, kind: ExportEventKindDto, 
+        /**
+         * Photos that reached a terminal status so far.
+         */processed: UInt32, total: UInt32, 
+        /**
+         * `processed / total` (`0.0..=1.0`).
+         */fraction: Float) {
+        self.jobId = jobId
+        self.kind = kind
+        self.processed = processed
+        self.total = total
+        self.fraction = fraction
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ExportEventDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExportEventDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExportEventDto {
+        return
+            try ExportEventDto(
+                jobId: FfiConverterUInt64.read(from: &buf), 
+                kind: FfiConverterTypeExportEventKindDto.read(from: &buf), 
+                processed: FfiConverterUInt32.read(from: &buf), 
+                total: FfiConverterUInt32.read(from: &buf), 
+                fraction: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ExportEventDto, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.jobId, into: &buf)
+        FfiConverterTypeExportEventKindDto.write(value.kind, into: &buf)
+        FfiConverterUInt32.write(value.processed, into: &buf)
+        FfiConverterUInt32.write(value.total, into: &buf)
+        FfiConverterFloat.write(value.fraction, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportEventDto_lift(_ buf: RustBuffer) throws -> ExportEventDto {
+    return try FfiConverterTypeExportEventDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeExportEventDto_lower(_ value: ExportEventDto) -> RustBuffer {
+    return FfiConverterTypeExportEventDto.lower(value)
+}
+
+
+public struct ExportItemResultDto: Equatable, Hashable {
+    public var index: UInt32
+    public var photoId: String
+    public var status: ExportItemStatusDto
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(index: UInt32, photoId: String, status: ExportItemStatusDto) {
+        self.index = index
+        self.photoId = photoId
+        self.status = status
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ExportItemResultDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExportItemResultDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExportItemResultDto {
+        return
+            try ExportItemResultDto(
+                index: FfiConverterUInt32.read(from: &buf), 
+                photoId: FfiConverterString.read(from: &buf), 
+                status: FfiConverterTypeExportItemStatusDto.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ExportItemResultDto, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.index, into: &buf)
+        FfiConverterString.write(value.photoId, into: &buf)
+        FfiConverterTypeExportItemStatusDto.write(value.status, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportItemResultDto_lift(_ buf: RustBuffer) throws -> ExportItemResultDto {
+    return try FfiConverterTypeExportItemResultDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeExportItemResultDto_lower(_ value: ExportItemResultDto) -> RustBuffer {
+    return FfiConverterTypeExportItemResultDto.lower(value)
+}
+
+
+public struct ExportJobSummaryDto: Equatable, Hashable {
+    public var jobId: UInt64
+    public var total: UInt32
+    public var completed: UInt32
+    public var skipped: UInt32
+    public var failed: UInt32
+    public var cancelled: UInt32
+    public var isFinished: Bool
+    public var wasCancelled: Bool
+    public var results: [ExportItemResultDto]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(jobId: UInt64, total: UInt32, completed: UInt32, skipped: UInt32, failed: UInt32, cancelled: UInt32, isFinished: Bool, wasCancelled: Bool, results: [ExportItemResultDto]) {
+        self.jobId = jobId
+        self.total = total
+        self.completed = completed
+        self.skipped = skipped
+        self.failed = failed
+        self.cancelled = cancelled
+        self.isFinished = isFinished
+        self.wasCancelled = wasCancelled
+        self.results = results
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ExportJobSummaryDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExportJobSummaryDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExportJobSummaryDto {
+        return
+            try ExportJobSummaryDto(
+                jobId: FfiConverterUInt64.read(from: &buf), 
+                total: FfiConverterUInt32.read(from: &buf), 
+                completed: FfiConverterUInt32.read(from: &buf), 
+                skipped: FfiConverterUInt32.read(from: &buf), 
+                failed: FfiConverterUInt32.read(from: &buf), 
+                cancelled: FfiConverterUInt32.read(from: &buf), 
+                isFinished: FfiConverterBool.read(from: &buf), 
+                wasCancelled: FfiConverterBool.read(from: &buf), 
+                results: FfiConverterSequenceTypeExportItemResultDto.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ExportJobSummaryDto, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.jobId, into: &buf)
+        FfiConverterUInt32.write(value.total, into: &buf)
+        FfiConverterUInt32.write(value.completed, into: &buf)
+        FfiConverterUInt32.write(value.skipped, into: &buf)
+        FfiConverterUInt32.write(value.failed, into: &buf)
+        FfiConverterUInt32.write(value.cancelled, into: &buf)
+        FfiConverterBool.write(value.isFinished, into: &buf)
+        FfiConverterBool.write(value.wasCancelled, into: &buf)
+        FfiConverterSequenceTypeExportItemResultDto.write(value.results, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportJobSummaryDto_lift(_ buf: RustBuffer) throws -> ExportJobSummaryDto {
+    return try FfiConverterTypeExportJobSummaryDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeExportJobSummaryDto_lower(_ value: ExportJobSummaryDto) -> RustBuffer {
+    return FfiConverterTypeExportJobSummaryDto.lower(value)
+}
+
+
+public struct ExportPresetDto: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    /**
+     * Target max long edge in pixels (`0` = full cropped resolution).
+     */
+    public var maxLongEdgePx: UInt32
+    public var jpegQuality: UInt8
+    public var embedIptc: Bool
+    public var allowUpscale: Bool
+    public var preserveCameraExif: Bool
+    public var isBuiltin: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, 
+        /**
+         * Target max long edge in pixels (`0` = full cropped resolution).
+         */maxLongEdgePx: UInt32, jpegQuality: UInt8, embedIptc: Bool, allowUpscale: Bool, preserveCameraExif: Bool, isBuiltin: Bool) {
         self.id = id
         self.name = name
         self.maxLongEdgePx = maxLongEdgePx
         self.jpegQuality = jpegQuality
         self.embedIptc = embedIptc
+        self.allowUpscale = allowUpscale
+        self.preserveCameraExif = preserveCameraExif
+        self.isBuiltin = isBuiltin
     }
 
     
@@ -2697,7 +3407,10 @@ public struct FfiConverterTypeExportPresetDto: FfiConverterRustBuffer {
                 name: FfiConverterString.read(from: &buf), 
                 maxLongEdgePx: FfiConverterUInt32.read(from: &buf), 
                 jpegQuality: FfiConverterUInt8.read(from: &buf), 
-                embedIptc: FfiConverterBool.read(from: &buf)
+                embedIptc: FfiConverterBool.read(from: &buf), 
+                allowUpscale: FfiConverterBool.read(from: &buf), 
+                preserveCameraExif: FfiConverterBool.read(from: &buf), 
+                isBuiltin: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -2707,6 +3420,9 @@ public struct FfiConverterTypeExportPresetDto: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.maxLongEdgePx, into: &buf)
         FfiConverterUInt8.write(value.jpegQuality, into: &buf)
         FfiConverterBool.write(value.embedIptc, into: &buf)
+        FfiConverterBool.write(value.allowUpscale, into: &buf)
+        FfiConverterBool.write(value.preserveCameraExif, into: &buf)
+        FfiConverterBool.write(value.isBuiltin, into: &buf)
     }
 }
 
@@ -2723,6 +3439,84 @@ public func FfiConverterTypeExportPresetDto_lift(_ buf: RustBuffer) throws -> Ex
 #endif
 @Sendable public func FfiConverterTypeExportPresetDto_lower(_ value: ExportPresetDto) -> RustBuffer {
     return FfiConverterTypeExportPresetDto.lower(value)
+}
+
+
+public struct ExportedFileDto: Equatable, Hashable {
+    public var photoId: String
+    public var outputPath: String
+    public var fileName: String
+    public var width: UInt32
+    public var height: UInt32
+    public var byteLen: UInt64
+    public var renamedForCollision: Bool
+    public var replacedExisting: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(photoId: String, outputPath: String, fileName: String, width: UInt32, height: UInt32, byteLen: UInt64, renamedForCollision: Bool, replacedExisting: Bool) {
+        self.photoId = photoId
+        self.outputPath = outputPath
+        self.fileName = fileName
+        self.width = width
+        self.height = height
+        self.byteLen = byteLen
+        self.renamedForCollision = renamedForCollision
+        self.replacedExisting = replacedExisting
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ExportedFileDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExportedFileDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExportedFileDto {
+        return
+            try ExportedFileDto(
+                photoId: FfiConverterString.read(from: &buf), 
+                outputPath: FfiConverterString.read(from: &buf), 
+                fileName: FfiConverterString.read(from: &buf), 
+                width: FfiConverterUInt32.read(from: &buf), 
+                height: FfiConverterUInt32.read(from: &buf), 
+                byteLen: FfiConverterUInt64.read(from: &buf), 
+                renamedForCollision: FfiConverterBool.read(from: &buf), 
+                replacedExisting: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ExportedFileDto, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.photoId, into: &buf)
+        FfiConverterString.write(value.outputPath, into: &buf)
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterUInt32.write(value.width, into: &buf)
+        FfiConverterUInt32.write(value.height, into: &buf)
+        FfiConverterUInt64.write(value.byteLen, into: &buf)
+        FfiConverterBool.write(value.renamedForCollision, into: &buf)
+        FfiConverterBool.write(value.replacedExisting, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportedFileDto_lift(_ buf: RustBuffer) throws -> ExportedFileDto {
+    return try FfiConverterTypeExportedFileDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeExportedFileDto_lower(_ value: ExportedFileDto) -> RustBuffer {
+    return FfiConverterTypeExportedFileDto.lower(value)
 }
 
 
@@ -2986,13 +3780,21 @@ public struct IptcMetadataDto: Equatable, Hashable {
     public var caption: String
     public var byline: String
     public var credit: String
+    public var headline: String
+    public var city: String
+    public var country: String
+    public var keywords: [String]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(caption: String, byline: String, credit: String) {
+    public init(caption: String, byline: String, credit: String, headline: String, city: String, country: String, keywords: [String]) {
         self.caption = caption
         self.byline = byline
         self.credit = credit
+        self.headline = headline
+        self.city = city
+        self.country = country
+        self.keywords = keywords
     }
 
     
@@ -3013,7 +3815,11 @@ public struct FfiConverterTypeIptcMetadataDto: FfiConverterRustBuffer {
             try IptcMetadataDto(
                 caption: FfiConverterString.read(from: &buf), 
                 byline: FfiConverterString.read(from: &buf), 
-                credit: FfiConverterString.read(from: &buf)
+                credit: FfiConverterString.read(from: &buf), 
+                headline: FfiConverterString.read(from: &buf), 
+                city: FfiConverterString.read(from: &buf), 
+                country: FfiConverterString.read(from: &buf), 
+                keywords: FfiConverterSequenceString.read(from: &buf)
         )
     }
 
@@ -3021,6 +3827,10 @@ public struct FfiConverterTypeIptcMetadataDto: FfiConverterRustBuffer {
         FfiConverterString.write(value.caption, into: &buf)
         FfiConverterString.write(value.byline, into: &buf)
         FfiConverterString.write(value.credit, into: &buf)
+        FfiConverterString.write(value.headline, into: &buf)
+        FfiConverterString.write(value.city, into: &buf)
+        FfiConverterString.write(value.country, into: &buf)
+        FfiConverterSequenceString.write(value.keywords, into: &buf)
     }
 }
 
@@ -3037,6 +3847,87 @@ public func FfiConverterTypeIptcMetadataDto_lift(_ buf: RustBuffer) throws -> Ip
 #endif
 @Sendable public func FfiConverterTypeIptcMetadataDto_lower(_ value: IptcMetadataDto) -> RustBuffer {
     return FfiConverterTypeIptcMetadataDto.lower(value)
+}
+
+
+/**
+ * Batch IPTC update: `None` leaves a field untouched, `Some("")` clears it.
+ */
+public struct IptcMetadataPatchDto: Equatable, Hashable {
+    public var caption: String?
+    public var byline: String?
+    public var credit: String?
+    public var headline: String?
+    public var city: String?
+    public var country: String?
+    public var keywords: [String]?
+    public var appendKeywords: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(caption: String?, byline: String?, credit: String?, headline: String?, city: String?, country: String?, keywords: [String]?, appendKeywords: Bool) {
+        self.caption = caption
+        self.byline = byline
+        self.credit = credit
+        self.headline = headline
+        self.city = city
+        self.country = country
+        self.keywords = keywords
+        self.appendKeywords = appendKeywords
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension IptcMetadataPatchDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeIptcMetadataPatchDto: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> IptcMetadataPatchDto {
+        return
+            try IptcMetadataPatchDto(
+                caption: FfiConverterOptionString.read(from: &buf), 
+                byline: FfiConverterOptionString.read(from: &buf), 
+                credit: FfiConverterOptionString.read(from: &buf), 
+                headline: FfiConverterOptionString.read(from: &buf), 
+                city: FfiConverterOptionString.read(from: &buf), 
+                country: FfiConverterOptionString.read(from: &buf), 
+                keywords: FfiConverterOptionSequenceString.read(from: &buf), 
+                appendKeywords: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: IptcMetadataPatchDto, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.caption, into: &buf)
+        FfiConverterOptionString.write(value.byline, into: &buf)
+        FfiConverterOptionString.write(value.credit, into: &buf)
+        FfiConverterOptionString.write(value.headline, into: &buf)
+        FfiConverterOptionString.write(value.city, into: &buf)
+        FfiConverterOptionString.write(value.country, into: &buf)
+        FfiConverterOptionSequenceString.write(value.keywords, into: &buf)
+        FfiConverterBool.write(value.appendKeywords, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeIptcMetadataPatchDto_lift(_ buf: RustBuffer) throws -> IptcMetadataPatchDto {
+    return try FfiConverterTypeIptcMetadataPatchDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeIptcMetadataPatchDto_lower(_ value: IptcMetadataPatchDto) -> RustBuffer {
+    return FfiConverterTypeIptcMetadataPatchDto.lower(value)
 }
 
 
@@ -4464,6 +5355,341 @@ public func FfiConverterTypeEditToolDto_lift(_ buf: RustBuffer) throws -> EditTo
 
 
 
+public enum ExportCollisionPolicyDto: Equatable, Hashable {
+    
+    /**
+     * `name.jpg`, `name-2.jpg`, ... — never overwrites.
+     */
+    case uniquify
+    /**
+     * Atomically replace existing exports (catalog originals are never replaced).
+     */
+    case overwrite
+    /**
+     * Leave existing files untouched and report the photo as skipped.
+     */
+    case skip
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ExportCollisionPolicyDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExportCollisionPolicyDto: FfiConverterRustBuffer {
+    typealias SwiftType = ExportCollisionPolicyDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExportCollisionPolicyDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .uniquify
+        
+        case 2: return .overwrite
+        
+        case 3: return .skip
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ExportCollisionPolicyDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .uniquify:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .overwrite:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .skip:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportCollisionPolicyDto_lift(_ buf: RustBuffer) throws -> ExportCollisionPolicyDto {
+    return try FfiConverterTypeExportCollisionPolicyDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeExportCollisionPolicyDto_lower(_ value: ExportCollisionPolicyDto) -> RustBuffer {
+    return FfiConverterTypeExportCollisionPolicyDto.lower(value)
+}
+
+
+
+
+public enum ExportEventKindDto: Equatable, Hashable {
+    
+    case jobStarted
+    case photoStarted(index: UInt32, photoId: String
+    )
+    case photoFinished(index: UInt32, photoId: String, status: ExportItemStatusDto
+    )
+    case jobFinished(wasCancelled: Bool
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ExportEventKindDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExportEventKindDto: FfiConverterRustBuffer {
+    typealias SwiftType = ExportEventKindDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExportEventKindDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .jobStarted
+        
+        case 2: return .photoStarted(index: try FfiConverterUInt32.read(from: &buf), photoId: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .photoFinished(index: try FfiConverterUInt32.read(from: &buf), photoId: try FfiConverterString.read(from: &buf), status: try FfiConverterTypeExportItemStatusDto.read(from: &buf)
+        )
+        
+        case 4: return .jobFinished(wasCancelled: try FfiConverterBool.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ExportEventKindDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .jobStarted:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .photoStarted(index,photoId):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt32.write(index, into: &buf)
+            FfiConverterString.write(photoId, into: &buf)
+            
+        
+        case let .photoFinished(index,photoId,status):
+            writeInt(&buf, Int32(3))
+            FfiConverterUInt32.write(index, into: &buf)
+            FfiConverterString.write(photoId, into: &buf)
+            FfiConverterTypeExportItemStatusDto.write(status, into: &buf)
+            
+        
+        case let .jobFinished(wasCancelled):
+            writeInt(&buf, Int32(4))
+            FfiConverterBool.write(wasCancelled, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportEventKindDto_lift(_ buf: RustBuffer) throws -> ExportEventKindDto {
+    return try FfiConverterTypeExportEventKindDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeExportEventKindDto_lower(_ value: ExportEventKindDto) -> RustBuffer {
+    return FfiConverterTypeExportEventKindDto.lower(value)
+}
+
+
+
+
+public enum ExportItemStatusDto: Equatable, Hashable {
+    
+    case completed(file: ExportedFileDto
+    )
+    case skipped(existingPath: String
+    )
+    case failed(reason: String
+    )
+    case cancelled
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ExportItemStatusDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExportItemStatusDto: FfiConverterRustBuffer {
+    typealias SwiftType = ExportItemStatusDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExportItemStatusDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .completed(file: try FfiConverterTypeExportedFileDto.read(from: &buf)
+        )
+        
+        case 2: return .skipped(existingPath: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .failed(reason: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 4: return .cancelled
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ExportItemStatusDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .completed(file):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeExportedFileDto.write(file, into: &buf)
+            
+        
+        case let .skipped(existingPath):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(existingPath, into: &buf)
+            
+        
+        case let .failed(reason):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(reason, into: &buf)
+            
+        
+        case .cancelled:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportItemStatusDto_lift(_ buf: RustBuffer) throws -> ExportItemStatusDto {
+    return try FfiConverterTypeExportItemStatusDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeExportItemStatusDto_lower(_ value: ExportItemStatusDto) -> RustBuffer {
+    return FfiConverterTypeExportItemStatusDto.lower(value)
+}
+
+
+
+
+public enum ExportOutcomeDto: Equatable, Hashable {
+    
+    case written(file: ExportedFileDto
+    )
+    case skipped(existingPath: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ExportOutcomeDto: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExportOutcomeDto: FfiConverterRustBuffer {
+    typealias SwiftType = ExportOutcomeDto
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExportOutcomeDto {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .written(file: try FfiConverterTypeExportedFileDto.read(from: &buf)
+        )
+        
+        case 2: return .skipped(existingPath: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ExportOutcomeDto, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .written(file):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeExportedFileDto.write(file, into: &buf)
+            
+        
+        case let .skipped(existingPath):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(existingPath, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportOutcomeDto_lift(_ buf: RustBuffer) throws -> ExportOutcomeDto {
+    return try FfiConverterTypeExportOutcomeDto.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeExportOutcomeDto_lower(_ value: ExportOutcomeDto) -> RustBuffer {
+    return FfiConverterTypeExportOutcomeDto.lower(value)
+}
+
+
+
+
 public enum GestureUpdateDto: Equatable, Hashable {
     
     case lightAndColor(lightAndColor: LightAndColorDto
@@ -5391,6 +6617,30 @@ fileprivate struct FfiConverterOptionInt64: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionBool: FfiConverterRustBuffer {
+    typealias SwiftType = Bool?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterBool.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterBool.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
     typealias SwiftType = String?
 
@@ -5503,6 +6753,102 @@ fileprivate struct FfiConverterOptionTypeDecodedImageDto: FfiConverterRustBuffer
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeDecodedImageDto.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeExifRationalDto: FfiConverterRustBuffer {
+    typealias SwiftType = ExifRationalDto?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeExifRationalDto.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeExifRationalDto.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeExportJobSummaryDto: FfiConverterRustBuffer {
+    typealias SwiftType = ExportJobSummaryDto?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeExportJobSummaryDto.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeExportJobSummaryDto.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeExportPresetDto: FfiConverterRustBuffer {
+    typealias SwiftType = ExportPresetDto?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeExportPresetDto.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeExportPresetDto.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeIptcMetadataDto: FfiConverterRustBuffer {
+    typealias SwiftType = IptcMetadataDto?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeIptcMetadataDto.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeIptcMetadataDto.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -5631,6 +6977,30 @@ fileprivate struct FfiConverterOptionTypeAspectRatioLockDto: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [String]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceUInt64: FfiConverterRustBuffer {
     typealias SwiftType = [UInt64]
 
@@ -5698,6 +7068,56 @@ fileprivate struct FfiConverterSequenceTypeDecodeEventDto: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeDecodeEventDto.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeExportEventDto: FfiConverterRustBuffer {
+    typealias SwiftType = [ExportEventDto]
+
+    public static func write(_ value: [ExportEventDto], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeExportEventDto.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ExportEventDto] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ExportEventDto]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeExportEventDto.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeExportItemResultDto: FfiConverterRustBuffer {
+    typealias SwiftType = [ExportItemResultDto]
+
+    public static func write(_ value: [ExportItemResultDto], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeExportItemResultDto.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ExportItemResultDto] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ExportItemResultDto]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeExportItemResultDto.read(from: &buf))
         }
         return seq
     }
@@ -5892,6 +7312,17 @@ public func photoCoreVersion() -> String  {
     )
 })
 }
+/**
+ * Reads IPTC/XMP/EXIF/ICC metadata embedded in a JPEG file (e.g. to verify an export).
+ */
+public func readJpegFileMetadata(path: String)throws  -> EmbeddedJpegMetadataDto  {
+    return try  FfiConverterTypeEmbeddedJpegMetadataDto_lift(try rustCallWithError(FfiConverterTypePhotoFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_photo_ffi_fn_func_read_jpeg_file_metadata(
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -5917,6 +7348,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_func_photo_core_version() != 47852) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_func_read_jpeg_file_metadata() != 20205) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_activate_tab() != 20583) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5938,6 +7372,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_add_placed_image() != 8859) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_apply_metadata_to_photos() != 51913) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_begin_gesture() != 22615) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5950,10 +7387,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_cancel_all_decodes() != 33798) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_cancel_all_exports() != 20950) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_cancel_decode_batch() != 23105) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_cancel_decode_job() != 23649) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_cancel_export() != 53631) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_cancel_gesture() != 15051) {
@@ -5983,6 +7426,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_compute_safe_crop_bounds() != 60206) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_create_export_preset() != 58002) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_create_project() != 11389) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5990,6 +7436,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_decode_queue_stats() != 18020) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_delete_export_preset() != 21053) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_delete_layer() != 57034) {
@@ -6001,6 +7450,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_drain_decode_events() != 55445) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_drain_export_events() != 38448) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_duplicate_layer() != 49641) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6010,6 +7462,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_enqueue_rendition_batch() != 29843) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_export_job_summary() != 65120) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_export_photo() != 58095) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_export_presets() != 31214) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6017,6 +7475,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_get_edit_graph() != 64217) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_get_export_preset() != 49637) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_get_or_generate_rendition_info() != 21185) {
@@ -6061,6 +7522,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_open_tab() != 35560) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_photo_metadata() != 55054) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_redo() != 62413) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6089,6 +7553,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_reprioritize_decode_job() != 33970) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_reset_export_preset() != 2976) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_reset_photo_edits() != 41512) {
@@ -6124,6 +7591,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_set_tab_dirty() != 41644) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_start_export() != 54513) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_toggle_flag() != 37233) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6142,10 +7612,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_photo_ffi_checksum_method_photocontroller_update_crop_and_straighten() != 1664) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_update_export_preset() != 61978) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_photo_ffi_checksum_method_photocontroller_update_gesture() != 34247) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_update_light_and_color() != 11098) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_update_photo_metadata() != 6773) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_update_placed_image() != 51324) {
@@ -6161,6 +7637,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_wait_for_decode_job() != 24279) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_photo_ffi_checksum_method_photocontroller_wait_for_export_job() != 32025) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_photo_ffi_checksum_method_photocontroller_workspace_summary() != 61581) {
